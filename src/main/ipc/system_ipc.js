@@ -943,7 +943,9 @@ function registerSystemIpc(deps = {}) {
         sizeBytes: buf.length,
         sectionCount: archive.listSections().length,
         sections: archive.listSections(),
-        filename: `${params.projectName || 'project'}.omni`
+        filename: `${params.projectName || 'project'}.omni`,
+        buffer: buf.toString('base64'),
+        base64: buf.toString('base64')
       };
     },
     {

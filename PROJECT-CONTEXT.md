@@ -9,7 +9,7 @@ The current work is **R0: Credibility and Reproducibility**. No domain is releas
 ## Repository facts
 
 - Electron desktop application with JavaScript computational and UI code.
-- `package.json` declares Node.js `>=22.12.0`, npm `>=10.9.0`, and the ISC package license. The intended rights holder and final license decision have not been resolved.
+- `package.json` declares Node.js `>=22.12.0`, npm `>=10.9.0`, and the Apache-2.0 package license; the root `LICENSE` file is Apache-2.0 (verified 2026-11-09). The rights-holder/EULA review remains open and is tracked in `docs/industrialization/EULA_DRAFT.md`.
 - Feature maturity defaults to `experimental`; release approval is false.
 - Some modules perform useful exploratory calculations, but passing smoke checks do not establish independent engineering validation.
 - Independent reference artifacts, qualified production validation adapters, full supported-platform CI results, and legal review are not yet established.

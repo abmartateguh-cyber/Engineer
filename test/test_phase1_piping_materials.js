@@ -689,3 +689,302 @@ test('Material Takeoff (MTO) & BOM Aggregation Engine', () => {
   assert.equal(hpMto.summary.totalWeldCount, 8); // 2 SO * 2 + 4 SW * 1 = 8 welds
   assert.equal(hpMto.summary.socketWeldDiaInch, 44.0); // 2*8*2 + 4*2*1.5 = 44 dia-inch
 });
+
+test('Regression: Beggs-Brill Intermittent Regime, SI N_Lv & Transition Inclined Holdup Continuity', () => {
+  const g = 9.80665;
+  const dMm = 100.0;
+  const dM = dMm / 1000.0;
+  const areaM2 = (Math.PI * dM * dM) / 4.0;
+  const rhoG = 50.0;
+  const rhoL = 800.0;
+  const lambdaTarget = 0.1;
+
+  // Beggs-Brill boundaries at lambdaL = 0.1
+  const l1 = 316.0 * Math.pow(lambdaTarget, 0.302);
+  const l2 = 0.0009252 * Math.pow(lambdaTarget, -2.4684);
+  const l3 = 0.10 * Math.pow(lambdaTarget, -1.4516);
+
+  const runAtFroude = (fr, inclinationAngleDeg = 0.0, surfaceTensionNM = 0.025) => {
+    const vMix = Math.sqrt(fr * g * dM);
+    const qTotal = vMix * areaM2;
+    const qL = lambdaTarget * qTotal;
+    const qG = (1.0 - lambdaTarget) * qTotal;
+    return TwoPhaseFlowEngine.calculateBeggsBrill({
+      pipeInsideDiameterMm: dMm,
+      pipeLengthM: 500.0,
+      inclinationAngleDeg,
+      gasMassFlowKgS: qG * rhoG,
+      liquidMassFlowKgS: qL * rhoL,
+      gasDensityKgM3: rhoG,
+      liquidDensityKgM3: rhoL,
+      gasViscosityPaS: 1.4e-5,
+      liquidViscosityPaS: 1.2e-3,
+      surfaceTensionNM
+    });
+  };
+
+  // 1. Intermittent regime when lambdaL = 0.1 and L3 < Fr <= L1, transitioning to Distributed above L1
+  for (const fr of [l3 * 1.05, 25.0, l1 * 0.85, l1 * 0.999]) {
+    assert.ok(fr > l3 && fr < l1);
+    const resInt = runAtFroude(fr, 0.0);
+    assert.equal(resInt.noSlipLiquidFraction, 0.1);
+    assert.equal(resInt.flowRegime, 'Intermittent');
+  }
+  const resDistAboveL1 = runAtFroude(l1 * 1.05, 0.0);
+  assert.equal(resDistAboveL1.flowRegime, 'Distributed');
+
+  // Helper computing exact analytical Beggs-Brill Transition inclined holdup with SI dimensionless N_Lv
+  const analyticalTransitionHoldup = (fr, angleDeg, sigma, useBuggyOilfieldFactor = false) => {
+    const vMix = Math.sqrt(fr * g * dM);
+    const vSl = lambdaTarget * vMix;
+    const nLv = useBuggyOilfieldFactor
+      ? 1.938 * vSl * Math.pow(rhoL / sigma, 0.25)
+      : vSl * Math.pow(rhoL / (g * sigma), 0.25);
+    const thetaRad = (angleDeg * Math.PI) / 180.0;
+    const sinTerm = Math.sin(1.8 * thetaRad) - 0.333 * Math.pow(Math.sin(1.8 * thetaRad), 3);
+
+    const calcPsi = (d, e, f, gExp) => {
+      const cVal = (1.0 - lambdaTarget) * Math.log(Math.max(1e-6, d * Math.pow(lambdaTarget, e) * Math.pow(nLv, f) * Math.pow(fr, gExp)));
+      return Math.max(0.01, 1.0 + cVal * sinTerm);
+    };
+
+    const psiSeg = angleDeg > 0 ? calcPsi(0.011, -3.768, 3.539, -1.614) : calcPsi(4.70, -0.3692, 0.1244, -0.5056);
+    const psiInt = angleDeg > 0 ? calcPsi(2.96, 0.305, -0.4473, 0.0978) : calcPsi(4.70, -0.3692, 0.1244, -0.5056);
+
+    const hlSegTheta = ((0.98 * Math.pow(lambdaTarget, 0.4846)) / Math.pow(fr, 0.0868)) * psiSeg;
+    const hlIntTheta = ((0.845 * Math.pow(lambdaTarget, 0.5351)) / Math.pow(fr, 0.0173)) * psiInt;
+    const aFactor = (l3 - fr) / (l3 - l2);
+    const hlInterp = Math.min(1.0, Math.max(lambdaTarget, aFactor * hlSegTheta + (1.0 - aFactor) * hlIntTheta));
+    return { hlInterp, hlSegTheta, hlIntTheta };
+  };
+
+  // 2. Exact SI dimensionless N_Lv verification & smooth bounded sweep across Transition [L2, L3]
+  const sigma = 0.025;
+  for (const angleDeg of [15.0, -15.0]) {
+    let prevHoldup = null;
+    for (const alpha of [0.02, 0.25, 0.50, 0.75, 0.98]) {
+      const fr = l2 + alpha * (l3 - l2);
+      const res = runAtFroude(fr, angleDeg, sigma);
+      assert.equal(res.flowRegime, 'Transition');
+
+      const { hlInterp, hlSegTheta, hlIntTheta } = analyticalTransitionHoldup(fr, angleDeg, sigma, false);
+      assert.equal(res.liquidHoldup, Number(hlInterp.toFixed(4)));
+
+      const lowerBound = Math.min(1.0, Math.max(lambdaTarget, Math.min(hlSegTheta, hlIntTheta)));
+      const upperBound = Math.min(1.0, Math.max(lambdaTarget, Math.max(hlSegTheta, hlIntTheta)));
+      assert.ok(
+        res.liquidHoldup >= Number(lowerBound.toFixed(4)) &&
+        res.liquidHoldup <= Number(upperBound.toFixed(4)),
+        `Transition holdup ${res.liquidHoldup} at ${angleDeg} deg must lie within [${lowerBound}, ${upperBound}]`
+      );
+
+      if (prevHoldup !== null) {
+        // Uphill (+15 deg) and downhill (-15 deg) Transition holdup decreases smoothly as Froude increases from L2 to L3
+        assert.ok(res.liquidHoldup <= prevHoldup, `Expected monotonic smooth decrease across Transition at ${angleDeg} deg`);
+      }
+      prevHoldup = res.liquidHoldup;
+    }
+  }
+
+  // Confirm SI N_Lv diverges from the legacy oilfield 1.938 conversion constant and responds to surface tension
+  const frMid = 0.5 * (l2 + l3);
+  const resMidUp = runAtFroude(frMid, 15.0, sigma);
+  const { hlInterp: buggyOilfieldHl } = analyticalTransitionHoldup(frMid, 15.0, sigma, true);
+  assert.ok(Math.abs(resMidUp.liquidHoldup - Number(buggyOilfieldHl.toFixed(4))) > 0.05);
+
+  const resLowSigma = runAtFroude(frMid, 15.0, 0.010);
+  const resHighSigma = runAtFroude(frMid, 15.0, 0.060);
+  assert.notEqual(resLowSigma.liquidHoldup, resHighSigma.liquidHoldup);
+
+  // 3. Continuity across L2 (Segregated <-> Transition) and L3 (Transition <-> Intermittent) at +15 deg and -15 deg
+  for (const angleDeg of [15.0, -15.0]) {
+    const segBelowL2 = runAtFroude(l2 * 0.999, angleDeg, sigma);
+    const transAboveL2 = runAtFroude(l2 * 1.001, angleDeg, sigma);
+    const transBelowL3 = runAtFroude(l3 * 0.999, angleDeg, sigma);
+    const intAboveL3 = runAtFroude(l3 * 1.001, angleDeg, sigma);
+
+    assert.equal(segBelowL2.flowRegime, 'Segregated');
+    assert.equal(transAboveL2.flowRegime, 'Transition');
+    assert.equal(transBelowL3.flowRegime, 'Transition');
+    assert.equal(intAboveL3.flowRegime, 'Intermittent');
+    assert.ok(Math.abs(transAboveL2.liquidHoldup - segBelowL2.liquidHoldup) <= 0.002);
+    assert.ok(Math.abs(intAboveL3.liquidHoldup - transBelowL3.liquidHoldup) <= 0.002);
+  }
+});
+
+test('Regression: PipingMaterialClassSpec SS316L Class 300 Ratings & Sloped ISO 15156-2 Region 3 Boundary', () => {
+  // 1. ASME B16.5 Group 2.2 (316L) Class 300 flange pressure-temperature ratings
+  const c3sAt38 = PipingMaterialClassSpec.getFlangePressureRating('C3S', 38);
+  assert.equal(c3sAt38.classCode, 'C3S');
+  assert.equal(c3sAt38.ratingClass, 300);
+  assert.equal(c3sAt38.mawpBarg, 49.6);
+
+  const ss316At100 = PipingMaterialClassSpec.getFlangePressureRating('SS316L_300', 100);
+  assert.equal(ss316At100.ratingClass, 300);
+  assert.equal(ss316At100.mawpBarg, 42.9);
+
+  // C3S at 100 C must also map to SS316L_300 (42.9 barg), not SS316L_600 (69.6 barg)
+  const c3sAt100 = PipingMaterialClassSpec.getFlangePressureRating('C3S', 100);
+  assert.equal(c3sAt100.ratingClass, 300);
+  assert.equal(c3sAt100.mawpBarg, 42.9);
+
+  // 2. ISO 15156-2 Fig. 1 sloped Region 2 / Region 3 boundary
+  // At pH2S = 120 kPa, ph = 5.8 -> Severe Sour Region 3 ('Region 3 (Severely Sour)')
+  const sour120 = PipingMaterialClassSpec.evaluateNaceMr0175({
+    classCode: 'D6N',
+    h2sPartialPressureKPa: 120.0,
+    totalPressureBarg: 50.0,
+    operatingTempC: 60.0,
+    ph: 5.8
+  });
+  assert.equal(sour120.isSourProcess, true);
+  assert.equal(sour120.sourRegion, 'Region 3 (Severely Sour)');
+
+  // Verify sloped boundary phLimit = 3.5 + 1.5 * log10(50) = 6.0485 in [10, 100) kPa band
+  const sourBelowSlope50 = PipingMaterialClassSpec.evaluateNaceMr0175({
+    classCode: 'D6N',
+    h2sPartialPressureKPa: 50.0,
+    totalPressureBarg: 50.0,
+    operatingTempC: 60.0,
+    ph: 5.8
+  });
+  assert.equal(sourBelowSlope50.sourRegion, 'Region 3 (Severely Sour)');
+
+  const sourAboveSlope50 = PipingMaterialClassSpec.evaluateNaceMr0175({
+    classCode: 'D6N',
+    h2sPartialPressureKPa: 50.0,
+    totalPressureBarg: 50.0,
+    operatingTempC: 60.0,
+    ph: 6.2
+  });
+  assert.equal(sourAboveSlope50.sourRegion, 'Region 2 (Moderately Sour)');
+
+  // Verify sloped boundary phLimit = 3.5 + 1.5 * log10(5) = 4.5485 in [1, 10) kPa band
+  const sourBelowSlope5 = PipingMaterialClassSpec.evaluateNaceMr0175({
+    classCode: 'D6N',
+    h2sPartialPressureKPa: 5.0,
+    totalPressureBarg: 50.0,
+    operatingTempC: 60.0,
+    ph: 4.2
+  });
+  assert.equal(sourBelowSlope5.sourRegion, 'Region 3 (Severely Sour)');
+
+  const sourAboveSlope5 = PipingMaterialClassSpec.evaluateNaceMr0175({
+    classCode: 'D6N',
+    h2sPartialPressureKPa: 5.0,
+    totalPressureBarg: 50.0,
+    operatingTempC: 60.0,
+    ph: 4.8
+  });
+  assert.equal(sourAboveSlope5.sourRegion, 'Region 2 (Moderately Sour)');
+});
+
+test('Regression: MaterialTakeoffBom Valve Weight Rounding/CSV & Paired Flange Joint Counting', () => {
+  // 1. Valve totalWeightKg 1-decimal rounding (both explicit weightKg and default estimator) and numeric CSV output
+  const valveComponents = [
+    {
+      type: 'VALVE',
+      valveType: 'Globe Valve',
+      tag: 'FV-3001',
+      nps: '6',
+      rating: 300,
+      material: 'A216-WCB',
+      trim: 'Stellite',
+      weightKg: 29.22,
+      count: 3 // 29.22 * 3 = 87.66000000000001 -> 87.7
+    },
+    {
+      type: 'VALVE',
+      valveType: 'Needle Valve',
+      tag: 'NV-3002',
+      nps: '0.75',
+      rating: 150,
+      material: 'A182-F316L',
+      trim: '316L',
+      count: 1 // default estimator: 0.75 * 4.5 * (150/150) * 1 = 3.375 -> 3.4
+    }
+  ];
+  const valveMto = MaterialTakeoffBom.generateMto(valveComponents);
+  assert.equal(valveMto.valves.length, 2);
+  assert.equal(valveMto.valves[0].totalWeightKg, 87.7);
+  assert.equal(valveMto.valves[1].totalWeightKg, 3.4);
+
+  const csv = MaterialTakeoffBom.exportToCsv(valveMto);
+  const valveCsvRows = csv.split('\n').filter(line => line.startsWith('VALVE,'));
+  assert.equal(valveCsvRows.length, 2, 'Both VALVE rows must exist in exported CSV');
+  for (const row of valveCsvRows) {
+    assert.ok(!row.endsWith(',N/A'), `VALVE CSV row must not output N/A for weight: ${row}`);
+  }
+  assert.ok(valveCsvRows[0].endsWith(',87.7'), `Expected first VALVE CSV row to end with ,87.7 but got: ${valveCsvRows[0]}`);
+  assert.ok(valveCsvRows[1].endsWith(',3.4'), `Expected second VALVE CSV row to end with ,3.4 but got: ${valveCsvRows[1]}`);
+
+  // 2. pairFlanges: true counts bolt sets & gaskets per joint Math.ceil(count / 2) vs default/explicit pairFlanges: false
+  const flangeComponents = [
+    { type: 'FLANGE', flangeType: 'Weld Neck (WN)', nps: '6', count: 4, rating: 150, facing: 'RF', material: 'A105' }, // 8 bolts/joint -> ceil(4/2)=2 joints
+    { type: 'FLANGE', flangeType: 'Weld Neck (WN)', nps: '4', count: 3, rating: 150, facing: 'RF', material: 'A105' }  // 8 bolts/joint -> ceil(3/2)=2 joints
+  ];
+
+  const mtoDefault = MaterialTakeoffBom.generateMto(flangeComponents);
+  const mtoExplicitFalse = MaterialTakeoffBom.generateMto(flangeComponents, { pairFlanges: false });
+  assert.deepEqual(mtoExplicitFalse, mtoDefault);
+  assert.equal(mtoExplicitFalse.summary.flangeCount, 7);
+  assert.equal(mtoExplicitFalse.summary.gasketCount, 7);
+  assert.equal(mtoExplicitFalse.summary.boltSetsTotal, 56); // (4 + 3) * 8
+
+  const mtoPaired = MaterialTakeoffBom.generateMto(flangeComponents, { pairFlanges: true });
+  assert.equal(mtoPaired.summary.flangeCount, 7);
+  assert.equal(mtoPaired.gaskets[0].quantity, 2);
+  assert.equal(mtoPaired.gaskets[1].quantity, 2);
+  assert.equal(mtoPaired.summary.gasketCount, 4); // ceil(4/2) + ceil(3/2) = 2 + 2
+  assert.equal(mtoPaired.summary.boltSetsTotal, 32); // (2 + 2) * 8
+
+  // 3. Split component entries of the same flange spec aggregate before pairing (1 + 1 -> 1 joint, not 2)
+  const splitFlangeEntries = [
+    { type: 'FLANGE', flangeType: 'Weld Neck (WN)', nps: '6', count: 1, rating: 150, facing: 'RF', material: 'A105' },
+    { type: 'FLANGE', flangeType: 'Weld Neck (WN)', nps: '6', count: 1, rating: 150, facing: 'RF', material: 'A105' }
+  ];
+  const mtoSplitPaired = MaterialTakeoffBom.generateMto(splitFlangeEntries, { pairFlanges: true });
+  assert.equal(mtoSplitPaired.summary.flangeCount, 2);
+  assert.equal(mtoSplitPaired.summary.gasketCount, 1);
+  assert.equal(mtoSplitPaired.summary.boltSetsTotal, 8);
+
+  // 4. ISO 15156-2 Fig. 1 upper horizontal cap at pH = 6.5 for 100 < pH2S <= 1000 kPa
+  const sour200Above65 = PipingMaterialClassSpec.evaluateNaceMr0175({
+    classCode: 'D6N',
+    h2sPartialPressureKPa: 200.0,
+    totalPressureBarg: 50.0,
+    operatingTempC: 60.0,
+    ph: 6.6
+  });
+  assert.equal(sour200Above65.sourRegion, 'Region 2 (Moderately Sour)');
+
+  // 5. Beggs-Brill single-phase dry gas (lambdaL = 0) and pure liquid (lambdaL = 1) finite limits
+  const dryGasBb = TwoPhaseFlowEngine.calculateBeggsBrill({
+    pipeInsideDiameterMm: 154.05,
+    pipeLengthM: 100.0,
+    inclinationAngleDeg: 15.0,
+    gasMassFlowKgS: 12.0,
+    liquidMassFlowKgS: 0.0,
+    gasDensityKgM3: 45.0,
+    liquidDensityKgM3: 750.0,
+    gasViscosityPaS: 1.4e-5,
+    liquidViscosityPaS: 4.0e-4
+  });
+  assert.equal(dryGasBb.liquidHoldup, 0);
+  assert.ok(Number.isFinite(dryGasBb.totalPressureDropBar) && dryGasBb.totalPressureDropBar > 0);
+
+  const pureLiqBb = TwoPhaseFlowEngine.calculateBeggsBrill({
+    pipeInsideDiameterMm: 154.05,
+    pipeLengthM: 100.0,
+    inclinationAngleDeg: 15.0,
+    gasMassFlowKgS: 0.0,
+    liquidMassFlowKgS: 25.0,
+    gasDensityKgM3: 45.0,
+    liquidDensityKgM3: 750.0,
+    gasViscosityPaS: 1.4e-5,
+    liquidViscosityPaS: 4.0e-4
+  });
+  assert.equal(pureLiqBb.liquidHoldup, 1);
+  assert.ok(Number.isFinite(pureLiqBb.totalPressureDropBar) && pureLiqBb.totalPressureDropBar > 0);
+});
+

@@ -759,9 +759,9 @@ async function runBranchGapTwoCoverageTests() {
   // ---------------------------------------------------------------
   check('ProcessFlowsheetSolver builds streams and units', () => {
     const solver = new ProcessFlowsheetSolver();
-    const s1 = new ProcessStream('S1', 'feed', 25, 101.3, 100, { A: 1 }, 0);
-    const s2 = new ProcessStream('S2', 'out', 25, 101.3, 100, { A: 1 }, 0);
-    const s3 = new ProcessStream('S3', 'vent', 25, 101.3, 10, { A: 1 }, 1);
+    const s1 = new ProcessStream('S1', 'feed', 25, 101.3, 100, { water: 1 }, 0);
+    const s2 = new ProcessStream('S2', 'out', 25, 101.3, 100, { water: 1 }, 0);
+    const s3 = new ProcessStream('S3', 'vent', 25, 101.3, 10, { water: 1 }, 1);
     solver.addStream(s1);
     solver.addStream(s2);
     solver.addStream(s3);

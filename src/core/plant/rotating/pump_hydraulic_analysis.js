@@ -40,7 +40,11 @@ class PumpHydraulicAnalysis {
 
     // Absolute pressures in Pascals
     const P_vessel_abs_Pa = (suctionVesselPressureBarg + 1.01325) * 1e5;
-    const P_vap_abs_Pa = Math.max(0, (liquidVaporPressureBarg + 1.01325) * 1e5);
+    const P_vap_abs_Pa = params.liquidVaporPressureBara !== undefined
+      ? Math.max(0, params.liquidVaporPressureBara * 1e5)
+      : params.vaporPressureBara !== undefined
+        ? Math.max(0, params.vaporPressureBara * 1e5)
+        : Math.max(0, (liquidVaporPressureBarg + 1.01325) * 1e5);
 
     // Pressure head terms in meters of liquid: h = P / (rho * g)
     const vesselHeadM = P_vessel_abs_Pa / (rho * g);

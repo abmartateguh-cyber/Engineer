@@ -166,6 +166,7 @@ class MaterialTakeoffBom {
    */
   static generateMto(components, options = {}) {
     const shopWeldRatio = options.shopWeldRatio !== undefined ? options.shopWeldRatio : 0.65;
+    const defaultPairFlanges = Boolean(options.pairFlanges);
 
     const pipeGroups = new Map();
     const fittingGroups = new Map();
@@ -288,35 +289,34 @@ class MaterialTakeoffBom {
           totalWeldCount += count;
         }
 
-        // Automatic generation of mating bolting & gaskets
+        // Track mating bolting & gasket counts (aggregating paired flanges across split entries)
+        const usePairedJoints = comp.pairFlanges !== undefined ? Boolean(comp.pairFlanges) : defaultPairFlanges;
         const boltTable = ASME_B16_5_BOLTING_CATALOG[rating] || ASME_B16_5_BOLTING_CATALOG['150'];
         const boltInfo = boltTable[nps] || { count: 4, boltDiaInch: '5/8', boltLengthMm: 90 };
         const boltKey = `${boltInfo.boltDiaInch}"x${boltInfo.boltLengthMm}mm__${comp.boltMaterial || 'A193-B7'}`;
+        const flangeJointKey = `${key}__${boltKey}__${comp.gasketType || 'Spiral Wound 316L/Graphite'}`;
 
-        if (!fastenerGroups.has(boltKey)) {
-          fastenerGroups.set(boltKey, {
-            itemType: 'BOLTING',
-            ratingClass: `${rating}#`,
-            diameterInch: boltInfo.boltDiaInch,
-            lengthMm: boltInfo.boltLengthMm,
-            material: comp.boltMaterial || 'A193-B7 / A194-2H',
-            totalSets: 0
-          });
+        if (!flangeGroups.get(key)._jointBuckets) {
+          flangeGroups.get(key)._jointBuckets = new Map();
         }
-        fastenerGroups.get(boltKey).totalSets += boltInfo.count * count;
-
-        const gasketKey = `${nps}__${rating}#_${comp.gasketType || 'Spiral Wound 316L/Graphite'}`;
-        if (!gasketGroups.has(gasketKey)) {
-          gasketGroups.set(gasketKey, {
-            itemType: 'GASKET',
+        const jointBuckets = flangeGroups.get(key)._jointBuckets;
+        if (!jointBuckets.has(flangeJointKey)) {
+          jointBuckets.set(flangeJointKey, {
+            rating,
             nps,
-            ratingClass: `${rating}#`,
+            boltInfo,
+            boltKey,
+            boltMaterial: comp.boltMaterial || 'A193-B7 / A194-2H',
             gasketType: comp.gasketType || 'Spiral Wound 316L/Graphite',
-            thicknessMm: 4.5,
-            quantity: 0
+            pairedFlanges: 0,
+            unpairedFlanges: 0
           });
         }
-        gasketGroups.get(gasketKey).quantity += count;
+        if (usePairedJoints) {
+          jointBuckets.get(flangeJointKey).pairedFlanges += count;
+        } else {
+          jointBuckets.get(flangeJointKey).unpairedFlanges += count;
+        }
       } else if (type.includes('VALVE')) {
         const valveType = comp.valveType || comp.subType || 'Ball Valve';
         const tag = comp.tag || `V-${valveGroups.size + 1}`;
@@ -348,6 +348,38 @@ class MaterialTakeoffBom {
       }
     }
 
+    // Roll up bolting & gaskets from aggregated flange joint buckets
+    for (const fl of flangeGroups.values()) {
+      if (!fl._jointBuckets) continue;
+      for (const bucket of fl._jointBuckets.values()) {
+        const jointCount = Math.ceil(bucket.pairedFlanges / 2) + bucket.unpairedFlanges;
+        if (!fastenerGroups.has(bucket.boltKey)) {
+          fastenerGroups.set(bucket.boltKey, {
+            itemType: 'BOLTING',
+            ratingClass: `${bucket.rating}#`,
+            diameterInch: bucket.boltInfo.boltDiaInch,
+            lengthMm: bucket.boltInfo.boltLengthMm,
+            material: bucket.boltMaterial,
+            totalSets: 0
+          });
+        }
+        fastenerGroups.get(bucket.boltKey).totalSets += bucket.boltInfo.count * jointCount;
+
+        const gasketKey = `${bucket.nps}__${bucket.rating}#_${bucket.gasketType}`;
+        if (!gasketGroups.has(gasketKey)) {
+          gasketGroups.set(gasketKey, {
+            itemType: 'GASKET',
+            nps: bucket.nps,
+            ratingClass: `${bucket.rating}#`,
+            gasketType: bucket.gasketType,
+            thicknessMm: 4.5,
+            quantity: 0
+          });
+        }
+        gasketGroups.get(gasketKey).quantity += jointCount;
+      }
+    }
+
     // Diameter-inch summary
     const totalDiaInch = totalButtWeldDiaInch + totalSocketWeldDiaInch;
     const shopDiaInch = totalDiaInch * shopWeldRatio;
@@ -365,12 +397,15 @@ class MaterialTakeoffBom {
       totalWeightKg: Number(f.totalWeightKg.toFixed(1))
     }));
 
-    const flangeList = Array.from(flangeGroups.values()).map(fl => ({
+    const flangeList = Array.from(flangeGroups.values()).map(({ _jointBuckets, ...fl }) => ({
       ...fl,
       totalWeightKg: Number(fl.totalWeightKg.toFixed(1))
     }));
 
-    const valveList = Array.from(valveGroups.values());
+    const valveList = Array.from(valveGroups.values()).map(v => ({
+      ...v,
+      totalWeightKg: Number(v.totalWeightKg.toFixed(1))
+    }));
     const fastenerList = Array.from(fastenerGroups.values());
     const gasketList = Array.from(gasketGroups.values());
 
@@ -428,7 +463,7 @@ class MaterialTakeoffBom {
 
     // Valves
     for (const v of mtoResult.valves) {
-      lines.push(`VALVE,${v.valveType} (Trim: ${v.trim}),${v.nps}",${v.ratingClass},${v.bodyMaterial},${v.quantity},EA,N/A`);
+      lines.push(`VALVE,${v.valveType} (Trim: ${v.trim}),${v.nps}",${v.ratingClass},${v.bodyMaterial},${v.quantity},EA,${v.totalWeightKg}`);
     }
 
     // Bolting

@@ -316,7 +316,7 @@ function calculateSubsystemPfd(params) {
       const termIndependent =
         Math.pow((1.0 - beta), 2) *
         (3.0 * effectiveDuSqTerm +
-          3.0 * effectivePfd1oo1Du * lambdaDD * MTTR +
+          6.0 * effectivePfd1oo1Du * lambdaDD * MTTR +
           3.0 * Math.pow(lambdaDD * MTTR, 2));
       pfdAvg = termIndependent + termCommonCause;
 

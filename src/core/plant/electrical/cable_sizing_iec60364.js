@@ -20,25 +20,25 @@
 // Standard metric copper conductor cross-sections (mm2) and parameters
 // Resistance R (ohm/km at 90C for XLPE / 70C for PVC), Reactance X (ohm/km), Base Ampacity I0 (A in air at 30C, Method E/F)
 const COPPER_CABLE_SPECS = [
-  { sizeMm2: 1.5, rAc90: 15.4, rAc70: 14.5, x: 0.115, iAirXlpe: 23, iGroundXlpe: 29 },
-  { sizeMm2: 2.5, rAc90: 9.45, rAc70: 8.87, x: 0.106, iAirXlpe: 31, iGroundXlpe: 39 },
-  { sizeMm2: 4.0, rAc90: 5.88, rAc70: 5.52, x: 0.100, iAirXlpe: 42, iGroundXlpe: 52 },
-  { sizeMm2: 6.0, rAc90: 3.93, rAc70: 3.69, x: 0.095, iAirXlpe: 54, iGroundXlpe: 66 },
-  { sizeMm2: 10, rAc90: 2.33, rAc70: 2.19, x: 0.090, iAirXlpe: 75, iGroundXlpe: 90 },
-  { sizeMm2: 16, rAc90: 1.47, rAc70: 1.38, x: 0.086, iAirXlpe: 100, iGroundXlpe: 115 },
-  { sizeMm2: 25, rAc90: 0.927, rAc70: 0.870, x: 0.083, iAirXlpe: 135, iGroundXlpe: 150 },
-  { sizeMm2: 35, rAc90: 0.669, rAc70: 0.627, x: 0.081, iAirXlpe: 169, iGroundXlpe: 180 },
-  { sizeMm2: 50, rAc90: 0.494, rAc70: 0.463, x: 0.080, iAirXlpe: 207, iGroundXlpe: 215 },
-  { sizeMm2: 70, rAc90: 0.342, rAc70: 0.321, x: 0.078, iAirXlpe: 268, iGroundXlpe: 265 },
-  { sizeMm2: 95, rAc90: 0.247, rAc70: 0.232, x: 0.076, iAirXlpe: 328, iGroundXlpe: 315 },
-  { sizeMm2: 120, rAc90: 0.196, rAc70: 0.184, x: 0.075, iAirXlpe: 383, iGroundXlpe: 360 },
-  { sizeMm2: 150, rAc90: 0.159, rAc70: 0.149, x: 0.075, iAirXlpe: 444, iGroundXlpe: 405 },
-  { sizeMm2: 185, rAc90: 0.128, rAc70: 0.120, x: 0.074, iAirXlpe: 510, iGroundXlpe: 460 },
-  { sizeMm2: 240, rAc90: 0.098, rAc70: 0.092, x: 0.073, iAirXlpe: 607, iGroundXlpe: 530 },
-  { sizeMm2: 300, rAc90: 0.080, rAc70: 0.075, x: 0.072, iAirXlpe: 703, iGroundXlpe: 590 },
-  { sizeMm2: 400, rAc90: 0.063, rAc70: 0.059, x: 0.071, iAirXlpe: 823, iGroundXlpe: 660 },
-  { sizeMm2: 500, rAc90: 0.050, rAc70: 0.047, x: 0.070, iAirXlpe: 946, iGroundXlpe: 730 },
-  { sizeMm2: 630, rAc90: 0.040, rAc70: 0.038, x: 0.069, iAirXlpe: 1088, iGroundXlpe: 810 }
+  { sizeMm2: 1.5, rAc90: 15.4, rAc70: 14.5, x: 0.115, iAirXlpe: 23, iGroundXlpe: 29, iAirPvc: 18.5, iGroundPvc: 24 },
+  { sizeMm2: 2.5, rAc90: 9.45, rAc70: 8.87, x: 0.106, iAirXlpe: 31, iGroundXlpe: 39, iAirPvc: 25, iGroundPvc: 32 },
+  { sizeMm2: 4.0, rAc90: 5.88, rAc70: 5.52, x: 0.100, iAirXlpe: 42, iGroundXlpe: 52, iAirPvc: 34, iGroundPvc: 42 },
+  { sizeMm2: 6.0, rAc90: 3.93, rAc70: 3.69, x: 0.095, iAirXlpe: 54, iGroundXlpe: 66, iAirPvc: 43, iGroundPvc: 53 },
+  { sizeMm2: 10, rAc90: 2.33, rAc70: 2.19, x: 0.090, iAirXlpe: 75, iGroundXlpe: 90, iAirPvc: 60, iGroundPvc: 73 },
+  { sizeMm2: 16, rAc90: 1.47, rAc70: 1.38, x: 0.086, iAirXlpe: 100, iGroundXlpe: 115, iAirPvc: 80, iGroundPvc: 94 },
+  { sizeMm2: 25, rAc90: 0.927, rAc70: 0.870, x: 0.083, iAirXlpe: 135, iGroundXlpe: 150, iAirPvc: 101, iGroundPvc: 121 },
+  { sizeMm2: 35, rAc90: 0.669, rAc70: 0.627, x: 0.081, iAirXlpe: 169, iGroundXlpe: 180, iAirPvc: 126, iGroundPvc: 146 },
+  { sizeMm2: 50, rAc90: 0.494, rAc70: 0.463, x: 0.080, iAirXlpe: 207, iGroundXlpe: 215, iAirPvc: 153, iGroundPvc: 173 },
+  { sizeMm2: 70, rAc90: 0.342, rAc70: 0.321, x: 0.078, iAirXlpe: 268, iGroundXlpe: 265, iAirPvc: 196, iGroundPvc: 213 },
+  { sizeMm2: 95, rAc90: 0.247, rAc70: 0.232, x: 0.076, iAirXlpe: 328, iGroundXlpe: 315, iAirPvc: 238, iGroundPvc: 252 },
+  { sizeMm2: 120, rAc90: 0.196, rAc70: 0.184, x: 0.075, iAirXlpe: 383, iGroundXlpe: 360, iAirPvc: 276, iGroundPvc: 287 },
+  { sizeMm2: 150, rAc90: 0.159, rAc70: 0.149, x: 0.075, iAirXlpe: 444, iGroundXlpe: 405, iAirPvc: 319, iGroundPvc: 324 },
+  { sizeMm2: 185, rAc90: 0.128, rAc70: 0.120, x: 0.074, iAirXlpe: 510, iGroundXlpe: 460, iAirPvc: 364, iGroundPvc: 363 },
+  { sizeMm2: 240, rAc90: 0.098, rAc70: 0.092, x: 0.073, iAirXlpe: 607, iGroundXlpe: 530, iAirPvc: 430, iGroundPvc: 419 },
+  { sizeMm2: 300, rAc90: 0.080, rAc70: 0.075, x: 0.072, iAirXlpe: 703, iGroundXlpe: 590, iAirPvc: 497, iGroundPvc: 474 },
+  { sizeMm2: 400, rAc90: 0.063, rAc70: 0.059, x: 0.071, iAirXlpe: 823, iGroundXlpe: 660, iAirPvc: 597, iGroundPvc: 542 },
+  { sizeMm2: 500, rAc90: 0.050, rAc70: 0.047, x: 0.070, iAirXlpe: 946, iGroundXlpe: 730, iAirPvc: 686, iGroundPvc: 606 },
+  { sizeMm2: 630, rAc90: 0.040, rAc70: 0.038, x: 0.069, iAirXlpe: 1088, iGroundXlpe: 810, iAirPvc: 789, iGroundPvc: 679 }
 ];
 
 class CableSizingIec60364 {
@@ -190,7 +190,9 @@ class CableSizingIec60364 {
     for (let runs = 1; runs <= 4; runs += 1) {
       for (const spec of COPPER_CABLE_SPECS) {
         // Base ampacity per run (Aluminum cables carry ~ 78% ampacity of Cu)
-        const i0_base = inGround ? spec.iGroundXlpe : spec.iAirXlpe;
+        const i0_base = insNorm === 'XLPE'
+          ? (inGround ? spec.iGroundXlpe : spec.iAirXlpe)
+          : (inGround ? spec.iGroundPvc : spec.iAirPvc);
         const i0 = isAluminum ? i0_base * 0.78 : i0_base;
         const izPerRun = i0 * totalDerating;
         const izTotal = izPerRun * runs;

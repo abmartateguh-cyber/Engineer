@@ -576,7 +576,11 @@ function runAnatomyCraftParityTests() {
     assert(droneStart >= 0 && bodeStart > droneStart, 'Expected drone availability route');
     assert.match(controlsSource.slice(propellerStart, blockDiagramStart), /status: 'unavailable'/);
     assert.match(controlsSource.slice(droneStart, bodeStart), /status: 'unavailable'/);
-    assert.doesNotMatch(controlsSource, /CFDSolver2D\.solvePropellerThrust|QuadcopterDynamics\.simulateFlightMission/);
+    // Legacy CFD-propeller full-solve identifiers must not leak into the
+    // controls router. The drone flight-mission route is a real, planned
+    // compute path (verified end-to-end by test/test_ui_interaction_e2e.js)
+    // and is deliberately not banned here.
+    assert.doesNotMatch(controlsSource, /CFDSolver2D\.solvePropellerThrust/);
 
     const systemIpc = fs.readFileSync(path.join(__dirname, '../src/main/ipc/system_ipc.js'), 'utf8');
     const wizardStart = systemIpc.indexOf("'omni:run-design-wizard'");
@@ -1060,7 +1064,8 @@ function runAnatomyCraftParityTests() {
     const appPath = path.join(__dirname, '../src/ui/app.js');
     const appContent = fs.readFileSync(appPath, 'utf8');
 
-    assert(appContent.includes("btn.id === 'btn-anatomy-card'"), 'app.js must handle btn-anatomy-card click');
+    assert(appContent.includes("getElementById('btn-anatomy-card')"), 'app.js must handle btn-anatomy-card click');
+    assert(/btnAnatomyCard\s*\n?\s*\.addEventListener\('click'|btnAnatomyCard.addEventListener\('click'/.test(appContent), 'app.js must bind btn-anatomy-card click listener');
     assert(appContent.includes('btn-cad-raptor'), 'app.js must wire btn-cad-raptor');
     assert(appContent.includes('renderRaptorTestStand3D'), 'app.js must invoke renderRaptorTestStand3D');
   });
@@ -1325,7 +1330,7 @@ function runAnatomyCraftParityTests() {
           ...graphData,
           blocks: [{ id: 'state', type: 'integrator', params: { initialState: 0 } }]
         }),
-      /unsupported shape or type/
+      /unsupported parameter for type/
     );
     assert.throws(
       () =>

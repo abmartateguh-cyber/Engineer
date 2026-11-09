@@ -977,3 +977,67 @@ test('LOPA: Robust Parameter Validation for Invalid Frequencies', () => {
   }, RangeError);
 });
 
+test('API 521 Flare Radiation: Atmospheric Transmissivity Brzustowski-Sommer Formulation', () => {
+  const { calculateTransmissivity } = require('../src/core/plant/safety/flare_radiation_api521');
+
+  // Verify at distanceM = 30.48 m (100 ft) and RH = 100% that tau = 0.7900
+  const tau100ft = calculateTransmissivity(30.48, 100.0);
+  assert.equal(tau100ft.toFixed(4), '0.7900', 'tau at 100 ft and 100% RH must equal 0.7900');
+
+  // Verify at distanceM = 152.4 m (500 ft) and RH = 50% that tau ~ 0.7460
+  const tau500ft = calculateTransmissivity(152.4, 50.0);
+  assert.ok(Math.abs(tau500ft - 0.7460) < 0.0005, `tau at 500 ft and 50% RH (${tau500ft}) must be ~0.7460`);
+
+  // Verify bounds: tau is bounded between 0.70 and 1.0
+  const tauFar = calculateTransmissivity(5000.0, 100.0);
+  assert.ok(tauFar >= 0.70 && tauFar <= 1.0);
+
+  const tauNear = calculateTransmissivity(0.1, 10.0);
+  assert.ok(tauNear >= 0.70 && tauNear <= 1.0);
+
+  // Verify RH clamping to [10.0, 100.0]
+  const tauLowRh = calculateTransmissivity(30.48, 2.0); // clamped to 10%
+  const tauExact10 = calculateTransmissivity(30.48, 10.0);
+  assert.equal(tauLowRh, tauExact10);
+
+  const tauHighRh = calculateTransmissivity(30.48, 150.0); // clamped to 100%
+  assert.equal(tauHighRh, tau100ft);
+});
+
+test('IEC 61508-6 Annex B Eq B.31: 2oo3 Architecture DU x DD Cross-Term Factor Verification', () => {
+  const lambdaDU = 1.0e-6; // 1e-6 /h
+  const lambdaDD = 2.0e-7; // 2e-7 /h
+  const TI = 8760.0; // hours (1 year)
+  const MTTR = 24.0; // hours
+  const beta = 0.05;
+  const betaD = 0.025;
+
+  const result = calculateSubsystemPfd({
+    architecture: '2oo3',
+    lambdaDU,
+    lambdaDD,
+    proofTestIntervalHours: TI,
+    mttrHours: MTTR,
+    beta,
+    betaD
+  });
+
+  // Calculate expected PFD manually per IEC 61508-6 Eq B.31:
+  // In a 3-channel 2oo3 voting group, there are 3 * 2 = 6 ordered (DU, DD) channel pairs.
+  // Cross-term = 6 * effectivePfd1oo1Du * lambdaDD * MTTR = 3 * lambdaDU * TI * lambdaDD * MTTR
+  const effectivePfd1oo1Du = lambdaDU * (TI / 2.0);
+  const effectiveDuSqTerm = Math.pow(lambdaDU * TI, 2) / 3.0;
+  const expectedCrossTerm = 6.0 * effectivePfd1oo1Du * lambdaDD * MTTR;
+  const expectedDdSqTerm = 3.0 * Math.pow(lambdaDD * MTTR, 2);
+  const expectedIndependent = Math.pow(1.0 - beta, 2) * (3.0 * effectiveDuSqTerm + expectedCrossTerm + expectedDdSqTerm);
+  const expectedCommonCause = beta * effectivePfd1oo1Du + betaD * lambdaDD * MTTR;
+  const expectedPfd = expectedIndependent + expectedCommonCause;
+
+  assert.ok(
+    Math.abs(result.pfdAvg - expectedPfd) < 1e-12,
+    `2oo3 PFDavg must reflect 6.0 * PFD1oo1,DU * lambdaDD * MTTR cross-term per IEC 61508-6 Annex B Eq B.31`
+  );
+  assert.equal(result.hft, 1);
+});
+
+

@@ -66,6 +66,9 @@ class TwoPhaseFlowEngine {
     const qGas = gasMassFlowKgS / gasDensityKgM3;
     const qLiquid = liquidMassFlowKgS / liquidDensityKgM3;
     const qTotal = qGas + qLiquid;
+    if (!Number.isFinite(qTotal) || qTotal <= 0) {
+      throw new Error('Total volumetric flow rate must be positive.');
+    }
 
     // Superficial velocities [m/s]
     const vSg = qGas / pipeAreaM2;
@@ -73,90 +76,115 @@ class TwoPhaseFlowEngine {
     const vMixture = vSg + vSl;
 
     // No-slip liquid volume fraction lambda_L
-    const lambdaL = qLiquid / qTotal;
+    const lambdaL = Math.min(1.0, Math.max(0.0, qLiquid / qTotal));
 
     // Froude number Fr = v_m^2 / (g * D)
     const froude = Math.pow(vMixture, 2) / (GRAVITY * dM);
-
-    // Beggs and Brill flow pattern boundary limits L1, L2, L3, L4
-    const l1 = 316.0 * Math.pow(lambdaL, 0.302);
-    const l2 = 0.0009252 * Math.pow(lambdaL, -2.4684);
-    const l3 = 0.10 * Math.pow(lambdaL, -1.4516);
-    const l4 = 0.50 * Math.pow(lambdaL, -6.738);
+    const thetaRad = (inclinationAngleDeg * Math.PI) / 180.0;
 
     let flowRegime = 'Segregated';
-    let aCoeff = 0.98;
-    let bCoeff = 0.4846;
-    let cCoeff = 0.0868;
-
-    if ((lambdaL < 0.01 && froude < l1) || (lambdaL >= 0.01 && froude < l2)) {
-      flowRegime = 'Segregated';
-      aCoeff = 0.98;
-      bCoeff = 0.4846;
-      cCoeff = 0.0868;
-    } else if (lambdaL >= 0.01 && froude >= l2 && froude <= l3) {
-      flowRegime = 'Transition';
-    } else if ((lambdaL >= 0.01 && lambdaL < 0.4 && froude > l1 && froude <= l3) ||
-               (lambdaL >= 0.4 && froude > l3 && froude <= l4)) {
-      flowRegime = 'Intermittent';
-      aCoeff = 0.845;
-      bCoeff = 0.5351;
-      cCoeff = 0.0173;
-    } else {
-      flowRegime = 'Distributed';
-      aCoeff = 1.065;
-      bCoeff = 0.5824;
-      cCoeff = 0.0609;
-    }
-
-    // Horizontal liquid holdup H_L(0)
     let hl0 = 0.0;
-    if (flowRegime === 'Transition') {
-      const aFactor = (l3 - froude) / (l3 - l2);
-      const hlSeg = (0.98 * Math.pow(lambdaL, 0.4846)) / Math.pow(froude, 0.0868);
-      const hlInt = (0.845 * Math.pow(lambdaL, 0.5351)) / Math.pow(froude, 0.0173);
-      hl0 = aFactor * hlSeg + (1.0 - aFactor) * hlInt;
-    } else {
-      hl0 = (aCoeff * Math.pow(lambdaL, bCoeff)) / Math.pow(froude, cCoeff);
-    }
-    // Physical constraint: H_L(0) >= lambda_L and <= 1.0
-    hl0 = Math.min(1.0, Math.max(lambdaL, hl0));
-
-    // Inclination factor psi(theta)
-    const thetaRad = (inclinationAngleDeg * Math.PI) / 180.0;
     let psi = 1.0;
+    let hlActual = 0.0;
 
-    if (Math.abs(inclinationAngleDeg) > 1e-4) {
-      // Liquid velocity number N_lv
-      const nLv = 1.938 * vSl * Math.pow(liquidDensityKgM3 / surfaceTensionNM, 0.25);
-      let d = 1.0;
-      let e = 0.0;
-      let f = 0.0;
-      let g = 0.0;
+    if (lambdaL <= 0.0) {
+      flowRegime = 'Distributed';
+      hl0 = 0.0;
+      hlActual = 0.0;
+    } else if (lambdaL >= 1.0) {
+      flowRegime = 'Intermittent';
+      hl0 = 1.0;
+      hlActual = 1.0;
+    } else {
+      // Beggs and Brill flow pattern boundary limits L1, L2, L3, L4
+      const l1 = 316.0 * Math.pow(lambdaL, 0.302);
+      const l2 = 0.0009252 * Math.pow(lambdaL, -2.4684);
+      const l3 = 0.10 * Math.pow(lambdaL, -1.4516);
+      const l4 = 0.50 * Math.pow(lambdaL, -6.738);
 
-      if (inclinationAngleDeg > 0) {
-        // Uphill flow
-        if (flowRegime === 'Segregated') {
-          d = 0.011; e = -3.768; f = 3.539; g = -1.614;
-        } else if (flowRegime === 'Intermittent') {
-          d = 2.96; e = 0.305; f = -0.4473; g = 0.0978;
-        } else {
-          // Distributed: no inclination correction
-          d = 1.0; e = 0.0; f = 0.0; g = 0.0;
-        }
+      let aCoeff = 0.98;
+      let bCoeff = 0.4846;
+      let cCoeff = 0.0868;
+
+      if ((lambdaL < 0.01 && froude < l1) || (lambdaL >= 0.01 && froude < l2)) {
+        flowRegime = 'Segregated';
+        aCoeff = 0.98;
+        bCoeff = 0.4846;
+        cCoeff = 0.0868;
+      } else if (lambdaL >= 0.01 && froude >= l2 && froude <= l3) {
+        flowRegime = 'Transition';
+      } else if ((lambdaL >= 0.01 && lambdaL < 0.4 && froude > l3 && froude <= l1) ||
+                 (lambdaL >= 0.4 && froude > l3 && froude <= l4)) {
+        flowRegime = 'Intermittent';
+        aCoeff = 0.845;
+        bCoeff = 0.5351;
+        cCoeff = 0.0173;
       } else {
-        // Downhill flow
-        d = 4.70; e = -0.3692; f = 0.1244; g = -0.5056;
+        flowRegime = 'Distributed';
+        aCoeff = 1.065;
+        bCoeff = 0.5824;
+        cCoeff = 0.0609;
       }
 
-      if (flowRegime !== 'Distributed') {
-        const cVal = (1.0 - lambdaL) * Math.log(Math.max(1e-6, d * Math.pow(lambdaL, e) * Math.pow(nLv, f) * Math.pow(froude, g)));
-        const sinTerm = Math.sin(1.8 * thetaRad) - 0.333 * Math.pow(Math.sin(1.8 * thetaRad), 3);
-        psi = Math.max(0.01, 1.0 + cVal * sinTerm);
+      // Horizontal liquid holdup H_L(0)
+      if (flowRegime === 'Transition') {
+        const aFactor = (l3 - froude) / (l3 - l2);
+        const hlSeg = (0.98 * Math.pow(lambdaL, 0.4846)) / Math.pow(froude, 0.0868);
+        const hlInt = (0.845 * Math.pow(lambdaL, 0.5351)) / Math.pow(froude, 0.0173);
+        hl0 = aFactor * hlSeg + (1.0 - aFactor) * hlInt;
+      } else {
+        hl0 = (aCoeff * Math.pow(lambdaL, bCoeff)) / Math.pow(froude, cCoeff);
+      }
+      // Physical constraint: H_L(0) >= lambda_L and <= 1.0
+      hl0 = Math.min(1.0, Math.max(lambdaL, hl0));
+      hlActual = hl0;
+
+      if (Math.abs(inclinationAngleDeg) > 1e-4) {
+        // Liquid velocity number N_lv (SI units)
+        const nLv = vSl * Math.pow(liquidDensityKgM3 / (9.80665 * surfaceTensionNM), 0.25);
+
+        const calcPsiForRegime = (regime) => {
+          if (regime === 'Distributed') {
+            return 1.0;
+          }
+          let d = 1.0;
+          let e = 0.0;
+          let f = 0.0;
+          let g = 0.0;
+
+          if (inclinationAngleDeg > 0) {
+            // Uphill flow
+            if (regime === 'Segregated') {
+              d = 0.011; e = -3.768; f = 3.539; g = -1.614;
+            } else if (regime === 'Intermittent') {
+              d = 2.96; e = 0.305; f = -0.4473; g = 0.0978;
+            }
+          } else {
+            // Downhill flow
+            d = 4.70; e = -0.3692; f = 0.1244; g = -0.5056;
+          }
+
+          const cVal = (1.0 - lambdaL) * Math.log(Math.max(1e-6, d * Math.pow(lambdaL, e) * Math.pow(nLv, f) * Math.pow(froude, g)));
+          const sinTerm = Math.sin(1.8 * thetaRad) - 0.333 * Math.pow(Math.sin(1.8 * thetaRad), 3);
+          return Math.max(0.01, 1.0 + cVal * sinTerm);
+        };
+
+        if (flowRegime === 'Transition') {
+          const aFactor = (l3 - froude) / (l3 - l2);
+          const hlSeg0 = (0.98 * Math.pow(lambdaL, 0.4846)) / Math.pow(froude, 0.0868);
+          const hlInt0 = (0.845 * Math.pow(lambdaL, 0.5351)) / Math.pow(froude, 0.0173);
+          const psiSeg = calcPsiForRegime('Segregated');
+          const psiInt = calcPsiForRegime('Intermittent');
+          const hlSegTheta = hlSeg0 * psiSeg;
+          const hlIntTheta = hlInt0 * psiInt;
+          const hlTheta = aFactor * hlSegTheta + (1.0 - aFactor) * hlIntTheta;
+          hlActual = Math.min(1.0, Math.max(lambdaL, hlTheta));
+        } else {
+          psi = calcPsiForRegime(flowRegime);
+          hlActual = Math.min(1.0, Math.max(lambdaL, hl0 * psi));
+        }
       }
     }
-
-    const hlActual = Math.min(1.0, Math.max(lambdaL, hl0 * psi));
 
     // Multiphase mixture and no-slip densities
     const rhoMixture = liquidDensityKgM3 * hlActual + gasDensityKgM3 * (1.0 - hlActual);
@@ -173,7 +201,7 @@ class TwoPhaseFlowEngine {
     const fn = 8.0 * Math.pow(Math.pow(8.0 / reNoSlip, 12) + (1.0 / Math.pow(aTerm + bTerm, 1.5)), 1.0 / 12.0);
 
     // Two-phase friction factor f_tp / f_n = exp(S)
-    const yRatio = lambdaL / Math.pow(hlActual, 2);
+    const yRatio = hlActual > 0.0 ? lambdaL / Math.pow(hlActual, 2) : 0.0;
     let sExponent = 0.0;
     if (yRatio > 1.0 && yRatio < 1.2) {
       sExponent = Math.log(2.2 * yRatio - 1.2);

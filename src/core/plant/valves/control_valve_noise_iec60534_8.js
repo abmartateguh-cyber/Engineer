@@ -251,7 +251,9 @@ class ControlValveNoiseIec60534 {
 
     const P1_bar = inletPressureBarg + 1.01325;
     const P2_bar = outletPressureBarg + 1.01325;
-    const Pv_bar = Math.max(0.001, vaporPressureBarg + 1.01325);
+    const Pv_bar = params.vaporPressureBara !== undefined
+      ? Math.max(0.001, params.vaporPressureBara)
+      : Math.max(0.001, vaporPressureBarg + 1.01325);
 
     // Guard against zero/negative flow or no pressure drop
     if (P1_bar <= P2_bar || !flowRateM3H || flowRateM3H <= 0.0) {

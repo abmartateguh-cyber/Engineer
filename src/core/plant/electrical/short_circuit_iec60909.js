@@ -121,17 +121,21 @@ class ShortCircuitIec60909 {
         const rx = src.rxRatio !== undefined ? src.rxRatio : 0.05;
         const Rg_ohm = rx * Xd_pp_ohm;
 
-        // IEC 60909 generator impedance correction factor K_G
+        // IEC 60909 generator impedance correction factor K_G per Clause 3.6.1 (Eq. 18)
         const pf = src.powerFactor || 0.85;
         const sinPhi = Math.sqrt(Math.max(0, 1.0 - pf * pf));
         const voltageRatio = U_n / U_rG;
         const K_G = voltageRatio * (c / (1.0 + xd_pp * sinPhi));
 
-        // Referred to bus nominal voltage
-        R_ohm = K_G * Rg_ohm * (voltageRatio * voltageRatio);
-        X_ohm = K_G * Xd_pp_ohm * (voltageRatio * voltageRatio);
+        // Generator step-up transformer turns ratio tr = U_HV / U_LV if unit generator-transformer
+        const turnsRatio = src.transformerTurnsRatio || 1.0;
+        const trSq = turnsRatio * turnsRatio;
+
+        // Referred to bus nominal voltage (IEC 60909-0 Eq. 18)
+        R_ohm = K_G * Rg_ohm * trSq;
+        X_ohm = K_G * Xd_pp_ohm * trSq;
         branchDesc = `GTG Synchronous Generator (${S_rG} MVA, xd''=${xd_pp})`;
-        totalGeneratorRatedAmpsKA += S_rG / (Math.sqrt(3) * U_n);
+        totalGeneratorRatedAmpsKA += (S_rG / (Math.sqrt(3) * U_rG)) / turnsRatio;
       } else if (src.type === 'transformer') {
         // Two-winding transformer
         const S_rT = src.ratedMVA;

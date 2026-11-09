@@ -536,4 +536,249 @@ describe('Phase 8 Multi-Discipline FEED Deliverables Package', () => {
       assert.ok(d.FeedPackageCompiler);
     });
   });
+
+  describe('7. Phase 8 Regression: W3C XML Plot Plan, Live Cooling Duty & Mechanical Procurement Fields', () => {
+    const { execFileSync } = require('node:child_process');
+    const { LngPlantEngine } = require('../src/core/plant/plant_engineering_master_api');
+    const { assertWellFormedRawSvg, OUTPUT_DIR: FEED_OUTPUT_DIR } = require('../scripts/generate_complete_lng_feed_outputs');
+
+    it('passes direct W3C XML xmllint check on raw PlantPlotPlanEngine SVG output and rejects malformed XML in assertWellFormedRawSvg', () => {
+      const plotEngine = new PlantPlotPlanEngine();
+      const svg = plotEngine.generatePlotPlanSvg();
+      assert.equal(assertWellFormedRawSvg(svg, 'PLANT_PLOT_PLAN.svg'), svg);
+      assert.ok(svg.includes('<!-- Background & Grid -->'), 'Raw plot plan SVG retains native W3C XML comment');
+      execFileSync('xmllint', ['--noout', '-'], { input: svg });
+
+      // Exported plot plan SVGs on disk must match raw upstream SVG byte-for-byte without post-hoc mutation
+      const exportedPlotPath = path.join(FEED_OUTPUT_DIR, 'PLANT_PLOT_PLAN.svg');
+      const exportedSitePlotPath = path.join(FEED_OUTPUT_DIR, 'LNG_SITE_PLOT_PLAN.svg');
+      if (fs.existsSync(exportedPlotPath)) {
+        assert.equal(fs.readFileSync(exportedPlotPath, 'utf8'), svg);
+      }
+      if (fs.existsSync(exportedSitePlotPath)) {
+        assert.equal(fs.readFileSync(exportedSitePlotPath, 'utf8'), svg);
+      }
+
+      // Verify XML entity escaping when unit metadata contains &, <, >, ", '
+      const customPlot = new PlantPlotPlanEngine();
+      customPlot.units[0].name = 'CCR & Substation "A" \'B\' <Safe>';
+      customPlot.units[0].description = 'Blast-Resistant CCR & Substation <Safe Zone>';
+      const customSvg = customPlot.generatePlotPlanSvg();
+      assert.ok(customSvg.includes('CCR &amp; Substation &quot;A&quot; &apos;B&apos; &lt;Safe&gt;'));
+      assert.ok(customSvg.includes('Blast-Resistant CCR &amp; Substation &lt;Safe Zone&gt;'));
+      assert.equal(assertWellFormedRawSvg(customSvg, 'CUSTOM_PLOT_PLAN.svg'), customSvg);
+      execFileSync('xmllint', ['--noout', '-'], { input: customSvg });
+
+      // Verify assertWellFormedRawSvg rejects all malformed W3C XML 1.0 constructs
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><text>Lighting & HVAC</text></svg>', 'AMP_TEXT.svg'),
+        /Unescaped XML ampersand/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg" id="BUS&A"/>', 'AMP_ATTR.svg'),
+        /Unescaped XML ampersand/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><!-- unclosed comment</svg>', 'UNCLOSED_CMT.svg'),
+        /Unclosed XML comment/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg">--><text>ok</text><!--</svg>', 'REVERSED_CMT.svg'),
+        /Unclosed XML comment/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><!-- bad -- comment --><text>ok</text></svg>', 'DOUBLE_HYPHEN.svg'),
+        /Malformed '--' inside XML comment/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><!-- a <!-- b --> c --><text>ok</text></svg>', 'NESTED_CMT.svg'),
+        /Malformed '--' inside XML comment/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><text>HVAC <400V</text></svg>', 'UNESCAPED_LT.svg'),
+        /Unescaped '<' or invalid XML tag name/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg" id="a<b"/>', 'ATTR_LT.svg'),
+        /Unescaped '<' in XML attribute/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><g><text>ok</g></text></svg>', 'MISMATCH.svg'),
+        /Mismatched XML tag/
+      );
+      assert.throws(
+        () => assertWellFormedRawSvg('<svg xmlns="http://www.w3.org/2000/svg"><g>ok</G></svg>', 'CASE_MISMATCH.svg'),
+        /Mismatched XML tag/
+      );
+    });
+
+    it('computes live coolingWaterDutyMW > 300 MW in LngPlantEngine and propagates to FEED package', () => {
+      const lngEngine = new LngPlantEngine();
+      const balances = lngEngine.calculateMassAndEnergyBalances();
+      assert.ok(balances.powerAndThermal, 'Expected powerAndThermal block on mass and energy balance');
+      assert.equal(typeof balances.powerAndThermal.coolingWaterDutyMW, 'number');
+      assert.ok(
+        balances.powerAndThermal.coolingWaterDutyMW > 300,
+        `Expected live coolingWaterDutyMW > 300 MW, got ${balances.powerAndThermal.coolingWaterDutyMW}`
+      );
+      assert.notEqual(balances.powerAndThermal.coolingWaterDutyMW, 420.0, 'coolingWaterDutyMW must be live thermodynamic duty rather than static 420.0 fallback');
+
+      const feedPkg = new FeedPackageCompiler(lngEngine).compileFeedPackage();
+      assert.equal(
+        feedPkg.utilitiesAndPower.coolingDutyMW,
+        Number(balances.powerAndThermal.coolingWaterDutyMW.toFixed(1))
+      );
+      assert.ok(feedPkg.utilitiesAndPower.coolingDutyMW > 300);
+    });
+
+    it('populates mechanical procurement fields across all 6 datasheet categories and Reactors', () => {
+      const dsGen = new EquipmentDatasheetGenerator();
+      const allDs = dsGen.generateAllDatasheets();
+
+      // 1. Pumps: operatingConditions.mcsfM3H, construction.flangeFacing, construction.couplingType
+      const pumps = allDs.filter((d) => d.category === 'Pumps');
+      assert.ok(pumps.length >= 2);
+      for (const p of pumps) {
+        assert.equal(typeof p.operatingConditions.mcsfM3H, 'number');
+        assert.ok(p.operatingConditions.mcsfM3H > 0 && p.operatingConditions.mcsfM3H < p.operatingConditions.ratedCapacityM3H);
+        assert.equal(typeof p.construction.flangeFacing, 'string');
+        assert.ok(p.construction.flangeFacing.startsWith('ASME B16.5'));
+        assert.equal(typeof p.construction.couplingType, 'string');
+        assert.ok(p.construction.couplingType.length > 0);
+        const md = dsGen.toMarkdown(p);
+        const html = dsGen.toHtml(p);
+        assert.ok(md.includes(String(p.operatingConditions.mcsfM3H)));
+        assert.ok(md.includes(p.construction.flangeFacing));
+        assert.ok(md.includes(p.construction.couplingType));
+        assert.ok(html.includes(p.construction.flangeFacing));
+      }
+      const p1001 = pumps.find((p) => p.tag === 'P-1001A/B');
+      const p7001 = pumps.find((p) => p.tag === 'P-7001A-C');
+      assert.equal(p1001.construction.flangeFacing, 'ASME B16.5 RF');
+      assert.equal(p7001.construction.flangeFacing, 'ASME B16.5 RTJ');
+
+      // 2. Compressors: performance.maxContinuousSpeedRpm, performance.tripSpeedRpm, mechanical.casingMawpBarg, mechanical.lubeSealOilSystem
+      const compressors = allDs.filter((d) => d.category === 'Compressors');
+      assert.ok(compressors.length >= 3);
+      for (const c of compressors) {
+        assert.equal(typeof c.performance.maxContinuousSpeedRpm, 'number');
+        assert.equal(typeof c.performance.tripSpeedRpm, 'number');
+        assert.ok(c.performance.maxContinuousSpeedRpm > c.performance.shaftSpeedRpm);
+        assert.ok(c.performance.tripSpeedRpm > c.performance.maxContinuousSpeedRpm);
+        assert.equal(typeof c.mechanical.casingMawpBarg, 'number');
+        assert.ok(c.mechanical.casingMawpBarg > c.processConditions.dischargePressureBarg);
+        assert.equal(typeof c.mechanical.lubeSealOilSystem, 'string');
+        assert.ok(c.mechanical.lubeSealOilSystem.includes('API 614'));
+        const md = dsGen.toMarkdown(c);
+        assert.ok(md.includes(String(c.performance.maxContinuousSpeedRpm)));
+        assert.ok(md.includes(String(c.performance.tripSpeedRpm)));
+        assert.ok(md.includes(String(c.mechanical.casingMawpBarg)));
+        assert.ok(md.includes(c.mechanical.lubeSealOilSystem));
+      }
+
+      // 3. Heat Exchangers: temaClass, thermalRating.shellSideFoulingM2KW, thermalRating.tubeSideFoulingM2KW
+      const exchangers = allDs.filter((d) => d.category === 'Heat Exchangers');
+      assert.ok(exchangers.length >= 2);
+      for (const hx of exchangers) {
+        assert.equal(typeof hx.temaClass, 'string');
+        assert.ok(hx.temaClass.length > 0);
+        assert.equal(hx.construction.temaClass, hx.temaClass);
+        assert.equal(typeof hx.thermalRating.shellSideFoulingM2KW, 'number');
+        assert.equal(typeof hx.thermalRating.tubeSideFoulingM2KW, 'number');
+        assert.ok(hx.thermalRating.shellSideFoulingM2KW > 0);
+        assert.ok(hx.thermalRating.tubeSideFoulingM2KW > 0);
+        const md = dsGen.toMarkdown(hx);
+        assert.ok(md.includes(hx.temaClass));
+        assert.ok(md.includes(`${hx.thermalRating.shellSideFoulingM2KW} / ${hx.thermalRating.tubeSideFoulingM2KW}`));
+      }
+      assert.equal(exchangers.find((e) => e.tag === 'E-2001').temaClass, 'TEMA Class R');
+      assert.ok(exchangers.find((e) => e.tag === 'E-6001').temaClass.includes('ALPEMA'));
+      const customHx = dsGen.generateExchangerDatasheet({
+        tag: 'E-9999',
+        service: 'Custom Fouling Check',
+        unitId: 'U-20',
+        unitName: 'AGRU',
+        exchangerType: 'TEMA Class R Type BEM',
+        temaClass: 'TEMA Class B',
+        dutyMW: 5.0,
+        heatTransferAreaM2: 300.0,
+        overallUWPerM2K: 500.0,
+        lmtdC: 20.0,
+        shellSideFoulingM2KW: 0.00035,
+        tubeSideFoulingM2KW: 0.00021,
+        shellSide: exchangers[0].shellSide,
+        tubeSide: exchangers[0].tubeSide,
+        construction: exchangers[0].construction
+      });
+      assert.equal(customHx.temaClass, 'TEMA Class B');
+      assert.equal(customHx.thermalRating.shellSideFoulingM2KW, 0.00035);
+      assert.equal(customHx.thermalRating.tubeSideFoulingM2KW, 0.00021);
+      assert.ok(dsGen.toMarkdown(customHx).includes('0.00035 / 0.00021'));
+
+      // 4. Vessels & Reactors: mechanicalDesign.radiographyCategory, mechanicalDesign.windLoadStandard, mechanicalDesign.seismicDesignCategory
+      const vessels = allDs.filter((d) => d.category === 'Pressure Vessels & Columns');
+      const reactors = allDs.filter((d) => d.category === 'Reactors');
+      assert.ok(vessels.length >= 3);
+      assert.ok(reactors.length >= 1);
+      for (const vr of [...vessels, ...reactors]) {
+        assert.equal(typeof vr.mechanicalDesign.radiographyCategory, 'string');
+        assert.ok(vr.mechanicalDesign.radiographyCategory.includes('RT-1'));
+        assert.equal(typeof vr.mechanicalDesign.windLoadStandard, 'string');
+        assert.ok(vr.mechanicalDesign.windLoadStandard.includes('ASCE 7'));
+        assert.equal(typeof vr.mechanicalDesign.seismicDesignCategory, 'string');
+        assert.ok(vr.mechanicalDesign.seismicDesignCategory.includes('SDC'));
+        const md = dsGen.toMarkdown(vr);
+        assert.ok(md.includes(vr.mechanicalDesign.radiographyCategory));
+        assert.ok(md.includes(vr.mechanicalDesign.windLoadStandard));
+        assert.ok(md.includes(vr.mechanicalDesign.seismicDesignCategory));
+      }
+
+      // 5. PSVs: coldDifferentialTestPressureBarg, superimposedBackpressureBarg, builtUpBackpressureBarg, seatTightnessStandard
+      const psvs = allDs.filter((d) => d.category === 'Pressure Relief Valves');
+      assert.ok(psvs.length >= 2);
+      for (const psv of psvs) {
+        assert.equal(typeof psv.processData.coldDifferentialTestPressureBarg, 'number');
+        assert.equal(typeof psv.processData.superimposedBackpressureBarg, 'number');
+        assert.equal(typeof psv.processData.builtUpBackpressureBarg, 'number');
+        assert.ok(psv.processData.coldDifferentialTestPressureBarg > 0);
+        assert.ok(psv.processData.superimposedBackpressureBarg >= 0);
+        assert.ok(psv.processData.builtUpBackpressureBarg > 0);
+        assert.equal(typeof psv.connectionsAndMaterials.seatTightnessStandard, 'string');
+        assert.ok(psv.connectionsAndMaterials.seatTightnessStandard.includes('API 527'));
+        const md = dsGen.toMarkdown(psv);
+        assert.ok(md.includes(String(psv.processData.coldDifferentialTestPressureBarg)));
+        assert.ok(md.includes(`${psv.processData.superimposedBackpressureBarg} barg / ${psv.processData.builtUpBackpressureBarg} barg`));
+        assert.ok(md.includes(psv.connectionsAndMaterials.seatTightnessStandard));
+      }
+      const psv1001 = psvs.find((p) => p.tag === 'PSV-1001');
+      const psv6001 = psvs.find((p) => p.tag === 'PSV-6001');
+      assert.equal(
+        psv1001.processData.coldDifferentialTestPressureBarg,
+        Number((psv1001.processData.setPressureBarg - psv1001.processData.superimposedBackpressureBarg).toFixed(2)),
+        'Conventional PSV CDTP subtracts superimposed backpressure'
+      );
+      assert.equal(
+        psv6001.processData.coldDifferentialTestPressureBarg,
+        psv6001.processData.setPressureBarg,
+        'Balanced-bellows PSV CDTP equals set pressure'
+      );
+
+      // 6. Control Valves: materials.fugitiveEmissionsClass, actuator.springBenchRangeBar, actuator.airSupplyPressureBarg
+      const controlValves = allDs.filter((d) => d.category === 'Control Valves');
+      assert.ok(controlValves.length >= 2);
+      for (const cv of controlValves) {
+        assert.equal(typeof cv.materials.fugitiveEmissionsClass, 'string');
+        assert.ok(cv.materials.fugitiveEmissionsClass.includes('ISO 15848-1'));
+        assert.equal(typeof cv.actuator.springBenchRangeBar, 'string');
+        assert.ok(cv.actuator.springBenchRangeBar.includes('bar'));
+        assert.equal(typeof cv.actuator.airSupplyPressureBarg, 'number');
+        assert.ok(cv.actuator.airSupplyPressureBarg > 0);
+        const md = dsGen.toMarkdown(cv);
+        assert.ok(md.includes(cv.materials.fugitiveEmissionsClass));
+        assert.ok(md.includes(cv.actuator.springBenchRangeBar));
+        assert.ok(md.includes(String(cv.actuator.airSupplyPressureBarg)));
+      }
+    });
+  });
 });
+

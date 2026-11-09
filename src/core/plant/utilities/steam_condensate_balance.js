@@ -127,50 +127,84 @@ class SteamCondensateBalance {
     headers.MP.letdownInKgH = prdsHpToMp.totalDownstreamSteamKgH;
     headers.MP.sprayWaterKgH = prdsHpToMp.sprayWaterRequiredKgH;
 
-    // MP Header Balance:
-    const mpSupply = headers.MP.generationKgH + headers.MP.letdownInKgH;
-    const mpDeficit = headers.MP.userDemandKgH - mpSupply;
-    let mpLetdownToLPKgH = 0;
-    if (mpDeficit < 0) {
-      mpLetdownToLPKgH = -mpDeficit; // Excess MP steam
-      headers.MP.letdownOutKgH = mpLetdownToLPKgH;
-    }
-
-    // PRDS MP -> LP desuperheating
-    const prdsMpToLp = this.calculateDesuperheaterSpray(mpLetdownToLPKgH, h_MP, h_LP, h_BFW_spray);
-    headers.LP.letdownInKgH = prdsMpToLp.totalDownstreamSteamKgH;
-    headers.LP.sprayWaterKgH = prdsMpToLp.sprayWaterRequiredKgH;
-
     // Total steam produced across all boilers
     const totalSteamGeneratedKgH = headers.HP.generationKgH + headers.MP.generationKgH + headers.LP.generationKgH;
 
     // Boiler blowdown flow
     const boilerBlowdownKgH = totalSteamGeneratedKgH * (boilerBlowdownPercent / 100.0);
 
-    // Condensate Return & Deaerator Mass/Heat Balance
-    // Recovered condensate
+    // Condensate Return & Deaerator parameters
     const recoveredCondensateKgH = totalSteamGeneratedKgH * (condensateReturnRatePercent / 100.0);
     const h_condensate = this.getSteamEnthalpy('CONDENSATE', 85.0);
     const h_makeup = this.getSteamEnthalpy('MAKEUP', 25.0);
     const h_da_bfw = this.getSteamEnthalpy('BFW', 105.0);
 
-    // Demineralized makeup water and deaerator pegging steam simultaneous balance:
-    // Conservation of Mass:   m_cond + m_makeup + m_da_steam = m_BFW
-    // Conservation of Energy: m_cond * h_cond + m_makeup * h_makeup + m_da_steam * h_LP = m_BFW * h_da_bfw
-    // Substituting m_makeup = m_BFW - m_cond - m_da_steam yields:
-    // m_da_steam = [ m_BFW*(h_da_bfw - h_makeup) - m_cond*(h_cond - h_makeup) ] / (h_LP - h_makeup)
-    const totalDesuperheatingSprayKgH = headers.MP.sprayWaterKgH + headers.LP.sprayWaterKgH;
-    const totalBfwRequiredKgH = totalSteamGeneratedKgH + boilerBlowdownKgH + totalDesuperheatingSprayKgH;
+    // MP Header Balance & Letdown to LP:
+    const mpSupply = headers.MP.generationKgH + headers.MP.letdownInKgH;
+    const mpSurplus = Math.max(0, mpSupply - headers.MP.userDemandKgH);
 
-    const numeratorEnergy = (totalBfwRequiredKgH * (h_da_bfw - h_makeup)) - (recoveredCondensateKgH * (h_condensate - h_makeup));
-    const denominatorEnergy = Math.max(1.0, h_LP - h_makeup);
-    const deaeratorSteamDemandKgH = Math.max(0, numeratorEnergy / denominatorEnergy);
+    const throttle = Boolean(
+      plantData.throttleLetdownToDemand === true ||
+      plantData.letdownMode === 'demand' ||
+      plantData.letdownMode === 'throttle'
+    );
 
-    const makeupWaterRequiredKgH = Math.max(0, totalBfwRequiredKgH - recoveredCondensateKgH - deaeratorSteamDemandKgH);
+    const lpProcessDemandKgH = headers.LP.userDemandKgH;
+    const R2 = (h_MP - h_LP) / Math.max(1.0, h_LP - h_BFW_spray);
+    const alpha = throttle ? (R2 / (1.0 + R2)) : 0;
+    const beta = (h_da_bfw - h_makeup) / Math.max(1.0, h_LP - h_makeup);
+    const bfwBase = totalSteamGeneratedKgH + boilerBlowdownKgH + headers.MP.sprayWaterKgH + (throttle ? alpha * Math.max(0, lpProcessDemandKgH - headers.LP.generationKgH) : (mpSurplus * R2));
+    const cCond = (recoveredCondensateKgH * (h_condensate - h_makeup)) / Math.max(1.0, h_LP - h_makeup);
 
-    // Add deaerator demand to LP header demand
-    headers.LP.userDemandKgH += Math.round(deaeratorSteamDemandKgH * 10) / 10;
+    // Initial seed for fast convergence (< 1e-9 in 1-3 iterations)
+    let deaeratorSteamDemandKgH = Math.max(0, (beta * bfwBase - cCond) / Math.max(0.01, 1.0 - beta * alpha));
+    let mpLetdownToLPKgH = 0;
+    let prdsMpToLp = { sprayWaterRequiredKgH: 0, totalDownstreamSteamKgH: 0 };
+    let totalBfwRequiredKgH = 0;
+
+    for (let iter = 0; iter < 10; iter++) {
+      if (mpSurplus > 0) {
+        if (throttle) {
+          const lpDeficit = Math.max(0, (lpProcessDemandKgH + deaeratorSteamDemandKgH) - headers.LP.generationKgH);
+          const reqInlet = lpDeficit / (1.0 + R2);
+          mpLetdownToLPKgH = Math.min(mpSurplus, reqInlet);
+        } else {
+          mpLetdownToLPKgH = mpSurplus;
+        }
+        prdsMpToLp = this.calculateDesuperheaterSpray(mpLetdownToLPKgH, h_MP, h_LP, h_BFW_spray);
+      } else {
+        mpLetdownToLPKgH = 0;
+        prdsMpToLp = { sprayWaterRequiredKgH: 0, totalDownstreamSteamKgH: 0 };
+      }
+
+      const totalDesuperheatingSprayKgH = headers.MP.sprayWaterKgH + prdsMpToLp.sprayWaterRequiredKgH;
+      totalBfwRequiredKgH = totalSteamGeneratedKgH + boilerBlowdownKgH + totalDesuperheatingSprayKgH;
+
+      const numeratorEnergy = (totalBfwRequiredKgH * (h_da_bfw - h_makeup)) - (recoveredCondensateKgH * (h_condensate - h_makeup));
+      const denominatorEnergy = Math.max(1.0, h_LP - h_makeup);
+      const nextDaDemand = Math.max(0, numeratorEnergy / denominatorEnergy);
+
+      const diff = Math.abs(nextDaDemand - deaeratorSteamDemandKgH);
+      deaeratorSteamDemandKgH = nextDaDemand;
+      if (diff < 1e-9) {
+        break;
+      }
+    }
+
+    headers.MP.letdownOutKgH = Math.round(mpLetdownToLPKgH * 10) / 10;
+    headers.LP.letdownInKgH = prdsMpToLp.totalDownstreamSteamKgH;
+    headers.LP.sprayWaterKgH = prdsMpToLp.sprayWaterRequiredKgH;
+
+    // Add deaerator pegging steam demand to LP header demand
+    const deaeratorSteamDemandRounded = Math.round(deaeratorSteamDemandKgH * 10) / 10;
+    headers.LP.userDemandKgH = Math.round((lpProcessDemandKgH + deaeratorSteamDemandRounded) * 10) / 10;
     const lpSurplusKgH = (headers.LP.generationKgH + headers.LP.letdownInKgH) - headers.LP.userDemandKgH;
+
+    const totalDesuperheatingSprayKgH = headers.MP.sprayWaterKgH + headers.LP.sprayWaterKgH;
+    const totalBfwDemandRounded = Math.round(totalBfwRequiredKgH * 10) / 10;
+    const condensateReturnedRounded = Math.round(recoveredCondensateKgH * 10) / 10;
+    // Exact mass balance closure: condensateReturnedKgH + demineralizedWaterMakeupKgH + deaeratorPeggingSteamLPKgH === totalBfwDemandKgH
+    const makeupWaterRounded = Math.round((totalBfwDemandRounded - condensateReturnedRounded - deaeratorSteamDemandRounded) * 10) / 10;
 
     return {
       headers: {
@@ -192,11 +226,12 @@ class SteamCondensateBalance {
         boilerBlowdownKgH: Math.round(boilerBlowdownKgH * 10) / 10,
         boilerBlowdownPercent,
         desuperheaterSprayWaterKgH: Math.round(totalDesuperheatingSprayKgH * 10) / 10,
-        totalBfwDemandKgH: Math.round(totalBfwRequiredKgH * 10) / 10,
-        condensateReturnedKgH: Math.round(recoveredCondensateKgH * 10) / 10,
+        totalBfwDemandKgH: totalBfwDemandRounded,
+        condensateReturnedKgH: condensateReturnedRounded,
         condensateReturnRatePercent,
-        demineralizedWaterMakeupKgH: Math.round(makeupWaterRequiredKgH * 10) / 10,
-        deaeratorPeggingSteamLPKgH: Math.round(deaeratorSteamDemandKgH * 10) / 10,
+        demineralizedWaterMakeupKgH: makeupWaterRounded,
+        deaeratorPeggingSteamLPKgH: deaeratorSteamDemandRounded,
+        deaeratorSteamDemandKgH: deaeratorSteamDemandRounded,
         deaeratorOperatingTempC: 105.0,
         deaeratorOperatingPressureBarg: 0.25,
         dissolvedOxygenSpecPpb: '< 7 ppb'

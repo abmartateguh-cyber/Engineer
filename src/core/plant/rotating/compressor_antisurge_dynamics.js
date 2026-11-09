@@ -38,6 +38,10 @@ class CompressorAntisurgeDynamics {
       safetyMarginPercent = 12.0
     } = params;
 
+    if (!Number.isFinite(ratedSpeedRpm) || ratedSpeedRpm <= 0 || !Number.isFinite(currentSpeedRpm) || currentSpeedRpm < 0) {
+      throw new RangeError('ratedSpeedRpm must be positive and currentSpeedRpm must be non-negative');
+    }
+
     const speedRatio = currentSpeedRpm / ratedSpeedRpm;
     // Fan affinity law: Surge flow scales approximately linearly with speed Q_surge ~ Q_rated * (N / N_rated)
     const surgeFlowM3H = baseSurgeFlowAtRatedSpeedM3H * speedRatio;
@@ -46,7 +50,9 @@ class CompressorAntisurgeDynamics {
     const controlLineFlowM3H = surgeFlowM3H * (1.0 + safetyMarginPercent / 100.0);
 
     // Current operating surge margin (%)
-    const surgeMarginPct = ((actualVolumetricFlowM3H - surgeFlowM3H) / surgeFlowM3H) * 100.0;
+    const surgeMarginPct = surgeFlowM3H > 0
+      ? ((actualVolumetricFlowM3H - surgeFlowM3H) / surgeFlowM3H) * 100.0
+      : (actualVolumetricFlowM3H > 0 ? 100.0 : 0.0);
 
     let systemState = 'Normal Safe Operation';
     let valveOutputPercent = 0.0; // Fully closed

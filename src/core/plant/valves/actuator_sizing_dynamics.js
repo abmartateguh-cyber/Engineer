@@ -138,9 +138,10 @@ class ActuatorSizingDynamics {
     // 4. Packing box friction force (PTFE / Grafoil packing friction ~ 25 N/mm stem diameter)
     const F_packing_friction_N = stemDiameterMm * 25.0;
 
-    // Total required closing thrust: F_close = F_unbalance + F_seat_sealing - F_stem_ejection + F_packing
-    // Total required opening thrust: F_open = F_unbalance + F_stem_ejection + F_packing
-    const totalClosingThrustN = (F_unbalance_N + F_seat_sealing_N + F_packing_friction_N) * safetyFactor;
+    // Total required closing thrust (rising-stem plug pushed into pressurized body):
+    // F_close = (F_unbalance + F_seat_sealing + F_stem_ejection + F_packing) * SF
+    // Total required opening thrust: F_open = (F_unbalance + F_packing) * SF
+    const totalClosingThrustN = (F_unbalance_N + F_seat_sealing_N + F_stem_ejection_N + F_packing_friction_N) * safetyFactor;
     const totalOpeningThrustN = (F_unbalance_N + F_packing_friction_N) * safetyFactor;
 
     const governingThrustN = Math.max(totalClosingThrustN, totalOpeningThrustN);

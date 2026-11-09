@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 
 const {
   PlantEngineeringMasterApi,
@@ -724,6 +725,95 @@ test('ISA-5.4 Loop Diagram: Tag Bubble Parsing & Vector SVG Rendering for Two-Pa
   assert.ok(!svg.includes('>1001<'), 'SVG must not contain hardcoded default number 1001 for FV-1201');
   assert.ok(svg.includes('AO Driver'), 'SVG marshalling barrier must show AO Driver for analog output');
   assert.ok(svg.includes('Cable Tray'), 'SVG must render cable tray routing between JB and Marshalling');
+});
+
+test('ISA-5.4 Loop Diagram: W3C XML Validation via xmllint for AI, AO, SIS, and Special Characters', () => {
+  const directModule = require('../src/core/plant/instrumentation/loop_diagram_ild');
+
+  // 1. AI Loop (default model contains P&F KFD2-STC4-Ex1)
+  const aiLoop = directModule.createAnalogInputLoop();
+  const aiSvg = aiLoop.toSvg();
+  assert.ok(aiSvg.includes('P&amp;F KFD2-STC4-Ex1'), 'Must escape P&F to P&amp;F');
+  assert.doesNotThrow(() => {
+    execFileSync('xmllint', ['--noout', '-'], { input: aiSvg });
+  }, 'AI loop SVG must pass W3C XML verification via xmllint');
+
+  // 2. AO Loop (Control Valve)
+  const aoLoop = directModule.createAnalogOutputLoop();
+  const aoSvg = aoLoop.toSvg();
+  assert.ok(aoSvg.includes('P&amp;F KFD2-STC4-Ex1'));
+  assert.doesNotThrow(() => {
+    execFileSync('xmllint', ['--noout', '-'], { input: aoSvg });
+  }, 'AO loop SVG must pass W3C XML verification via xmllint');
+
+  // 3. SIS Loop (DO Emergency Shutdown Solenoid)
+  const sisLoop = directModule.createDigitalOutputLoop();
+  const sisSvg = sisLoop.toSvg();
+  assert.ok(sisSvg.includes('P&amp;F KFD2-STC4-Ex1'));
+  assert.doesNotThrow(() => {
+    execFileSync('xmllint', ['--noout', '-'], { input: sisSvg });
+  }, 'SIS loop SVG must pass W3C XML verification via xmllint');
+
+  // 4. Custom strings containing &, <, >, ", and single quotes across all zones
+  const customLoop = directModule.createAnalogInputLoop({
+    loopTag: '10-FL-1001 & <CRITICAL>',
+    primaryTag: '10-FT-1001 & "SAFETY"',
+    serviceDescription: 'Acid & Rich Amine Absorber <Tower 1> "Overhead"',
+    projectName: 'LNG & Gas Complex <Phase 4>',
+    pandidNumber: 'PID-10-001 & P&ID-10-002',
+    drawingNumber: 'ILD-10-001 <REV A>',
+    revision: '0 & 1',
+    date: '2026-11-07',
+    field: {
+      deviceType: 'Transmitter <Smart> & Gauge',
+      manufacturer: 'Rosemount & Yokogawa',
+      model: '3051S & EJX110A',
+      hazardousRating: 'Ex ia IIC T4 & <Zone 0>',
+      calibrationRange: '0 < P < 500 kPa',
+      cableGland: 'M20 <Ex d/e> & SS316',
+      fieldCable: '10-CBL & TRUNK (1x2x1.5 mm2)'
+    },
+    junctionBox: {
+      tag: '10-JB-01 & <FIELD>',
+      type: 'SS316 <IP66> & Ex e',
+      terminalStrip: 'TB-1 & TB-2',
+      trunkCableTag: '10-TRK-01 & 02',
+      cableTrayTag: 'CT-10-N-01 & <OVERHEAD>'
+    },
+    marshalling: {
+      cabinetTag: 'MARSH-10 & <AIR-01>',
+      location: 'Aux Room <AIR-01> & Level 2',
+      barrierTag: 'ISO-1001 & <IS>',
+      barrierModel: 'MTL 5541 & P&F KFD2-STC4-Ex1 <Galvanic>',
+      barrierRating: '[Ex ia Ga] & IIC',
+      crossWireTag: 'X-1001 & <A/B>'
+    },
+    systemCabinet: {
+      cabinetTag: 'SYS-10 & <CCR>',
+      location: 'Control Room <CCR> & Rack 1',
+      ioCardModel: 'FC-AI-01 & 16-Ch',
+      rackNumber: 'RACK-01 & A',
+      slotNumber: 'SLOT-03 & B',
+      channelNumber: 'CH-05 & <AI>',
+      powerDistribution: '24VDC & Redundant Feeder',
+      fuseRating: '0.5A & Quick-Blow',
+      controllerTag: 'FIC-1001 & <PID>',
+      controllerBlock: 'PID & Anti-Windup',
+      graphicsDisplay: 'GRAPH-10 & <DISPLAY>'
+    }
+  });
+
+  const customSvg = customLoop.toSvg();
+  assert.ok(customSvg.includes('&lt;CRITICAL&gt;'), 'Special characters escaped');
+  assert.doesNotThrow(() => {
+    execFileSync('xmllint', ['--noout', '-'], { input: customSvg });
+  }, 'Custom SVG with special characters must pass W3C XML verification via xmllint');
+
+  // Verify escapeXml helper function standalone
+  assert.equal(directModule.escapeXml('A & B'), 'A &amp; B');
+  assert.equal(directModule.escapeXml('<tag>'), '&lt;tag&gt;');
+  assert.equal(directModule.escapeXml('"quote"'), '&quot;quote&quot;');
+  assert.equal(directModule.escapeXml('already &amp; escaped'), 'already &amp; escaped');
 });
 
 // ============================================================================

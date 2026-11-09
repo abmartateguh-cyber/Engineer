@@ -11,6 +11,8 @@ const {
   RuptureDiscAndPsvHydraulics,
   PlantEngineeringMasterApi
 } = require('../src/core/plant/plant_engineering_master_api');
+const { ActuatorSizingDynamics } = require('../src/core/plant/valves/actuator_sizing_dynamics');
+const { ControlValveSizingIsa75 } = require('../src/core/plant/valves/control_valve_sizing_isa75');
 
 test('Phase 3 Valve Taxonomy Expansion Completeness', () => {
   const keys = Object.keys(VALVE_TAXONOMY_CATALOG);
@@ -438,4 +440,184 @@ test('PlantEngineeringMasterApi Valve Integration Registry', () => {
   assert.ok(masterValves.multiphaseChoke !== undefined);
   assert.ok(masterValves.tankBreathing !== undefined);
   assert.ok(masterValves.ruptureDiscAndPsvHydraulics !== undefined);
+});
+
+test('Regression: ActuatorSizingDynamics.sizeLinearActuator Hydrostatic Stem Ejection in Closing Thrust', () => {
+  for (const isBalancedPlug of [false, true]) {
+    const seatBoreDiameterMm = 100.0;
+    const stemDiameterMm = 25.0;
+    const maxShutoffDeltaPBar = 40.0;
+    const internalOperatingPressureBarg = 80.0;
+    const safetyFactor = 1.35;
+
+    const pressurized = ActuatorSizingDynamics.sizeLinearActuator({
+      seatBoreDiameterMm,
+      stemDiameterMm,
+      maxShutoffDeltaPBar,
+      internalOperatingPressureBarg,
+      isBalancedPlug,
+      safetyFactor
+    });
+
+    const unpressurized = ActuatorSizingDynamics.sizeLinearActuator({
+      seatBoreDiameterMm,
+      stemDiameterMm,
+      maxShutoffDeltaPBar,
+      internalOperatingPressureBarg: 0.0,
+      isBalancedPlug,
+      safetyFactor
+    });
+
+    const aSeatM2 = (Math.PI * Math.pow(seatBoreDiameterMm * 1e-3, 2)) / 4.0;
+    const aStemM2 = (Math.PI * Math.pow(stemDiameterMm * 1e-3, 2)) / 4.0;
+    const fUnbalance = aSeatM2 * (maxShutoffDeltaPBar * 1e5) * (isBalancedPlug ? 0.10 : 1.0);
+    const fSeatSealing = Math.PI * seatBoreDiameterMm * 20.0;
+    const fStemEjection = aStemM2 * (internalOperatingPressureBarg * 1e5);
+    const fPacking = stemDiameterMm * 25.0;
+    const expectedClosingThrustN = Math.round((fUnbalance + fSeatSealing + fStemEjection + fPacking) * safetyFactor);
+    const expectedOpeningThrustN = Math.round((fUnbalance + fPacking) * safetyFactor);
+
+    assert.equal(pressurized.stemEjectionForceN, Math.round(fStemEjection));
+    assert.ok(pressurized.stemEjectionForceN > 0);
+    assert.equal(unpressurized.stemEjectionForceN, 0);
+    assert.equal(pressurized.minimumClosingThrustN, expectedClosingThrustN);
+    assert.equal(pressurized.minimumOpeningThrustN, expectedOpeningThrustN);
+    assert.equal(pressurized.minimumOpeningThrustN, unpressurized.minimumOpeningThrustN);
+    assert.equal(pressurized.governingDesignThrustN, expectedClosingThrustN);
+    assert.ok(
+      pressurized.minimumClosingThrustN > unpressurized.minimumClosingThrustN,
+      'Closing thrust under positive internal body pressure must exceed zero-pressure closing thrust'
+    );
+    assert.ok(
+      pressurized.recommendedPneumaticDiaphragmAreaCm2 > unpressurized.recommendedPneumaticDiaphragmAreaCm2,
+      'Required pneumatic diaphragm area must increase with stem ejection force'
+    );
+  }
+});
+
+test('Regression: ControlValveSizingIsa75.sizeLiquid & ControlValveNoiseIec60534.predictHydrodynamicNoise bara vs barg Parity', () => {
+  // 1. ControlValveSizingIsa75.sizeLiquid: subcritical hydrocarbon, sub-atmospheric choked water, and flashing flow (P2 <= Pv)
+  const hcBarg = ControlValveSizingIsa75.sizeLiquid({
+    flowRateM3H: 120.0,
+    inletPressureBarg: 18.0,
+    outletPressureBarg: 10.0,
+    vaporPressureBarg: 2.0,
+    criticalPressureBarg: 41.48,
+    densityKgM3: 510.0,
+    valveRecoveryFactorFL: 0.88,
+    valveDiameterMm: 80.0,
+    pipeDiameterMm: 100.0
+  });
+  const hcBara = ControlValveSizingIsa75.sizeLiquid({
+    flowRateM3H: 120.0,
+    inletPressureBarg: 18.0,
+    outletPressureBarg: 10.0,
+    vaporPressureBara: 2.0 + 1.01325,
+    criticalPressureBara: 41.48 + 1.01325,
+    densityKgM3: 510.0,
+    valveRecoveryFactorFL: 0.88,
+    valveDiameterMm: 80.0,
+    pipeDiameterMm: 100.0
+  });
+  assert.deepStrictEqual(hcBara, hcBarg);
+
+  const waterBarg = ControlValveSizingIsa75.sizeLiquid({
+    flowRateM3H: 180.0,
+    inletPressureBarg: 25.0,
+    outletPressureBarg: 2.0,
+    vaporPressureBarg: 0.0738 - 1.01325,
+    criticalPressureBarg: 220.64 - 1.01325,
+    densityKgM3: 992.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  const waterBara = ControlValveSizingIsa75.sizeLiquid({
+    flowRateM3H: 180.0,
+    inletPressureBarg: 25.0,
+    outletPressureBarg: 2.0,
+    vaporPressureBara: 0.0738,
+    criticalPressureBara: 220.64,
+    densityKgM3: 992.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  assert.strictEqual(waterBara.isChoked, true);
+  assert.deepStrictEqual(waterBara, waterBarg);
+
+  const flashSizingBarg = ControlValveSizingIsa75.sizeLiquid({
+    flowRateM3H: 95.0,
+    inletPressureBarg: 10.0,
+    outletPressureBarg: 0.20, // 1.21325 bara < Pv (1.51325 bara) -> Flashing Flow
+    vaporPressureBarg: 0.50,
+    criticalPressureBarg: 41.48,
+    densityKgM3: 520.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  const flashSizingBara = ControlValveSizingIsa75.sizeLiquid({
+    flowRateM3H: 95.0,
+    inletPressureBarg: 10.0,
+    outletPressureBarg: 0.20,
+    vaporPressureBara: 1.51325,
+    criticalPressureBara: 41.48 + 1.01325,
+    densityKgM3: 520.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  assert.match(flashSizingBara.flowRegime, /Flashing Flow/);
+  assert.deepStrictEqual(flashSizingBara, flashSizingBarg);
+
+  // 2. ControlValveNoiseIec60534.predictHydrodynamicNoise: choked cavitation, sub-atmospheric non-cavitating, and flashing flow
+  const noiseBarg = ControlValveNoiseIec60534.predictHydrodynamicNoise({
+    flowRateM3H: 200.0,
+    inletPressureBarg: 45.0,
+    outletPressureBarg: 5.0,
+    vaporPressureBarg: 0.50,
+    densityKgM3: 980.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  const noiseBara = ControlValveNoiseIec60534.predictHydrodynamicNoise({
+    flowRateM3H: 200.0,
+    inletPressureBarg: 45.0,
+    outletPressureBarg: 5.0,
+    vaporPressureBara: 1.51325,
+    densityKgM3: 980.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  assert.strictEqual(noiseBara.isChokedCavitation, true);
+  assert.deepStrictEqual(noiseBara, noiseBarg);
+
+  const noiseVacBarg = ControlValveNoiseIec60534.predictHydrodynamicNoise({
+    flowRateM3H: 150.0,
+    inletPressureBarg: 15.0,
+    outletPressureBarg: 12.0,
+    vaporPressureBarg: 0.05 - 1.01325,
+    densityKgM3: 998.0,
+    valveRecoveryFactorFL: 0.90
+  });
+  const noiseVacBara = ControlValveNoiseIec60534.predictHydrodynamicNoise({
+    flowRateM3H: 150.0,
+    inletPressureBarg: 15.0,
+    outletPressureBarg: 12.0,
+    vaporPressureBara: 0.05,
+    densityKgM3: 998.0,
+    valveRecoveryFactorFL: 0.90
+  });
+  assert.strictEqual(noiseVacBara.cavitationRisk, false);
+  assert.deepStrictEqual(noiseVacBara, noiseVacBarg);
+
+  const noiseFlashBarg = ControlValveNoiseIec60534.predictHydrodynamicNoise({
+    flowRateM3H: 140.0,
+    inletPressureBarg: 12.0,
+    outletPressureBarg: 0.20, // 1.21325 bara < Pv (1.51325 bara) -> Flashing Flow
+    vaporPressureBarg: 0.50,
+    densityKgM3: 920.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  const noiseFlashBara = ControlValveNoiseIec60534.predictHydrodynamicNoise({
+    flowRateM3H: 140.0,
+    inletPressureBarg: 12.0,
+    outletPressureBarg: 0.20,
+    vaporPressureBara: 1.51325,
+    densityKgM3: 920.0,
+    valveRecoveryFactorFL: 0.85
+  });
+  assert.strictEqual(noiseFlashBara.isFlashing, true);
+  assert.deepStrictEqual(noiseFlashBara, noiseFlashBarg);
 });

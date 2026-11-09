@@ -725,7 +725,7 @@ async function runBranchGapFifteenCoverageTests() {
       temperatureC: 30,
       pressureBar: 5,
       molarFlowKmolH: 10,
-      composition: { A: 1 },
+      composition: { water: 1 },
       vaporFraction: 0
     });
     assert.strictEqual(withBar.P_kPa, 500);
@@ -733,7 +733,7 @@ async function runBranchGapFifteenCoverageTests() {
       temperatureC: 30,
       pressureKPa: 500,
       molarFlowKmolH: 10,
-      composition: { A: 1 },
+      composition: { water: 1 },
       vaporFraction: 0,
       enthalpyKjKmol: 12.5
     });
@@ -747,7 +747,7 @@ async function runBranchGapFifteenCoverageTests() {
           temperatureC: 25,
           pressureKPa: 100,
           molarFlowKmolH: 1,
-          composition: { A: 1 },
+          composition: { water: 1 },
           vaporFraction: 0,
           enthalpyKjKmol: Number.NaN
         }),
@@ -762,7 +762,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 100,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -771,7 +771,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 100,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -788,7 +788,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 100,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -797,7 +797,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 70,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -806,7 +806,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 30,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -830,7 +830,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 100,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -881,7 +881,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 0,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -890,7 +890,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 0,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );
@@ -899,7 +899,7 @@ async function runBranchGapFifteenCoverageTests() {
         temperatureC: 25,
         pressureKPa: 500,
         molarFlowKmolH: 0,
-        composition: { A: 1 },
+        composition: { water: 1 },
         vaporFraction: 0
       })
     );

@@ -19,6 +19,20 @@
  * - Scaled SVG Plot Plan generation with coordinate schedule.
  */
 
+/**
+ * Escapes XML/SVG special characters into safe XML entities.
+ * @param {any} value Value to escape.
+ * @returns {string} XML escaped string.
+ */
+function escapeXml(value) {
+  return String(value ?? '')
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 class PlantPlotPlanEngine {
   /**
    * @param {object} [siteOptions] Custom site grid dimensions.
@@ -452,11 +466,11 @@ class PlantPlotPlanEngine {
       }
 
       // Unit Main Rectangle
-      svg += `  <rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" rx="4" fill="${u.color}" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>\n`;
+      svg += `  <rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" rx="4" fill="${escapeXml(u.color)}" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>\n`;
 
       // Unit Header Text
-      svg += `  <text x="${ux + uw / 2}" y="${uy + 16}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">${u.id}: ${u.name}</text>\n`;
-      svg += `  <text x="${ux + uw / 2}" y="${uy + 30}" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">${u.widthM}m x ${u.heightM}m | ${u.description}</text>\n`;
+      svg += `  <text x="${ux + uw / 2}" y="${uy + 16}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(u.id)}: ${escapeXml(u.name)}</text>\n`;
+      svg += `  <text x="${ux + uw / 2}" y="${uy + 30}" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">${escapeXml(u.widthM)}m x ${escapeXml(u.heightM)}m | ${escapeXml(u.description)}</text>\n`;
 
       // Visual internal equipment graphics for key units
       if (u.id === 'U-70') {
@@ -495,7 +509,7 @@ class PlantPlotPlanEngine {
     svg += `    <text x="-22" y="3" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">W</text>\n`;
     // Wind vector pointing from SW (225) to NE (45)
     svg += `    <line x1="-18" y1="18" x2="18" y2="-18" stroke="#2563eb" stroke-width="2.5" marker-end="url(#windArrow)"/>\n`;
-    svg += `    <text x="0" y="38" font-family="sans-serif" font-size="8" font-weight="bold" fill="#2563eb" text-anchor="middle">WIND: 225° SW (12 m/s)</text>\n`;
+    svg += `    <text x="0" y="38" font-family="sans-serif" font-size="8" font-weight="bold" fill="#2563eb" text-anchor="middle">${escapeXml(`WIND: ${this.prevailingWindDeg}° SW (12 m/s)`)}</text>\n`;
     svg += `  </g>\n`;
 
     // Professional Title Block
@@ -506,13 +520,22 @@ class PlantPlotPlanEngine {
     svg += `    <rect x="0" y="0" width="${280 * scale}" height="${80 * scale}" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>\n`;
     svg += `    <line x1="0" y1="${26 * scale}" x2="${280 * scale}" y2="${26 * scale}" stroke="#0f172a" stroke-width="1"/>\n`;
     svg += `    <line x1="0" y1="${52 * scale}" x2="${280 * scale}" y2="${52 * scale}" stroke="#0f172a" stroke-width="1"/>\n`;
-    svg += `    <text x="10" y="18" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0f172a">5.0 MTPA WORLD-SCALE LNG COMPLEX</text>\n`;
-    svg += `    <text x="10" y="44" font-family="sans-serif" font-size="10" font-weight="bold" fill="#2563eb">OVERALL SITE PLOT PLAN &amp; HAZARDOUS ZONES</text>\n`;
-    svg += `    <text x="10" y="70" font-family="sans-serif" font-size="9" fill="#64748b">DWG NO: LNG-00-PL-DWG-001 | REV: 0 | SCALE 1:2000</text>\n`;
+    svg += `    <text x="10" y="18" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0f172a">${escapeXml('5.0 MTPA WORLD-SCALE LNG COMPLEX')}</text>\n`;
+    svg += `    <text x="10" y="44" font-family="sans-serif" font-size="10" font-weight="bold" fill="#2563eb">${escapeXml('OVERALL SITE PLOT PLAN & HAZARDOUS ZONES')}</text>\n`;
+    svg += `    <text x="10" y="70" font-family="sans-serif" font-size="9" fill="#64748b">${escapeXml('DWG NO: LNG-00-PL-DWG-001 | REV: 0 | SCALE 1:2000')}</text>\n`;
     svg += `  </g>\n`;
 
     svg += `</svg>\n`;
     return svg;
+  }
+
+  /**
+   * Alias for generatePlotPlanSvg.
+   * @param {object} [options]
+   * @returns {string} SVG xml string.
+   */
+  toSvg(options = {}) {
+    return this.generatePlotPlanSvg(options);
   }
 
   /**
@@ -576,5 +599,7 @@ class PlantPlotPlanEngine {
 }
 
 module.exports = {
-  PlantPlotPlanEngine
+  PlantPlotPlanEngine,
+  PlotPlanGenerator: PlantPlotPlanEngine,
+  escapeXml
 };

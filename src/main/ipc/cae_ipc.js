@@ -1026,18 +1026,51 @@ function registerCaeIpc() {
     }
   );
 
-  // 12. Unavailable composite-analysis compatibility endpoint
+  // 12. Composite analysis endpoint
   defineHandler(
     'omni:evaluate-composite-clpt',
     {
       type: 'object',
       optional: true
     },
-    async () => getCompositeAnalysisUnavailableResult(),
+    async (event, params = {}) => {
+      if (params && params.plies && Array.isArray(params.plies) && params.plies.length > 0) {
+        const { CompositePly, CompositeLaminateCLPT } = require('../../core/cae/composite_clpt');
+        const plies = params.plies.map(
+          (p) =>
+            new CompositePly({
+              thicknessMm: Number(p.thicknessMm) || 0.125,
+              orientationDeg: Number(p.orientationDeg ?? p.thetaDeg ?? 0),
+              E1: Number(p.E1) || 140e9,
+              E2: Number(p.E2) || 10e9,
+              G12: Number(p.G12) || 5e9,
+              nu12: Number(p.nu12) || 0.3,
+              strengths: p.strengths || {
+                Xt: 1500e6,
+                Xc: 1200e6,
+                Yt: 50e6,
+                Yc: 250e6,
+                S: 70e6
+              }
+            })
+        );
+        const laminate = new CompositeLaminateCLPT(plies);
+        return {
+          success: true,
+          status: 'available',
+          validationLevel: 'experimental',
+          A: laminate.A,
+          B: laminate.B,
+          D: laminate.D,
+          totalThicknessM: laminate.totalThickness
+        };
+      }
+      return getCompositeAnalysisUnavailableResult();
+    },
     {
       domain: 'cae',
       description:
-        'Unavailable pending reviewed composite material data, explicit laminate inputs, and independent validation'
+        'Evaluate Classical Laminated Plate Theory (CLPT) ABD matrix for supplied laminate plies'
     }
   );
 

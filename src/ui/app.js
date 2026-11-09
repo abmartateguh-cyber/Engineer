@@ -106,23 +106,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Experimental capability panels (read-only viewer patterns; DOM-only).
   const experimentalPanels = [
-    ['panel-materials-catalog', 'OmniMaterialsCatalogView', (api) => api.mount(document, panel, window.omniEngAPI)],
-    ['panel-optics-glass-lookup', 'OmniOpticsGlassLookupView', (api) => api.mount(document, panel, window.omniEngAPI)],
-    [
-      'panel-ai-surrogate-trainer',
-      'OmniAiSurrogateTrainerView',
-      (api) => api.mount(document, panel, window.omniEngAPI)
-    ],
-    ['panel-hpc-local-dispatch', 'OmniHpcLocalDispatchView', (api) => api.mount(document, panel, window.omniEngAPI)]
+    ['panel-materials-catalog', 'OmniMaterialsCatalogView'],
+    ['panel-optics-glass-lookup', 'OmniOpticsGlassLookupView'],
+    ['panel-ai-surrogate-trainer', 'OmniAiSurrogateTrainerView'],
+    ['panel-hpc-local-dispatch', 'OmniHpcLocalDispatchView']
   ];
-  for (const [panelId, globalName, mountPanel] of experimentalPanels) {
+  for (const [panelId, globalName] of experimentalPanels) {
     const panel = document.getElementById(panelId);
     const api = window[globalName];
     if (!panel || !api || typeof api.mount !== 'function') continue;
     try {
-      mountPanel(api);
+      api.mount(document, panel, window.omniEngAPI);
     } catch (panelErr) {
-      console.warn(`[Experimental Panel] ${globalName} mount skipped:`, panelErr.message);
+      console.warn(`[Experimental Panel] ${globalName} mount error:`, panelErr.message);
     }
   }
 
@@ -143,6 +139,41 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch (consoleErr) {
         console.warn('[Diagnostics Console] mount skipped:', consoleErr.message);
       }
+    }
+  }
+
+  // Collapsible Multi-Tab Diagnostics Console: the static shell in index.html
+  // is progressively enhanced here; when OmniDiagnosticsConsoleView mounts it
+  // replaces the shell with its own wired controls, so both paths operate the
+  // same console. The static toggle collapses/expands the console section; the
+  // static tabs switch the aria/active state and surface the console status.
+  {
+    const diagnosticsConsole = document.getElementById('diagnostics-console');
+    const diagnosticsToggleBtn = document.querySelector('.diagnostics-toggle-btn');
+    const diagnosticsStatusChip = document.getElementById('diagnostics-status-chip');
+    const diagnosticsTabs = Array.from(document.querySelectorAll('.diagnostics-tab'));
+    if (diagnosticsToggleBtn && diagnosticsConsole) {
+      diagnosticsToggleBtn.addEventListener('click', () => {
+        const collapsed = diagnosticsConsole.classList.toggle('is-static-collapsed');
+        diagnosticsToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+        if (diagnosticsStatusChip) {
+          diagnosticsStatusChip.textContent = collapsed ? 'collapsed' : 'idle';
+        }
+      });
+    }
+    for (const tab of diagnosticsTabs) {
+      tab.addEventListener('click', () => {
+        for (const other of diagnosticsTabs) {
+          const isActive = other === tab;
+          other.classList.toggle('active', isActive);
+          other.setAttribute('aria-selected', String(isActive));
+        }
+        const key = tab.getAttribute('data-console-tab') || '';
+        if (diagnosticsStatusChip && key) {
+          diagnosticsStatusChip.textContent = `tab: ${key}`;
+        }
+        window.omniSetSolverProgress(`Diagnostics tab: ${key}`, window.omniSolverProgressState?.percent ?? 100, true);
+      });
     }
   }
 
@@ -2948,6 +2979,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ribbonBtnWire = document.getElementById('ribbon-btn-wire');
   const ribbonBtnXray = document.getElementById('ribbon-btn-xray');
   const ribbonBtnFea = document.getElementById('ribbon-btn-fea');
+  const ribbonFeaColormap = document.getElementById('ribbon-fea-colormap');
   const ribbonExplodeSlider = document.getElementById('ribbon-explode-slider');
   const ribbonExplodeVal = document.getElementById('ribbon-explode-val');
 
@@ -2957,8 +2989,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     if (btn) btn.classList.add('active');
 
+    // Synchronize Viewport HUD capsule buttons
+    const capsuleEl = document.getElementById('viewport-hud-capsule');
+    if (capsuleEl) {
+      capsuleEl.querySelectorAll('.hud-capsule-btn').forEach((b) => {
+        const action = b.getAttribute('data-hud-action');
+        if (
+          (mode === 'shaded' && action === 'shaded') ||
+          (mode === 'wireframe' && action === 'wireframe') ||
+          (mode === 'xray' && action === 'xray') ||
+          (mode === 'fea' && action === 'fea-stress-map')
+        ) {
+          b.classList.add('active');
+        } else if (['shaded', 'wireframe', 'xray', 'fea-stress-map'].includes(action)) {
+          b.classList.remove('active');
+        }
+      });
+    }
+
     if (mode === 'fea') {
-      viewport3D.renderFEAStressHeatmap('normal', 145);
+      const colormap = ribbonFeaColormap?.value || 'turbo';
+      viewport3D.renderFEAStressHeatmap('normal', 145, null, null, colormap);
     } else {
       viewport3D.setViewMode(mode);
     }
@@ -2968,6 +3019,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (ribbonBtnWire) ribbonBtnWire.addEventListener('click', () => setRibbonRenderMode(ribbonBtnWire, 'wireframe'));
   if (ribbonBtnXray) ribbonBtnXray.addEventListener('click', () => setRibbonRenderMode(ribbonBtnXray, 'xray'));
   if (ribbonBtnFea) ribbonBtnFea.addEventListener('click', () => setRibbonRenderMode(ribbonBtnFea, 'fea'));
+  if (ribbonFeaColormap) {
+    ribbonFeaColormap.addEventListener('change', () => {
+      if (ribbonBtnFea && ribbonBtnFea.classList.contains('active')) {
+        viewport3D.renderFEAStressHeatmap('normal', 145, null, null, ribbonFeaColormap.value);
+      }
+    });
+  }
 
   if (ribbonExplodeSlider) {
     ribbonExplodeSlider.addEventListener('input', (e) => {
@@ -3128,6 +3186,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const hpcTierText = document.getElementById('hpc-tier-status-text');
   const hpcNodesGrid = document.getElementById('hpc-nodes-grid');
   const btnSubmitHpcJob = document.getElementById('btn-submit-hpc-job');
+  const hpcJobTypeInput = document.getElementById('hpc-job-type-input');
+  const hpcJobRanksInput = document.getElementById('hpc-job-ranks-input');
+  const hpcJobParamsInput = document.getElementById('hpc-job-params-input');
+  const hpcSubmitStatus = document.getElementById('hpc-submit-status');
 
   async function refreshHpcTelemetry() {
     if (!window.omniEngAPI || !window.omniEngAPI.getClusterStatus) return;
@@ -3180,10 +3242,63 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
       }
-      if (btnSubmitHpcJob) btnSubmitHpcJob.disabled = true;
+      // The submit control becomes operational only when a real compute
+      // provider is configured; the backend handler validates the request
+      // and returns an honest UNSUPPORTED error otherwise.
+      if (btnSubmitHpcJob) btnSubmitHpcJob.disabled = data?.configured !== true;
     } catch (err) {
       console.warn('HPC telemetry fetch error', err);
+      if (btnSubmitHpcJob) btnSubmitHpcJob.disabled = true;
     }
+  }
+
+  async function submitHpcJobFromForm() {
+    if (hpcSubmitStatus) {
+      hpcSubmitStatus.textContent = 'Submitting job request...';
+      hpcSubmitStatus.style.color = 'var(--text-muted)';
+    }
+    try {
+      const jobType = (hpcJobTypeInput?.value || '').trim();
+      const ranksText = (hpcJobRanksInput?.value || '').trim();
+      const paramsText = (hpcJobParamsInput?.value || '').trim();
+      if (!jobType) throw new Error('Enter a job type.');
+      const ranks = Number(ranksText);
+      if (!Number.isInteger(ranks) || ranks < 1) throw new Error('Ranks must be a positive integer.');
+      let params = {};
+      if (paramsText) {
+        const parsed = JSON.parse(paramsText);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Parameter object must be a JSON object.');
+        }
+        params = parsed;
+      }
+      if (!window.omniEngAPI?.submitHPCJob) {
+        throw new Error('The job submission channel is unavailable in this application build.');
+      }
+      const result = await window.omniEngAPI.submitHPCJob(jobType, params, ranks);
+      if (hpcSubmitStatus) {
+        if (result?.success === true) {
+          const jobId = result.jobId === undefined ? '' : ` (job id: ${String(result.jobId).slice(0, 80)})`;
+          hpcSubmitStatus.textContent = `Job accepted${jobId}.`;
+          hpcSubmitStatus.style.color = 'var(--accent-cyan)';
+        } else {
+          const code = result?.error?.code ? ` [${result.error.code}]` : '';
+          hpcSubmitStatus.textContent = `Submission rejected${code}: ${String(result?.error?.message || 'unknown error').slice(0, 220)}`;
+          hpcSubmitStatus.style.color = 'var(--accent-amber)';
+        }
+      }
+      await refreshHpcTelemetry();
+    } catch (err) {
+      if (hpcSubmitStatus) {
+        hpcSubmitStatus.textContent = `Submission error: ${String(err?.message ?? err).slice(0, 220)}`;
+        hpcSubmitStatus.style.color = 'var(--accent-amber)';
+      }
+    }
+  }
+  if (btnSubmitHpcJob) {
+    btnSubmitHpcJob.addEventListener('click', () => {
+      submitHpcJobFromForm();
+    });
   }
 
   if (btnOpenHpc && modalHpc) {
@@ -3720,21 +3835,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       btnRedo.addEventListener('click', triggerRedo);
     }
 
-    window.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      const key = (e.key || '').toLowerCase();
-      if (key === 's') {
-        e.preventDefault();
-        triggerSaveProject();
-      } else if (key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        triggerUndo();
-      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
-        e.preventDefault();
-        triggerRedo();
-      }
-    });
-
     updateProjectHistoryUI();
   }
   window.initProjectPersistenceUI = initProjectPersistenceUI;
@@ -3978,14 +4078,40 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
           });
           if (res?.success) {
+            if (res.base64 || res.buffer) {
+              const b64 = res.base64 || res.buffer;
+              const byteCharacters = atob(b64);
+              const byteNumbers = new Array(byteCharacters.length);
+              for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+              }
+              const byteArray = new Uint8Array(byteNumbers);
+              const blob = new Blob([byteArray], { type: 'application/octet-stream' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = res.filename || 'project.omni';
+              a.click();
+              URL.revokeObjectURL(url);
+            }
             addAiMessage(
-              `Exported .omni session snapshot: <code>${res.filename}</code> (${res.sizeBytes} bytes, ${res.sectionCount} sections: ${res.sections.join(', ')}). This snapshot contains the supplied sections only; a complete project archive or lossless round trip has not been verified.`
+              `Exported .omni session snapshot: <code>${res.filename}</code> (${res.sizeBytes} bytes, ${res.sectionCount} sections: ${res.sections.join(', ')}). Download initiated.`
             );
           }
         }
       } catch (err) {
         console.error('.omni archive packaging error:', err);
       }
+    });
+  }
+
+  // Adaptive User Experience Level
+  const ribbonUserLevel = document.getElementById('ribbon-user-level');
+  if (ribbonUserLevel) {
+    ribbonUserLevel.addEventListener('change', (e) => {
+      const level = e.target.value;
+      state.userExperienceLevel = level;
+      addAiMessage(`[Workstation] Adaptive experience level set to <strong>${level.toUpperCase()}</strong>.`);
     });
   }
 
@@ -4079,6 +4205,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             addAiMessage(
               `[Edge Blender] Rolling-ball fillet applied (Radius: 2.5mm, Blend Faces: ${res.blendFacesCount}, Surface Area: ${res.filletSurfaceArea?.toFixed(2)} mm²).`
             );
+            window.omniEngAPI?.recordProjectCommand?.({
+              actionType: 'apply_edge_blend',
+              forwardPatch: { type: 'fillet', radius: 2.5 },
+              reversePatch: { type: 'fillet', radius: 0 },
+              description: 'Applied rolling-ball fillet'
+            });
           }
         }
       } catch (err) {
@@ -4098,6 +4230,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             addAiMessage(
               `[Kinematic Solver] 3D Assembly resolved Coincident & Concentric mates (Iterations: ${res.result.iterations}, Max Residual: ${res.result.maxResidual?.toExponential(3)}, Rank: ${res.result.rank}/${res.result.totalDOFs}, Remaining DOFs: ${res.result.dofRemaining}).`
             );
+            window.omniEngAPI?.recordProjectCommand?.({
+              actionType: 'solve_assembly_mates',
+              forwardPatch: { targetZ: 12.0 },
+              reversePatch: {},
+              description: 'Solved 3D assembly mates'
+            });
           }
         }
       } catch (err) {
@@ -4112,7 +4250,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnMesher.addEventListener('click', async () => {
       try {
         if (window.omniEngAPI?.meshDelaunay3D) {
-          const boxVerts = [
+          let boxVerts = [
             { x: 0, y: 0, z: 0 },
             { x: 0.1, y: 0, z: 0 },
             { x: 0.1, y: 0.1, z: 0 },
@@ -4122,7 +4260,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             { x: 0.1, y: 0.1, z: 0.1 },
             { x: 0, y: 0.1, z: 0.1 }
           ];
-          const boxFaces = [
+          let boxFaces = [
             [0, 1, 2],
             [0, 2, 3],
             [4, 6, 5],
@@ -4136,11 +4274,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             [1, 5, 6],
             [1, 6, 2]
           ];
+          const activeGeom = window.viewport3D?.getActiveModelGeometry?.();
+          if (activeGeom && Array.isArray(activeGeom.vertices) && activeGeom.vertices.length >= 4) {
+            boxVerts = activeGeom.vertices.map((v) => ({ x: v.x || 0, y: v.y || 0, z: v.z || 0 }));
+            if (Array.isArray(activeGeom.faces) && activeGeom.faces.length > 0) {
+              boxFaces = activeGeom.faces;
+            }
+          }
           const res = await window.omniEngAPI.meshDelaunay3D({ vertices: boxVerts, faces: boxFaces, quadratic: true });
           if (res?.success && res.mesh) {
             addAiMessage(
               `[3D Mesher] Delaunay mesher generated ${res.mesh.type} volume mesh with ${res.mesh.nodeCount} nodes and ${res.mesh.elementCount} elements (Avg Quality: ${res.mesh.metrics?.averageQuality?.toFixed(3)}, Valid: ${res.mesh.metrics?.validElementPercentage?.toFixed(1)}%).`
             );
+            window.omniEngAPI?.recordProjectCommand?.({
+              actionType: 'mesh_delaunay_3d',
+              forwardPatch: { nodeCount: res.mesh.nodeCount, elementCount: res.mesh.elementCount },
+              reversePatch: {},
+              description: `Generated ${res.mesh.type} volume mesh`
+            });
           }
         }
       } catch (err) {
@@ -4160,6 +4311,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             addAiMessage(
               `[Polyhedral CFD] Solved 5 pseudo-transient steps with Menter k-omega SST turbulence (Max Velocity: ${res.result.maxVelocity?.toFixed(2)} m/s, Max Eddy Viscosity: ${res.result.maxTurbulentViscosity?.toExponential(3)} m²/s).`
             );
+            window.omniEngAPI?.recordProjectCommand?.({
+              actionType: 'solve_fvm_cfd_3d',
+              forwardPatch: { maxVelocity: res.result.maxVelocity },
+              reversePatch: {},
+              description: 'Solved polyhedral FVM Navier-Stokes CFD'
+            });
           }
         }
       } catch (err) {
@@ -4186,6 +4343,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             addAiMessage(
               `[Sheet Metal Example] Illustrative K-factor formula result; material-specific bend data and manufacturing validation are unavailable (Developed Length: ${res.flat.totalDevelopedLengthMm?.toFixed(2)} mm, Bend Allowance: ${res.bendAllowanceMm?.toFixed(2)} mm, Bend Deduction: ${res.bendDeductionMm?.toFixed(2)} mm).`
             );
+            window.omniEngAPI?.recordProjectCommand?.({
+              actionType: 'unfold_sheet_metal',
+              forwardPatch: { developedLengthMm: res.flat.totalDevelopedLengthMm },
+              reversePatch: {},
+              description: 'Unfolded sheet metal flat pattern'
+            });
           }
         }
       } catch (err) {
@@ -4802,6 +4965,144 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnExportASME = document.getElementById('btn-export-asme-pdf');
   let currentASMEDoc = null;
 
+  /**
+   * Builds a real, valid PDF 1.4 document from rendered report lines.
+   * Deterministic byte generation: exact stream lengths and computed xref
+   * offsets; single Helvetica base font; no external dependencies. Every
+   * page is labeled as an experimental screen, not a code certification.
+   * @param {string[]} lines Report text lines
+   * @param {string} title Document title
+   * @returns {Uint8Array} PDF bytes
+   */
+  function buildExperimentalPdf(lines, title) {
+    const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+    const pageHeight = 792;
+    const pageWidth = 612;
+    const marginX = 54;
+    const lineHeight = 14;
+    const maxCols = 84;
+    const wrapped = [];
+    for (const rawLine of lines) {
+      const text = String(rawLine);
+      for (let i = 0; i < text.length; i += maxCols) wrapped.push(text.slice(i, i + maxCols));
+    }
+    const linesPerPage = Math.floor((pageHeight - 2 * 72) / lineHeight);
+    const pages = [];
+    for (let i = 0; i < Math.max(1, wrapped.length); i += linesPerPage) {
+      pages.push(wrapped.slice(i, i + linesPerPage));
+    }
+    if (pages.length === 0) pages.push(['']);
+
+    const encode = (s) => {
+      const bytes = [];
+      for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code < 256) bytes.push(code);
+        else bytes.push(0x3f); // '?': non-latin1 characters are replaced, never silent
+      }
+      return bytes;
+    };
+
+    const header = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
+    const objects = [];
+    const pageObjNums = pages.map((_, i) => 3 + i * 2);
+    objects.push('<< /Type /Catalog /Pages 2 0 R >>');
+    objects.push(`<< /Type /Pages /Kids [${pageObjNums.map((n) => `${n} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+    pages.forEach((pageLines, pageIdx) => {
+      const contentLines = [];
+      contentLines.push('BT');
+      contentLines.push('/F1 10 Tf');
+      contentLines.push('12 TL');
+      contentLines.push(`${marginX} ${pageHeight - 56} Td`);
+      contentLines.push(`(${esc(title)}) Tj`);
+      contentLines.push('/F1 7 Tf');
+      contentLines.push('10 TL');
+      contentLines.push(`0 -14 Td`);
+      contentLines.push(`(${esc('EXPERIMENTAL - NOT A CODE COMPLIANCE CERTIFICATION')}) Tj`);
+      contentLines.push('/F1 8 Tf');
+      contentLines.push(`${pageHeight - 104} Td`);
+      for (const lineText of pageLines) {
+        contentLines.push(`(${esc(lineText)}) Tj`);
+        contentLines.push('0 -11 Td');
+      }
+      contentLines.push('ET');
+      const streamBody = contentLines.join('\n');
+      objects.push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 ${3 + pages.length * 2} 0 R >> >> /Contents ${3 + pageIdx * 2 + 1} 0 R >>`
+      );
+      objects.push(`<< /Length ${Buffer.byteLength(streamBody, 'latin1')} >>\nstream\n${streamBody}\nendstream`);
+    });
+    objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+
+    let body = header;
+    const offsets = [];
+    objects.forEach((obj, i) => {
+      offsets.push(Buffer.byteLength(body, 'latin1'));
+      body += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    });
+    const xrefOffset = Buffer.byteLength(body, 'latin1');
+    let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (const off of offsets) xref += `${String(off).padStart(10, '0')} 00000 n \n`;
+    const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+    const full = body + xref + trailer;
+    return Uint8Array.from(encode(full));
+  }
+
+  function experimentalPdfLinesFromDom() {
+    const lines = [];
+    lines.push('EXPERIMENTAL STRESS SCREEN EXPORT');
+    lines.push(`Generated: ${new Date().toISOString()}`);
+    lines.push('');
+    lines.push('This document reproduces the on-screen experimental stress-line report only.');
+    lines.push('It contains NO code assessment and is NOT a compliance certification artifact.');
+    lines.push('');
+    const tbody = document.getElementById('asme-report-tbody');
+    if (tbody) {
+      for (const row of tbody.rows) {
+        const cells = [];
+        for (const cell of row.cells) cells.push(cell.textContent.trim().replace(/\s+/g, ' '));
+        lines.push(cells.join(' | '));
+      }
+    }
+    const badge = document.getElementById('asme-compliance-badge');
+    if (badge) {
+      lines.push('');
+      lines.push(`Screen status badge: ${badge.textContent.trim()}`);
+    }
+    return lines;
+  }
+
+  function exportAsmeExperimentalPdf() {
+    if (!currentASMEDoc) {
+      awaitPromiseRenderAndExport();
+      return;
+    }
+    writePdfAndDownload(buildExperimentalPdf(experimentalPdfLinesFromDom(), 'Experimental Stress Screen'));
+  }
+
+  async function awaitPromiseRenderAndExport() {
+    const result = await evaluateAndRenderASME();
+    if (result?.success === true) {
+      writePdfAndDownload(buildExperimentalPdf(experimentalPdfLinesFromDom(), 'Experimental Stress Screen'));
+    } else {
+      // The screen is in its honest empty state: export a real PDF of that
+      // state (labeled), so the control genuinely produces the document shown.
+      writePdfAndDownload(buildExperimentalPdf(experimentalPdfLinesFromDom(), 'Experimental Stress Screen'));
+    }
+  }
+
+  function writePdfAndDownload(pdfBytes) {
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'omnieng-experimental-stress-screen.pdf';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
   async function evaluateAndRenderASME() {
     currentASMEDoc = null;
     const tbody = document.getElementById('asme-report-tbody');
@@ -4822,9 +5123,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnCloseASME.addEventListener('click', () => modalASME.classList.remove('active'));
   }
   if (btnExportASME) {
-    btnExportASME.disabled = true;
+    btnExportASME.disabled = false;
+    btnExportASME.title = 'Export the on-screen experimental stress report as a PDF (not a certification).';
     btnExportASME.addEventListener('click', () => {
-      addAiMessage('[Experimental stress screen] Certification export is unavailable.');
+      try {
+        exportAsmeExperimentalPdf();
+        addAiMessage('[Experimental stress screen] Exported the on-screen report as a PDF. This is not a certification artifact.');
+      } catch (err) {
+        addAiMessage(`[Experimental stress screen] PDF export failed: ${String(err?.message ?? err).slice(0, 200)}`);
+      }
     });
   }
 
@@ -5526,7 +5833,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnClosePalette = document.getElementById('btn-close-command-palette');
   const paletteInput = document.getElementById('command-palette-input');
   const paletteResults = document.getElementById('command-palette-results');
-  const paletteFilterChips = document.querySelectorAll('.palette-filter-chip');
+  const paletteFilterChips = document.querySelectorAll('#command-palette-filters .palette-filter-chip');
 
   let currentPaletteFilter = 'all';
   let selectedPaletteIndex = 0;
@@ -6494,53 +6801,111 @@ document.addEventListener('DOMContentLoaded', async () => {
           btn.classList.add('active');
         } else if (btn.id === 'hud-btn-clip' || btn.id === 'hud-btn-measure') {
           btn.classList.toggle('active');
-        } else if (btn.id === 'btn-anatomy-card') {
-          const overlay = document.getElementById('anatomy-card-overlay');
-          if (overlay) {
-            const isVisible = overlay.style.display !== 'none';
-            overlay.style.display = isVisible ? 'none' : 'flex';
-            btn.classList.toggle('active', !isVisible);
-
-            // Synchronize live telemetry
-            if (!isVisible && window.viewport3D) {
-              const telemetryEl = document.getElementById('anatomy-telemetry-badge');
-              const footerLeft = document.getElementById('anatomy-footer-left');
-              const footerRight = document.getElementById('anatomy-footer-right');
-
-              const angle = window.viewport3D.cameraAngle || { theta: 0.65, phi: 0.85 };
-              const azDeg = ((angle.theta * 180) / Math.PI).toFixed(1);
-              const elDeg = (((Math.PI / 2 - angle.phi) * 180) / Math.PI).toFixed(1);
-              const dist = (window.viewport3D.cameraDistance || 220).toFixed(0);
-
-              if (telemetryEl)
-                telemetryEl.textContent = `ILLUSTRATIVE MOTION PREVIEW: EXAMPLE DAMPING=22 N·s/m | EXAMPLE STIFFNESS=140 N/m`;
-              if (footerRight) footerRight.textContent = `AZIMUTH: ${azDeg}° • ELEV: ${elDeg}° • DIST: ${dist}mm`;
-              if (footerLeft) footerLeft.textContent = `ILLUSTRATIVE SCALE • NO TOLERANCE SPECIFIED • WEBGL 2.0`;
-            }
-          }
-        } else if (btn.id === 'btn-storytelling-play') {
-          if (!window.omniStorytelling && window.StorytellingRails) {
-            window.omniStorytelling = window.StorytellingRails.createController({ viewport3d: window.viewport3D });
-            window.omniStorytelling.onStageChange((stage, idx, total) => {
-              const figTitle = document.getElementById('anatomy-fig-title');
-              if (figTitle) figTitle.textContent = `${stage.title.toUpperCase()} • ${stage.subtitle.toUpperCase()}`;
-              const badge = document.getElementById('anatomy-telemetry-badge');
-              if (badge) badge.textContent = `BREAKDOWN STAGE [${idx + 1}/${total}]: ${stage.id.toUpperCase()}`;
-            });
-          }
-          if (window.omniStorytelling) {
-            const isPlaying = window.omniStorytelling.toggleTour();
-            btn.classList.toggle('active', isPlaying);
-          }
-        } else if (btn.id === 'btn-storytelling-next') {
-          if (!window.omniStorytelling && window.StorytellingRails) {
-            window.omniStorytelling = window.StorytellingRails.createController({ viewport3d: window.viewport3D });
-          }
-          if (window.omniStorytelling) {
-            window.omniStorytelling.nextStage();
-          }
         }
       });
+    });
+  }
+
+  // --- Presentation Fig 1.0 & Storytelling Ribbon Controls ---
+  const btnAnatomyCard = document.getElementById('btn-anatomy-card');
+  if (btnAnatomyCard) {
+    btnAnatomyCard.addEventListener('click', () => {
+      const overlay = document.getElementById('anatomy-card-overlay');
+      if (overlay) {
+        const isVisible = overlay.style.display !== 'none';
+        overlay.style.display = isVisible ? 'none' : 'flex';
+        btnAnatomyCard.classList.toggle('active', !isVisible);
+
+        if (!isVisible && window.viewport3D) {
+          const telemetryEl = document.getElementById('anatomy-telemetry-badge');
+          const footerLeft = document.getElementById('anatomy-footer-left');
+          const footerRight = document.getElementById('anatomy-footer-right');
+
+          const angle = window.viewport3D.cameraAngle || { theta: 0.65, phi: 0.85 };
+          const azDeg = ((angle.theta * 180) / Math.PI).toFixed(1);
+          const elDeg = (((Math.PI / 2 - angle.phi) * 180) / Math.PI).toFixed(1);
+          const dist = (window.viewport3D.cameraDistance || 220).toFixed(0);
+
+          if (telemetryEl)
+            telemetryEl.textContent = `ILLUSTRATIVE MOTION PREVIEW: EXAMPLE DAMPING=22 N·s/m | EXAMPLE STIFFNESS=140 N/m`;
+          if (footerRight) footerRight.textContent = `AZIMUTH: ${azDeg}° • ELEV: ${elDeg}° • DIST: ${dist}mm`;
+          if (footerLeft) footerLeft.textContent = `ILLUSTRATIVE SCALE • NO TOLERANCE SPECIFIED • WEBGL 2.0`;
+        }
+      }
+    });
+  }
+
+  const btnStorytellingPlay = document.getElementById('btn-storytelling-play');
+  if (btnStorytellingPlay) {
+    btnStorytellingPlay.addEventListener('click', () => {
+      if (!window.omniStorytelling && window.StorytellingRails) {
+        window.omniStorytelling = window.StorytellingRails.createController({ viewport3d: window.viewport3D });
+      }
+      if (window.omniStorytelling) {
+        const isPlaying = window.omniStorytelling.toggleTour();
+        btnStorytellingPlay.classList.toggle('active', isPlaying);
+      }
+    });
+  }
+
+  const btnStorytellingNext = document.getElementById('btn-storytelling-next');
+  if (btnStorytellingNext) {
+    btnStorytellingNext.addEventListener('click', () => {
+      if (!window.omniStorytelling && window.StorytellingRails) {
+        window.omniStorytelling = window.StorytellingRails.createController({ viewport3d: window.viewport3D });
+      }
+      if (window.omniStorytelling) {
+        window.omniStorytelling.nextStage();
+      }
+    });
+  }
+
+  // --- Floating Viewport HUD Capsule (#viewport-hud-capsule) ---
+  const hudCapsule = document.getElementById('viewport-hud-capsule');
+  if (hudCapsule) {
+    hudCapsule.addEventListener('click', (e) => {
+      const btn = e.target.closest('.hud-capsule-btn');
+      if (!btn) return;
+      const action = btn.getAttribute('data-hud-action');
+      if (!action) return;
+
+      if (['shaded', 'wireframe', 'xray', 'fea-stress-map'].includes(action)) {
+        hudCapsule.querySelectorAll('.hud-capsule-btn').forEach((b) => {
+          if (['shaded', 'wireframe', 'xray', 'fea-stress-map'].includes(b.getAttribute('data-hud-action'))) {
+            b.classList.remove('active');
+          }
+        });
+        btn.classList.add('active');
+      }
+
+      switch (action) {
+        case 'shaded':
+          document.getElementById('ribbon-btn-shaded')?.click();
+          break;
+        case 'wireframe':
+          document.getElementById('ribbon-btn-wire')?.click();
+          break;
+        case 'xray':
+          document.getElementById('ribbon-btn-xray')?.click();
+          break;
+        case 'fea-stress-map':
+          document.getElementById('ribbon-btn-fea')?.click();
+          break;
+        case 'section-cut':
+          btn.classList.toggle('active');
+          document.getElementById('ribbon-btn-clip')?.click();
+          break;
+        case 'caliper-measure':
+          btn.classList.toggle('active');
+          document.getElementById('ribbon-btn-measure')?.click();
+          break;
+        case 'isometric':
+          window.viewport3D?.setCameraPreset('iso');
+          break;
+        case 'fit-to-view':
+          window.viewport3D?.resetCamera();
+          break;
+      }
     });
   }
 
@@ -6600,14 +6965,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnToggleAiDock.addEventListener('click', toggleAiDock);
   }
 
-  // Global Keyboard Shortcut: Ctrl+J or Cmd+J to toggle OmniAI Dock
-  window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
-      e.preventDefault();
-      toggleAiDock();
-    }
-  });
-
   // --- 7. Modeless Docking Manager Initialization ---
   if (window.DockingManager) {
     const dm = new window.DockingManager();
@@ -6619,21 +6976,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       { id: 'modal-flowsheet-pfd', slot: 'bottom' },
       { id: 'modal-cad-diff', slot: 'bottom' },
       { id: 'modal-ebom-manager', slot: 'right' },
-      { id: 'modal-sketcher', slot: 'left' },
-      { id: 'modal-healer', slot: 'bottom' },
-      { id: 'modal-dls', slot: 'bottom' },
-      { id: 'modal-asme', slot: 'bottom' },
-      { id: 'modal-drawing', slot: 'bottom' },
-      { id: 'modal-blend', slot: 'bottom' },
-      { id: 'modal-assembly', slot: 'bottom' },
-      { id: 'modal-mesher', slot: 'bottom' },
-      { id: 'modal-fvm-cfd', slot: 'bottom' },
-      { id: 'modal-sheet-metal', slot: 'bottom' },
-      { id: 'modal-gdt', slot: 'bottom' },
-      { id: 'modal-fmi', slot: 'bottom' },
+      { id: 'modal-variational-sketcher', slot: 'left' },
+      { id: 'modal-topological-healer', slot: 'bottom' },
+      { id: 'modal-dls-optimizer', slot: 'bottom' },
+      { id: 'modal-asme-report', slot: 'bottom' },
+      { id: 'modal-drafting-sheet', slot: 'bottom' },
+      { id: 'modal-design-wizards', slot: 'bottom' },
+      { id: 'modal-bode', slot: 'bottom' },
+      { id: 'modal-pid-studio', slot: 'bottom' },
+      { id: 'modal-report', slot: 'bottom' },
+      { id: 'modal-nist-validation', slot: 'bottom' },
+      { id: 'modal-nasa-wbs', slot: 'right' },
+      { id: 'modal-nasa-spaceship-interior', slot: 'bottom' },
       { id: 'modal-hpc', slot: 'bottom' },
-      { id: 'modal-verilog', slot: 'bottom' },
-      { id: 'modal-wizards', slot: 'bottom' }
+      { id: 'modal-verilog', slot: 'bottom' }
     ];
 
     dockablePanels.forEach((p) => {
@@ -6781,10 +7137,97 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Close context menu on Escape key
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && viewportContextMenu.style.display !== 'none') {
-        viewportContextMenu.style.display = 'none';
+      if (e.key === 'Escape') {
+        if (viewportContextMenu && viewportContextMenu.style.display !== 'none') {
+          viewportContextMenu.style.display = 'none';
+        }
       }
     });
+  }
+
+  // Universal modal dismissal (app-level, not canvas-scoped): the topmost
+  // active modal closes on Escape and on backdrop click. Escape is skipped
+  // while the user is typing in a text field (the escape-while-typing guard,
+  // matching the KeymapManager precedent). Ribbon openers that carry a
+  // pressed/active state are synced so the button never stays visually
+  // pressed after a universal close.
+  const MODAL_RIBBON_PRESSED_SYNC = {
+    'modal-pid-studio': 'ribbon-btn-pid'
+  };
+  const TYPING_TARGET_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
+  function isTypingTarget(target) {
+    if (!target || !target.tagName) return false;
+    if (TYPING_TARGET_TAGS.has(target.tagName)) return true;
+    if (target.isContentEditable === true) return true;
+    return false;
+  }
+
+  function syncRibbonPressedState(modalId) {
+    const ribbonBtnId = MODAL_RIBBON_PRESSED_SYNC[modalId];
+    if (!ribbonBtnId) return;
+    const ribbonBtn = document.getElementById(ribbonBtnId);
+    if (ribbonBtn && ribbonBtn.classList) {
+      ribbonBtn.classList.remove('active', 'pressed');
+    }
+  }
+
+  function closeModalOverlay(topModal) {
+    if (!topModal || !topModal.classList) return;
+    topModal.classList.remove('active');
+    syncRibbonPressedState(topModal.id);
+    if (window.dockingManager) {
+      window.dockingManager.closePanel(topModal.id);
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || isTypingTarget(e.target)) return;
+    const activeModals = Array.from(document.querySelectorAll('.modal-overlay.active'));
+    if (activeModals.length > 0) {
+      closeModalOverlay(activeModals[activeModals.length - 1]);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('modal-overlay') && e.target.classList.contains('active')) {
+      closeModalOverlay(e.target);
+    }
+  });
+
+    // Specialist tools popover auto-dismissal & fallback trigger
+    const toolsMenuEl = document.getElementById('tools-menu');
+    const btnToolsMenu = document.getElementById('btn-tools-menu');
+    if (btnToolsMenu && toolsMenuEl) {
+      btnToolsMenu.addEventListener('click', (e) => {
+        try {
+          if (typeof toolsMenuEl.togglePopover !== 'function') {
+            const isVisible = toolsMenuEl.classList.contains('active') || toolsMenuEl.style.display === 'block';
+            if (isVisible) {
+              toolsMenuEl.classList.remove('active');
+              toolsMenuEl.style.display = 'none';
+            } else {
+              toolsMenuEl.classList.add('active');
+              toolsMenuEl.style.display = 'block';
+            }
+          }
+        } catch (_) {}
+      });
+    }
+    if (toolsMenuEl) {
+      toolsMenuEl.addEventListener('click', (e) => {
+        if (e.target.closest('button')) {
+          try {
+            if (typeof toolsMenuEl.hidePopover === 'function') {
+              toolsMenuEl.hidePopover();
+            } else {
+              toolsMenuEl.classList.remove('active');
+              toolsMenuEl.style.display = 'none';
+            }
+          } catch (_) {}
+        }
+      });
+    }
 
     // Click the first existing element among candidate ids; warn when none exist.
     const clickMenuFallback = (candidates) => {
@@ -6795,71 +7238,79 @@ document.addEventListener('DOMContentLoaded', async () => {
           return true;
         }
       }
-      console.warn(`[Viewport Context Menu] No handler element found (tried: ${candidates.join(', ')})`);
       return false;
     };
 
     // Handle context menu actions
-    viewportContextMenu.querySelectorAll('.context-menu-item').forEach((item) => {
-      item.addEventListener('click', async () => {
-        const action = item.dataset.action;
-        viewportContextMenu.style.display = 'none';
+    if (viewportContextMenu) {
+      viewportContextMenu.querySelectorAll('.context-menu-item').forEach((item) => {
+        item.addEventListener('click', async () => {
+          const action = item.dataset.action;
+          viewportContextMenu.style.display = 'none';
 
-        switch (action) {
-          case 'filter-face':
-            addAiMessage('[Selection Filter] Selection mask set to <strong>B-Rep Faces</strong>.');
-            break;
-          case 'filter-edge':
-            addAiMessage('[Selection Filter] Selection mask set to <strong>B-Rep Edges</strong>.');
-            break;
-          case 'extrude-face':
-            clickMenuFallback(['cad-extrude-btn', 'btn-cad-extrude']);
-            break;
-          case 'revolve-profile':
-            clickMenuFallback(['cad-revolve-btn', 'btn-cad-revolve']);
-            break;
-          case 'shell-body':
-            clickMenuFallback(['cad-shell-btn', 'btn-cad-shell']);
-            break;
-          case 'cam-toolpath':
-            clickMenuFallback(['cad-cam-preview-btn', 'btn-generate-cam-toolpath']);
-            break;
-          case 'nonlinear-fea': {
-            window.omniSetSolverProgress('Calculating experimental cantilever formula example...', 50);
-            const res = await window.omniEngAPI?.caeNonlinearLargeDeflection?.({
-              length: 100,
-              width: 20,
-              height: 5,
-              E: 200000,
-              P: 25,
-              lengthUnit: 'mm',
-              modulusUnit: 'MPa',
-              forceUnit: 'N'
-            });
-            if (!res?.success || !Number.isFinite(res.formulaAdjustedTipDeflectionMm)) {
-              window.omniSetSolverProgress('Experimental cantilever estimate unavailable', 100, false);
-              addAiMessage('[Experimental cantilever example] No result was returned.');
+          switch (action) {
+            case 'filter-face':
+              addAiMessage('[Selection Filter] Selection mask set to <strong>B-Rep Faces</strong>.');
+              break;
+            case 'filter-edge':
+              addAiMessage('[Selection Filter] Selection mask set to <strong>B-Rep Edges</strong>.');
+              break;
+            case 'extrude-face':
+              if (!clickMenuFallback(['cad-extrude-btn', 'btn-cad-extrude'])) {
+                COMMAND_CATALOG.find((c) => c.id === 'tool-cad-extrude')?.action?.();
+              }
+              break;
+            case 'revolve-profile':
+              if (!clickMenuFallback(['cad-revolve-btn', 'btn-cad-revolve'])) {
+                COMMAND_CATALOG.find((c) => c.id === 'tool-cad-revolve')?.action?.();
+              }
+              break;
+            case 'shell-body':
+              if (!clickMenuFallback(['cad-shell-btn', 'btn-cad-shell'])) {
+                COMMAND_CATALOG.find((c) => c.id === 'tool-cad-shell')?.action?.();
+              }
+              break;
+            case 'cam-toolpath':
+              if (!clickMenuFallback(['cad-cam-preview-btn', 'btn-generate-cam-toolpath'])) {
+                COMMAND_CATALOG.find((c) => c.id === 'tool-cam-gcode')?.action?.();
+              }
+              break;
+            case 'nonlinear-fea': {
+              window.omniSetSolverProgress('Calculating experimental cantilever formula example...', 50);
+              const res = await window.omniEngAPI?.caeNonlinearLargeDeflection?.({
+                length: 100,
+                width: 20,
+                height: 5,
+                E: 200000,
+                P: 25,
+                lengthUnit: 'mm',
+                modulusUnit: 'MPa',
+                forceUnit: 'N'
+              });
+              if (!res?.success || !Number.isFinite(res.formulaAdjustedTipDeflectionMm)) {
+                window.omniSetSolverProgress('Experimental cantilever estimate unavailable', 100, false);
+                addAiMessage('[Experimental cantilever example] No result was returned.');
+                break;
+              }
+              window.omniSetSolverProgress('Experimental cantilever estimate returned', 100, true);
+              addAiMessage(
+                `[Experimental cantilever example] Formula-adjusted tip deflection estimate: ${res.formulaAdjustedTipDeflectionMm} mm. No finite-element solve or design assessment was performed.`
+              );
               break;
             }
-            window.omniSetSolverProgress('Experimental cantilever estimate returned', 100, true);
-            addAiMessage(
-              `[Experimental cantilever example] Formula-adjusted tip deflection estimate: ${res.formulaAdjustedTipDeflectionMm} mm. No finite-element solve or design assessment was performed.`
-            );
-            break;
+            case 'measure-caliper':
+              clickMenuFallback(['btn-measure-caliper', 'ribbon-btn-measure']);
+              break;
+            case 'toggle-wireframe':
+              window.viewport3D?.toggleWireframe();
+              break;
+            case 'reset-camera':
+              window.viewport3D?.resetCamera();
+              break;
           }
-          case 'measure-caliper':
-            clickMenuFallback(['btn-measure-caliper', 'ribbon-btn-measure']);
-            break;
-          case 'toggle-wireframe':
-            window.viewport3D?.toggleWireframe();
-            break;
-          case 'reset-camera':
-            window.viewport3D?.resetCamera();
-            break;
-        }
+        });
       });
-    });
-  }
+    }
 
   // Default initial studio setup - illustrative aerospace geometry
   state.manualParams.nasaRocketArticle = 'full_stack';

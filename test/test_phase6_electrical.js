@@ -409,3 +409,232 @@ test('PlantEngineeringMasterApi: Electrical Discipline Integration', () => {
   assert.strictEqual(typeof master.electrical.TransformerGeneratorSizing, 'function');
   assert.strictEqual(typeof master.electrical.SingleLineDiagramGenerator, 'function');
 });
+
+test('SingleLineDiagramGenerator: Direct W3C XML Check via xmllint Including Special XML Characters', () => {
+  const { execFileSync } = require('node:child_process');
+  const { assertWellFormedRawSvg } = require('../scripts/generate_complete_lng_feed_outputs');
+
+  // 1. Completely unmodified zero-arg default topology
+  const baselineSvg = SingleLineDiagramGenerator.generateSvgDiagram();
+  assert.strictEqual(assertWellFormedRawSvg(baselineSvg, 'BASELINE_SLD.svg'), baselineSvg);
+  execFileSync('xmllint', ['--noout', '-'], { input: baselineSvg });
+
+  // 2. Special XML characters (&, <, >, ", ') in plantName and drawingNumber
+  const rawDefaultSvg = SingleLineDiagramGenerator.generateSvgDiagram({
+    plantName: 'LNG Power & Utilities <33kV/400V> "Train-1" \'A\'',
+    drawingNumber: 'E-SLD-001 & <REV-D>'
+  });
+  assert.strictEqual(assertWellFormedRawSvg(rawDefaultSvg, 'CONFIG_SLD.svg'), rawDefaultSvg);
+  assert.ok(rawDefaultSvg.includes('LNG Power &amp; Utilities &lt;33kV/400V&gt; &quot;Train-1&quot; &apos;A&apos;'));
+  execFileSync('xmllint', ['--noout', '-'], { input: rawDefaultSvg });
+
+  // 3. Bus/feeder descriptions and attribute-rendered id/tag fields containing &, <, >, ", '
+  class SpecialEntitySldGenerator extends SingleLineDiagramGenerator {
+    static buildPlantTopology(config = {}) {
+      const topology = super.buildPlantTopology(config);
+      topology.buses[6].id = 'BUS-EMERG-"A"&\'B\'<400V>';
+      topology.buses[6].name = 'Essential Switchboard & Tie <400V>';
+      topology.loads[6].tag = 'ESS-FEED-"1"&\'2\'';
+      topology.loads[6].desc = 'Essential Lighting & HVAC <400V>';
+      topology.generators[4].rating = '2.5 MVA & Standby <400V> "EDG"';
+      topology.transformers[2].rating = '2.5 MVA 6.6kV > 0.4kV & Aux \'LV\'';
+      return topology;
+    }
+  }
+
+  const rawSvg = SpecialEntitySldGenerator.generateSvgDiagram({
+    plantName: 'World-Scale LNG Train 1 & 2 <Export>'
+  });
+  assert.ok(rawSvg.includes('Essential Lighting &amp; HVAC &lt;400V&gt;'), 'Feeder description must XML-escape &, <, >');
+  assert.ok(rawSvg.includes('Essential Switchboard &amp; Tie &lt;400V&gt;'), 'Bus description must XML-escape &, <, >');
+  assert.ok(rawSvg.includes('id="BUS-EMERG-&quot;A&quot;&amp;&apos;B&apos;&lt;400V&gt;"'), 'Bus id attribute must XML-escape ", \', &, <, >');
+  assert.ok(rawSvg.includes('id="ESS-FEED-&quot;1&quot;&amp;&apos;2&apos;"'), 'Feeder tag attribute must XML-escape " and \'');
+  assert.strictEqual(assertWellFormedRawSvg(rawSvg, 'SPECIAL_SLD.svg'), rawSvg);
+  execFileSync('xmllint', ['--noout', '-'], { input: rawSvg });
+});
+
+test('CableSizingIec60364: PVC vs XLPE Base Ampacity at 30C & Conductor Sizing', () => {
+  const { COPPER_CABLE_SPECS } = require('../src/core/plant/electrical/cable_sizing_iec60364');
+
+  // Verify IEC 60364-5-52 PVC (70C) < XLPE (90C) across every standard copper cross-section
+  for (const spec of COPPER_CABLE_SPECS) {
+    assert.ok(spec.iAirPvc < spec.iAirXlpe, `Expected iAirPvc < iAirXlpe at ${spec.sizeMm2} mm2`);
+    assert.ok(spec.iGroundPvc < spec.iGroundXlpe, `Expected iGroundPvc < iGroundXlpe at ${spec.sizeMm2} mm2`);
+    assert.ok(spec.rAc70 < spec.rAc90, `Expected 70C AC resistance < 90C AC resistance at ${spec.sizeMm2} mm2`);
+  }
+
+  // 1. Same size & installation at 30C reference in air (16 mm2 Cu, 1 circuit, cable_ladder)
+  const commonSameSizeParams = {
+    designCurrentAmps: 50.0,
+    nominalVoltageV: 400.0,
+    routeLengthM: 20.0,
+    conductor: 'Cu',
+    installationMethod: 'cable_ladder',
+    ambientTempC: 30,
+    numberOfCircuitsGrouped: 1,
+    maxVoltageDropPct: 5.0,
+    shortCircuitCurrentKA: 5.0,
+    faultClearingTimeSec: 0.10
+  };
+
+  const pvcSameSize = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    insulation: 'PVC'
+  });
+  const pvcLowercase = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    insulation: 'pvc'
+  });
+  const xlpeSameSize = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    insulation: 'XLPE'
+  });
+
+  assert.deepStrictEqual(pvcSameSize, pvcLowercase, 'Case-insensitive insulation handling');
+  assert.strictEqual(pvcSameSize.sizeMm2, 16);
+  assert.strictEqual(xlpeSameSize.sizeMm2, 16);
+  assert.strictEqual(pvcSameSize.runs, 1);
+  assert.strictEqual(xlpeSameSize.runs, 1);
+  assert.strictEqual(pvcSameSize.deratingFactors.temperatureK1, 1.0);
+  assert.strictEqual(xlpeSameSize.deratingFactors.temperatureK1, 1.0);
+  assert.strictEqual(pvcSameSize.deratingFactors.totalDeratingFactor, 1.0);
+
+  // IEC 60364-5-52 PVC 70C base ampacity at 30C is strictly less than XLPE 90C
+  assert.strictEqual(pvcSameSize.baseAmpacityPerRunA, 80);
+  assert.strictEqual(xlpeSameSize.baseAmpacityPerRunA, 100);
+  assert.ok(
+    pvcSameSize.baseAmpacityPerRunA < xlpeSameSize.baseAmpacityPerRunA,
+    'PVC base ampacity per run at 30C must be strictly less than XLPE'
+  );
+  const pvcDeratedPerRunA = pvcSameSize.deratedAmpacityTotalA / pvcSameSize.runs;
+  const xlpeDeratedPerRunA = xlpeSameSize.deratedAmpacityTotalA / xlpeSameSize.runs;
+  assert.ok(
+    pvcDeratedPerRunA < xlpeDeratedPerRunA,
+    'PVC derated ampacity per run at 30C must be strictly less than XLPE'
+  );
+  assert.strictEqual(pvcSameSize.resistanceOhmKm, 1.38, 'PVC uses 70C conductor AC resistance');
+  assert.strictEqual(xlpeSameSize.resistanceOhmKm, 1.47, 'XLPE uses 90C conductor AC resistance');
+  assert.ok(pvcSameSize.cableDesignation.includes('Cu/PVC'));
+  assert.ok(
+    pvcSameSize.minShortCircuitAreaRequiredMm2 > xlpeSameSize.minShortCircuitAreaRequiredMm2,
+    'PVC adiabatic factor k=115 requires larger min short-circuit area than XLPE k=143'
+  );
+
+  // 2. Current-governed case (90 A at 30C): PVC requires a larger conductor cross-section than XLPE
+  const pvcLargerSection = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    designCurrentAmps: 90.0,
+    insulation: 'PVC'
+  });
+  const xlpeSmallerSection = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    designCurrentAmps: 90.0,
+    insulation: 'XLPE'
+  });
+  assert.strictEqual(xlpeSmallerSection.sizeMm2, 16, 'XLPE 16 mm2 (100 A) carries 90 A');
+  assert.strictEqual(pvcLargerSection.sizeMm2, 25, 'PVC 16 mm2 (80 A) is insufficient; steps up to 25 mm2 (101 A)');
+  assert.ok(pvcLargerSection.sizeMm2 > xlpeSmallerSection.sizeMm2);
+
+  // 3. Elevated ambient (40C in air) and underground direct burial (20C reference)
+  const pvc40C = CableSizingIec60364.sizeCable({ ...commonSameSizeParams, ambientTempC: 40, insulation: 'PVC' });
+  const xlpe40C = CableSizingIec60364.sizeCable({ ...commonSameSizeParams, ambientTempC: 40, insulation: 'XLPE' });
+  assert.ok(pvc40C.deratingFactors.temperatureK1 < xlpe40C.deratingFactors.temperatureK1);
+  assert.ok((pvc40C.deratedAmpacityTotalA / pvc40C.runs) < (xlpe40C.deratedAmpacityTotalA / xlpe40C.runs));
+
+  const pvcGround = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    installationMethod: 'underground_direct',
+    ambientTempC: 20,
+    burialDepthM: 0.7,
+    soilThermalResistivityKmW: 2.5,
+    insulation: 'PVC'
+  });
+  const xlpeGround = CableSizingIec60364.sizeCable({
+    ...commonSameSizeParams,
+    installationMethod: 'underground_direct',
+    ambientTempC: 20,
+    burialDepthM: 0.7,
+    soilThermalResistivityKmW: 2.5,
+    insulation: 'XLPE'
+  });
+  assert.strictEqual(pvcGround.sizeMm2, xlpeGround.sizeMm2);
+  assert.ok(pvcGround.baseAmpacityPerRunA < xlpeGround.baseAmpacityPerRunA);
+});
+
+test('ShortCircuitIec60909: Off-Nominal Direct-Connected Synchronous Generator per Eq. 18', () => {
+  const U_n = 11.0;
+  const U_rG = 11.5;
+  const S_rG = 65.0;
+  const xd_pp = 0.16;
+  const pf = 0.85;
+  const rx = 0.05;
+  const breakerDelaySec = 0.05;
+
+  const res = ShortCircuitIec60909.evaluateBusFault({
+    busName: 'SWG-11KV-GEN',
+    nominalVoltageKV: U_n,
+    breakerDelaySec,
+    sources: [
+      {
+        type: 'generator',
+        ratedMVA: S_rG,
+        ratedVoltageKV: U_rG,
+        xdDoublePrime: xd_pp,
+        powerFactor: pf,
+        rxRatio: rx
+      }
+    ]
+  });
+
+  // Analytical IEC 60909-0 Clause 3.6.1 Eq. 18:
+  // K_G = (U_n / U_rG) * (c_max / (1 + x_d'' * sin(phi_rG)))
+  // Z_GK = K_G * (R_G + j X_d'') where X_d'' = x_d'' * (U_rG^2 / S_rG)
+  const c = 1.10;
+  const sinPhi = Math.sqrt(1.0 - pf * pf);
+  const K_G = (U_n / U_rG) * (c / (1.0 + xd_pp * sinPhi));
+  const Z_rG = (U_rG * U_rG) / S_rG;
+  const X_G_expected = K_G * xd_pp * Z_rG;
+  const R_G_expected = rx * X_G_expected;
+  const Z_G_expected = Math.sqrt(R_G_expected * R_G_expected + X_G_expected * X_G_expected);
+
+  assert.strictEqual(res.theveninImpedance.reactanceOhm, Math.round(X_G_expected * 10000) / 10000);
+  assert.strictEqual(res.theveninImpedance.resistanceOhm, Math.round(R_G_expected * 10000) / 10000);
+  assert.strictEqual(res.theveninImpedance.impedanceMagnitudeOhm, Math.round(Z_G_expected * 10000) / 10000);
+  assert.strictEqual(res.connectedBranches.length, 1);
+  assert.strictEqual(res.connectedBranches[0].impedanceMagnitudeOhm, Math.round(Z_G_expected * 10000) / 10000);
+
+  // Guard against erroneous extra (U_n / U_rG)^2 scaling factor
+  const cubicBugZ = Z_G_expected * Math.pow(U_n / U_rG, 2);
+  assert.notStrictEqual(
+    res.theveninImpedance.impedanceMagnitudeOhm,
+    Math.round(cubicBugZ * 10000) / 10000,
+    'Generator impedance must not include an extra (U_n/U_rG)^2 factor'
+  );
+
+  // Verify Ik'' and generator rated current I_rG = S_rG / (sqrt(3) * U_rG) in mu & Ib
+  const Ik_pp_expected = (c * U_n) / (Math.sqrt(3) * Z_G_expected);
+  const I_rG_expected = S_rG / (Math.sqrt(3) * U_rG);
+  const mu_expected = ShortCircuitIec60909.calculateMuFactor(Ik_pp_expected / I_rG_expected, breakerDelaySec);
+  const Ib_expected = mu_expected * Ik_pp_expected;
+
+  assert.strictEqual(
+    res.faultResults.initialSymmetricalCurrentIkDoublePrimeKA,
+    Math.round(Ik_pp_expected * 100) / 100
+  );
+  assert.strictEqual(res.faultResults.muBreakingFactor, Math.round(mu_expected * 1000) / 1000);
+  assert.strictEqual(res.faultResults.breakingCurrentIbKA, Math.round(Ib_expected * 100) / 100);
+
+  // Guard against computing I_rG with bus U_n instead of generator U_rG
+  const I_rG_wrongUn = S_rG / (Math.sqrt(3) * U_n);
+  const mu_wrongUn = ShortCircuitIec60909.calculateMuFactor(Ik_pp_expected / I_rG_wrongUn, breakerDelaySec);
+  assert.notStrictEqual(
+    res.faultResults.muBreakingFactor,
+    Math.round(mu_wrongUn * 1000) / 1000,
+    'totalGeneratorRatedAmpsKA must use generator ratedVoltageKV U_rG rather than bus U_n'
+  );
+  assert.notStrictEqual(
+    res.faultResults.breakingCurrentIbKA,
+    Math.round(mu_wrongUn * Ik_pp_expected * 100) / 100
+  );
+});
+

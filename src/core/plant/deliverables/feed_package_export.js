@@ -26,6 +26,20 @@ const { EquipmentDatasheetGenerator } = require('./equipment_datasheets');
 const { MasterEquipmentListGenerator } = require('./equipment_list');
 const { PlantPlotPlanEngine } = require('./plot_plan');
 
+/**
+ * Escapes HTML special characters into safe HTML entities.
+ * @param {any} value Value to escape.
+ * @returns {string} HTML escaped string.
+ */
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 class FeedPackageCompiler {
   /**
    * @param {object} [engineInstance]
@@ -348,7 +362,7 @@ class FeedPackageCompiler {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>${meta.project} - FEED Deliverables Package</title>
+  <title>${escapeHtml(meta.project)} - FEED Deliverables Package</title>
   <style>
     :root {
       --primary: #0f172a;
@@ -382,10 +396,10 @@ class FeedPackageCompiler {
   <div class="container">
     <header>
       <div>
-        <h1>${meta.project}</h1>
-        <p class="subtitle">${meta.client} | Package No: ${meta.packageNumber} | Rev ${meta.revision}</p>
+        <h1>${escapeHtml(meta.project)}</h1>
+        <p class="subtitle">${escapeHtml(meta.client)} | Package No: ${escapeHtml(meta.packageNumber)} | Rev ${escapeHtml(meta.revision)}</p>
       </div>
-      <div class="status-badge">${meta.status}</div>
+      <div class="status-badge">${escapeHtml(meta.status)}</div>
     </header>
 
     <h2>Document Revision Control</h2>
@@ -395,12 +409,12 @@ class FeedPackageCompiler {
       </thead>
       <tbody>
         <tr>
-          <td><strong>${meta.revisionBlock.rev}</strong></td>
-          <td>${meta.revisionBlock.date}</td>
-          <td>${meta.revisionBlock.description}</td>
-          <td>${meta.revisionBlock.preparedBy}</td>
-          <td>${meta.revisionBlock.checkedBy}</td>
-          <td><strong>${meta.revisionBlock.approvedBy}</strong></td>
+          <td><strong>${escapeHtml(meta.revisionBlock.rev)}</strong></td>
+          <td>${escapeHtml(meta.revisionBlock.date)}</td>
+          <td>${escapeHtml(meta.revisionBlock.description)}</td>
+          <td>${escapeHtml(meta.revisionBlock.preparedBy)}</td>
+          <td>${escapeHtml(meta.revisionBlock.checkedBy)}</td>
+          <td><strong>${escapeHtml(meta.revisionBlock.approvedBy)}</strong></td>
         </tr>
       </tbody>
     </table>
@@ -430,7 +444,7 @@ class FeedPackageCompiler {
         <tr><th>Doc Number</th><th>Document Title</th><th>Discipline</th><th>Rev</th><th>Status</th></tr>
       </thead>
       <tbody>
-        ${p.documentRegister.map((d) => `<tr><td><strong>${d.docNumber}</strong></td><td>${d.title}</td><td>${d.discipline}</td><td>${d.rev}</td><td>${d.status}</td></tr>`).join('')}
+        ${p.documentRegister.map((d) => `<tr><td><strong>${escapeHtml(d.docNumber)}</strong></td><td>${escapeHtml(d.title)}</td><td>${escapeHtml(d.discipline)}</td><td>${escapeHtml(d.rev)}</td><td>${escapeHtml(d.status)}</td></tr>`).join('')}
       </tbody>
     </table>
 
@@ -458,9 +472,9 @@ class FeedPackageCompiler {
       </thead>
       <tbody>
         ${p.equipmentList.items.slice(0, 10).map((eq) => `<tr>
-          <td><strong>${eq.tag}</strong></td>
-          <td>${eq.unitId}</td>
-          <td>${eq.category}</td>
+          <td><strong>${escapeHtml(eq.tag)}</strong></td>
+          <td>${escapeHtml(eq.unitId)}</td>
+          <td>${escapeHtml(eq.category)}</td>
           <td>${(eq.operatingWeightKg / 1000).toFixed(1)}</td>
           <td>${Number(eq.civilFoundation.designVerticalLoadKN || 0).toFixed(1)}</td>
           <td>${Number(eq.civilFoundation.concreteVolumeM3 || 0).toFixed(1)}</td>
@@ -476,9 +490,9 @@ class FeedPackageCompiler {
       </thead>
       <tbody>
         ${p.valveSchedule ? Object.entries(p.valveSchedule.summary.byType).map(([type, cnt]) => `<tr>
-          <td><strong>${type.toUpperCase()}</strong></td>
+          <td><strong>${escapeHtml(type.toUpperCase())}</strong></td>
           <td>${cnt}</td>
-          <td>${Object.keys(p.valveSchedule.summary.byActuator).join(', ')}</td>
+          <td>${escapeHtml(Object.keys(p.valveSchedule.summary.byActuator).join(', '))}</td>
           <td>Process control, safety isolation, blowdown and relief</td>
         </tr>`).join('') : ''}
       </tbody>
@@ -491,12 +505,12 @@ class FeedPackageCompiler {
       </thead>
       <tbody>
         ${p.safetyAndRelief.psvs.map((psv) => `<tr>
-          <td><strong>${psv.tag}</strong></td>
-          <td>${psv.service}</td>
+          <td><strong>${escapeHtml(psv.tag)}</strong></td>
+          <td>${escapeHtml(psv.service)}</td>
           <td>${psv.setPressureBarg}</td>
-          <td>${psv.selectedOrifice}</td>
+          <td>${escapeHtml(psv.selectedOrifice)}</td>
           <td>${psv.requiredAreaMm2}</td>
-          <td><strong>${psv.flareDestination}</strong></td>
+          <td><strong>${escapeHtml(psv.flareDestination)}</strong></td>
         </tr>`).join('')}
       </tbody>
     </table>
@@ -508,7 +522,7 @@ class FeedPackageCompiler {
     </div>
 
     <div class="footer-stamp">
-      <div>Issued by: ${meta.contractor}</div>
+      <div>Issued by: ${escapeHtml(meta.contractor)}</div>
       <div>Confidential &amp; Proprietary Engineering FEED Dossier</div>
     </div>
   </div>

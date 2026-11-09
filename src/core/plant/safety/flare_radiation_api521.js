@@ -90,17 +90,17 @@ function calculateFlameLength(heatReleaseKw) {
 }
 
 /**
- * Calculate atmospheric transmissivity tau (Brzustowski / API 521).
- * tau = 0.79 * (100 / (r * RH))^0.0625, capped at 1.0.
+ * Calculate atmospheric transmissivity tau (Brzustowski-Sommer / API 521 Annex C).
+ * tau = 0.79 * (100 / RH)^0.0625 * (100 / D_ft)^0.0625 = 0.79 * (10000 / (D_ft * RH))^0.0625.
  *
  * @param {number} distanceM Distance from flame center to receiver in meters
  * @param {number} [relativeHumidityPct=50.0] Ambient relative humidity %
  * @returns {number} Atmospheric transmissivity factor (0.7 to 1.0)
  */
 function calculateTransmissivity(distanceM, relativeHumidityPct = 50.0) {
-  const r = Math.max(1.0, distanceM);
+  const dFt = Math.max(3.28084, distanceM / 0.3048);
   const rh = Math.min(100.0, Math.max(10.0, relativeHumidityPct));
-  const tau = 0.79 * Math.pow(100.0 / (r * rh), 0.0625);
+  const tau = 0.79 * Math.pow(10000.0 / (dFt * rh), 0.0625);
   return Math.min(1.0, Math.max(0.70, tau));
 }
 

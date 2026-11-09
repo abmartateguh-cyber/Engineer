@@ -419,3 +419,107 @@ test('PlantEngineeringMasterApi: Utilities & Process Disciplines Integration', (
   assert.strictEqual(typeof master.process.AirCoolerApi661, 'function');
   assert.strictEqual(typeof master.process.FiredHeaterApi560, 'function');
 });
+
+test('SteamCondensateBalance: Demand-Throttled MP-to-LP PRDS Letdown & Exact Deaerator Mass Closure', () => {
+  const assertExactDeaeratorClosure = (result, label) => {
+    const da = result.deaeratorAndBfw;
+    const totalInflowKgH = da.condensateReturnedKgH + da.demineralizedWaterMakeupKgH + da.deaeratorPeggingSteamLPKgH;
+    assert.ok(
+      Math.abs(totalInflowKgH - da.totalBfwDemandKgH) < 1e-9,
+      `${label}: Deaerator inflows (${totalInflowKgH}) must close against total BFW demand (${da.totalBfwDemandKgH})`
+    );
+    assert.strictEqual(
+      Math.round(da.condensateReturnedKgH * 10) +
+        Math.round(da.demineralizedWaterMakeupKgH * 10) +
+        Math.round(da.deaeratorPeggingSteamLPKgH * 10),
+      Math.round(da.totalBfwDemandKgH * 10),
+      `${label}: Deaerator inflows must equal totalBfwDemandKgH to exact 0.1 kg/h integer tenths`
+    );
+  };
+
+  const networkSpec = {
+    producers: [
+      { header: 'HP', flowKgH: 180000.0, source: 'GT Exhaust HRSG Steam' },
+      { header: 'MP', flowKgH: 25000.0, source: 'Auxiliary Package Boiler' },
+      { header: 'LP', flowKgH: 10000.0, source: 'Sulfur Plant WHB LP Drum' }
+    ],
+    consumers: [
+      { header: 'HP', flowKgH: 95000.0, user: 'Main Propane Compressor Steam Turbine' },
+      { header: 'MP', flowKgH: 85000.0, user: 'Process Reboilers & Heavy Drives' },
+      { header: 'LP', flowKgH: 20000.0, user: 'Trace Heating & Tank Coils' }
+    ],
+    boilerBlowdownPercent: 2.0,
+    condensateReturnRatePercent: 80.0
+  };
+
+  const unthrottled = SteamCondensateBalance.evaluateNetworkBalance(networkSpec);
+  const throttled = SteamCondensateBalance.evaluateNetworkBalance({
+    ...networkSpec,
+    throttleLetdownToDemand: true
+  });
+  const demandModeAlias = SteamCondensateBalance.evaluateNetworkBalance({
+    ...networkSpec,
+    letdownMode: 'demand'
+  });
+  const throttleModeAlias = SteamCondensateBalance.evaluateNetworkBalance({
+    ...networkSpec,
+    letdownMode: 'throttle'
+  });
+
+  // Unthrottled dumps excess MP steam into LP header creating a large LP surplus
+  assert.ok(unthrottled.headers.LP.netBalanceKgH > 10000.0, 'Unthrottled case dumps excess MP steam to LP');
+  assertExactDeaeratorClosure(unthrottled, 'unthrottled');
+
+  // Throttled PRDS-02 (MP -> LP) reduces letdown to match LP process + deaerator pegging demand
+  assert.ok(
+    throttled.prdsLetdownStations[1].inletSteamKgH < unthrottled.prdsLetdownStations[1].inletSteamKgH,
+    'throttleLetdownToDemand must reduce MP->LP PRDS inlet flow below full MP surplus'
+  );
+  assert.ok(throttled.headers.MP.netBalanceKgH > 0, 'Remaining MP steam stays as MP header surplus');
+  assert.strictEqual(typeof throttled.headers.LP.netBalanceKgH, 'number');
+  assert.ok(
+    Math.abs(throttled.headers.LP.netBalanceKgH) <= 0.5,
+    `Expected LP header netBalanceKgH within +/-0.5 kg/h, got ${throttled.headers.LP.netBalanceKgH}`
+  );
+  assert.deepStrictEqual(throttled, demandModeAlias);
+  assert.deepStrictEqual(throttled, throttleModeAlias);
+
+  // Verify LP total demand includes process LP demand + deaerator pegging steam
+  const expectedLpDemandKgH = Math.round((20000.0 + throttled.deaeratorAndBfw.deaeratorPeggingSteamLPKgH) * 10) / 10;
+  assert.strictEqual(throttled.headers.LP.userDemandKgH, expectedLpDemandKgH);
+  assertExactDeaeratorClosure(throttled, 'throttled');
+
+  // Edge case 1: when LP generation already exceeds LP + deaerator demand, MP->LP PRDS shuts completely (0 kg/h)
+  const selfSufficientLp = SteamCondensateBalance.evaluateNetworkBalance({
+    ...networkSpec,
+    producers: [
+      { header: 'HP', flowKgH: 150000.0, source: 'HRSG' },
+      { header: 'MP', flowKgH: 30000.0, source: 'Aux Boiler' },
+      { header: 'LP', flowKgH: 50000.0, source: 'WHB LP Drum' }
+    ],
+    throttleLetdownToDemand: true
+  });
+  assert.strictEqual(selfSufficientLp.prdsLetdownStations[1].inletSteamKgH, 0);
+  assert.strictEqual(selfSufficientLp.prdsLetdownStations[1].sprayWaterKgH, 0);
+  assertExactDeaeratorClosure(selfSufficientLp, 'selfSufficientLp');
+
+  // Edge case 2: when MP surplus is smaller than LP deficit, MP->LP PRDS clamps at available MP surplus
+  const mpSupplyLimited = SteamCondensateBalance.evaluateNetworkBalance({
+    producers: [
+      { header: 'HP', flowKgH: 100000.0, source: 'HRSG' },
+      { header: 'MP', flowKgH: 10000.0, source: 'Aux Boiler' },
+      { header: 'LP', flowKgH: 0.0, source: 'WHB LP Drum' }
+    ],
+    consumers: [
+      { header: 'HP', flowKgH: 100000.0, user: 'HP Turbine' },
+      { header: 'MP', flowKgH: 5000.0, user: 'MP Reboiler' },
+      { header: 'LP', flowKgH: 25000.0, user: 'Amine Reboiler' }
+    ],
+    throttleLetdownToDemand: true
+  });
+  assert.strictEqual(mpSupplyLimited.prdsLetdownStations[1].inletSteamKgH, 5000.0);
+  assert.strictEqual(mpSupplyLimited.headers.MP.netBalanceKgH, 0);
+  assert.ok(mpSupplyLimited.headers.LP.netBalanceKgH < 0, 'LP deficit reported when MP surplus is capped');
+  assertExactDeaeratorClosure(mpSupplyLimited, 'mpSupplyLimited');
+});
+

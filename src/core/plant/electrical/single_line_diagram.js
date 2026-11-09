@@ -18,7 +18,20 @@
 
 'use strict';
 
+function escapeXml(value) {
+  return String(value ?? '')
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 class SingleLineDiagramGenerator {
+  static escapeXml(value) {
+    return escapeXml(value);
+  }
+
   /**
    * Builds the default LNG complex electrical network topology model.
    *
@@ -170,9 +183,9 @@ class SingleLineDiagramGenerator {
     svg += `  <!-- Title Block -->\n`;
     svg += `  <g id="title-block" transform="translate(850, 830)">\n`;
     svg += `    <rect x="0" y="0" width="370" height="55" fill="#f4f6f9" stroke="#333333" stroke-width="1.2"/>\n`;
-    svg += `    <text x="15" y="20" class="title-head">${topology.plantName}</text>\n`;
-    svg += `    <text x="15" y="36" class="title-sub">${topology.title}</text>\n`;
-    svg += `    <text x="15" y="48" class="title-sub">DWG NO: ${topology.drawingNumber} | SCALE: NTS</text>\n`;
+    svg += `    <text x="15" y="20" class="title-head">${escapeXml(topology.plantName)}</text>\n`;
+    svg += `    <text x="15" y="36" class="title-sub">${escapeXml(topology.title)}</text>\n`;
+    svg += `    <text x="15" y="48" class="title-sub">DWG NO: ${escapeXml(topology.drawingNumber)} | SCALE: NTS</text>\n`;
     svg += `  </g>\n\n`;
 
     // Voltage Legend
@@ -180,8 +193,8 @@ class SingleLineDiagramGenerator {
     svg += `  <g id="legend" transform="translate(45, 45)">\n`;
     let legY = 0;
     for (const [vKey, vMeta] of Object.entries(topology.voltageLevels)) {
-      svg += `    <line x1="0" y1="${legY}" x2="35" y2="${legY}" stroke="${vMeta.color}" stroke-width="4.5"/>\n`;
-      svg += `    <text x="45" y="${legY + 4}" class="label-sub" font-weight="bold">${vKey} (${vMeta.label})</text>\n`;
+      svg += `    <line x1="0" y1="${legY}" x2="35" y2="${legY}" stroke="${escapeXml(vMeta.color)}" stroke-width="4.5"/>\n`;
+      svg += `    <text x="45" y="${legY + 4}" class="label-sub" font-weight="bold">${escapeXml(vKey)} (${escapeXml(vMeta.label)})</text>\n`;
       legY += 16;
     }
     svg += `  </g>\n\n`;
@@ -189,9 +202,9 @@ class SingleLineDiagramGenerator {
     // Draw Main Busbars
     svg += `  <!-- Busbars -->\n`;
     for (const bus of topology.buses) {
-      svg += `  <g id="${bus.id}">\n`;
-      svg += `    <line x1="${bus.x1}" y1="${bus.y}" x2="${bus.x2}" y2="${bus.y}" stroke="${bus.color}" class="bus-bar"/>\n`;
-      svg += `    <text x="${bus.x1}" y="${bus.y - 8}" class="label-bus" fill="${bus.color}">${bus.name}</text>\n`;
+      svg += `  <g id="${escapeXml(bus.id)}">\n`;
+      svg += `    <line x1="${bus.x1}" y1="${bus.y}" x2="${bus.x2}" y2="${bus.y}" stroke="${escapeXml(bus.color)}" class="bus-bar"/>\n`;
+      svg += `    <text x="${bus.x1}" y="${bus.y - 8}" class="label-bus" fill="${escapeXml(bus.color)}">${escapeXml(bus.name)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;
@@ -199,11 +212,11 @@ class SingleLineDiagramGenerator {
     // Bus-Tie Breakers
     svg += `  <!-- Bus Tie Breakers -->\n`;
     for (const tie of topology.busTieBreakers) {
-      svg += `  <g id="${tie.tag}">\n`;
+      svg += `  <g id="${escapeXml(tie.tag)}">\n`;
       svg += `    <line x1="${tie.x - 50}" y1="${tie.y}" x2="${tie.x + 50}" y2="${tie.y}" class="conn-line"/>\n`;
       svg += `    <rect x="${tie.x - 12}" y="${tie.y - 12}" width="24" height="24" class="breaker"/>\n`;
       svg += `    <line x1="${tie.x - 8}" y1="${tie.y + 8}" x2="${tie.x + 8}" y2="${tie.y - 8}" stroke="#d9534f" stroke-width="2"/>\n`;
-      svg += `    <text x="${tie.x - 35}" y="${tie.y + 24}" class="label-sub">${tie.tag}</text>\n`;
+      svg += `    <text x="${tie.x - 35}" y="${tie.y + 24}" class="label-sub">${escapeXml(tie.tag)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;
@@ -211,13 +224,13 @@ class SingleLineDiagramGenerator {
     // GTGs
     svg += `  <!-- Gas Turbine Generators -->\n`;
     for (const gen of topology.generators) {
-      svg += `  <g id="${gen.tag}" transform="translate(${gen.x}, ${gen.y})">\n`;
+      svg += `  <g id="${escapeXml(gen.tag)}" transform="translate(${gen.x}, ${gen.y})">\n`;
       svg += `    <circle cx="0" cy="0" r="22" class="gen-circle"/>\n`;
       svg += `    <text x="-6" y="5" font-family="sans-serif" font-size="14" font-weight="bold" fill="#800080">G</text>\n`;
       svg += `    <line x1="0" y1="22" x2="0" y2="70" class="conn-line"/>\n`;
       svg += `    <rect x="-10" y="40" width="20" height="20" class="breaker"/>\n`;
-      svg += `    <text x="-35" y="-28" class="label-main">${gen.tag}</text>\n`;
-      svg += `    <text x="-45" y="-14" class="label-sub">${gen.rating}</text>\n`;
+      svg += `    <text x="-35" y="-28" class="label-main">${escapeXml(gen.tag)}</text>\n`;
+      svg += `    <text x="-45" y="-14" class="label-sub">${escapeXml(gen.rating)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;
@@ -225,7 +238,7 @@ class SingleLineDiagramGenerator {
     // Power Transformers
     svg += `  <!-- Step-Down Power Transformers -->\n`;
     for (const trafo of topology.transformers) {
-      svg += `  <g id="${trafo.tag}" transform="translate(${trafo.x}, ${trafo.y})">\n`;
+      svg += `  <g id="${escapeXml(trafo.tag)}" transform="translate(${trafo.x}, ${trafo.y})">\n`;
       svg += `    <line x1="0" y1="-100" x2="0" y2="-20" class="conn-line"/>\n`;
       svg += `    <rect x="-9" y="-65" width="18" height="18" class="breaker"/>\n`;
       // Twin interlocking circles
@@ -233,8 +246,8 @@ class SingleLineDiagramGenerator {
       svg += `    <circle cx="0" cy="14" r="18" class="transformer-circle"/>\n`;
       svg += `    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>\n`;
       svg += `    <rect x="-9" y="55" width="18" height="18" class="breaker"/>\n`;
-      svg += `    <text x="25" y="0" class="label-main">${trafo.tag}</text>\n`;
-      svg += `    <text x="25" y="14" class="label-sub">${trafo.rating}</text>\n`;
+      svg += `    <text x="25" y="0" class="label-main">${escapeXml(trafo.tag)}</text>\n`;
+      svg += `    <text x="25" y="14" class="label-sub">${escapeXml(trafo.rating)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;
@@ -242,13 +255,13 @@ class SingleLineDiagramGenerator {
     // Process Motors & Loads
     svg += `  <!-- Outgoing Feeders & Motor Loads -->\n`;
     for (const load of topology.loads) {
-      svg += `  <g id="${load.tag}" transform="translate(${load.x}, ${load.y})">\n`;
+      svg += `  <g id="${escapeXml(load.tag)}" transform="translate(${load.x}, ${load.y})">\n`;
       svg += `    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>\n`;
       svg += `    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>\n`;
       svg += `    <circle cx="0" cy="16" r="16" class="motor-circle"/>\n`;
       svg += `    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>\n`;
-      svg += `    <text x="-30" y="44" class="label-main">${load.tag}</text>\n`;
-      svg += `    <text x="-40" y="56" class="label-sub">${load.desc}</text>\n`;
+      svg += `    <text x="-30" y="44" class="label-main">${escapeXml(load.tag)}</text>\n`;
+      svg += `    <text x="-40" y="56" class="label-sub">${escapeXml(load.desc)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;

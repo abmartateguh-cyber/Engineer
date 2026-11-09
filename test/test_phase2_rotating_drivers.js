@@ -14,6 +14,8 @@ const { DriverSteamTurbine } = require('../src/core/plant/rotating/driver_steam_
 const { DriverElectricMotor } = require('../src/core/plant/rotating/driver_electric_motor');
 const { RotordynamicsVibration } = require('../src/core/plant/rotating/rotordynamics_vibration');
 const { LubeSealOilApi614 } = require('../src/core/plant/rotating/lube_seal_oil_api614');
+const { CompressorAntisurgeDynamics } = require('../src/core/plant/rotating/compressor_antisurge_dynamics');
+const { PumpHydraulicAnalysis } = require('../src/core/plant/rotating/pump_hydraulic_analysis');
 
 // ============================================================================
 // 1. API 619 ROTARY SCREW COMPRESSOR TESTS
@@ -902,4 +904,122 @@ test('Adversarial: Prime movers (steam turbine, gas turbine, motor, vibration, s
       slideValvePositionPercent: 50
     });
   }, /Full load power and capacity must be positive/);
+});
+
+test('Regression: CompressorAntisurgeDynamics speed boundary validation and zero-speed safety', () => {
+  // Invalid ratedSpeedRpm (<= 0 or non-finite) and currentSpeedRpm (< 0 or non-finite) must throw RangeError
+  for (const badRated of [0, -1000, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(() => {
+      CompressorAntisurgeDynamics.evaluateSurgeStatus({
+        actualVolumetricFlowM3H: 12000,
+        suctionPressureBarg: 2.0,
+        dischargePressureBarg: 10.0,
+        currentSpeedRpm: 5000,
+        ratedSpeedRpm: badRated
+      });
+    }, RangeError);
+  }
+
+  for (const badCurrent of [-50, -0.001, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(() => {
+      CompressorAntisurgeDynamics.evaluateSurgeStatus({
+        actualVolumetricFlowM3H: 12000,
+        suctionPressureBarg: 2.0,
+        dischargePressureBarg: 10.0,
+        currentSpeedRpm: badCurrent,
+        ratedSpeedRpm: 10000
+      });
+    }, RangeError);
+  }
+
+  // Zero-speed standstill cases (zero, positive purge, and reverse flow) must remain completely finite and deterministic
+  for (const [flowM3H, expectedMargin, expectedCmd, expectedSurge] of [
+    [0, 0, 100, true],
+    [350, 100, 0, false],
+    [-25, 0, 100, true]
+  ]) {
+    const standstill = CompressorAntisurgeDynamics.evaluateSurgeStatus({
+      actualVolumetricFlowM3H: flowM3H,
+      suctionPressureBarg: 2.0,
+      dischargePressureBarg: 2.0,
+      currentSpeedRpm: 0,
+      ratedSpeedRpm: 10000
+    });
+    for (const [key, val] of Object.entries(standstill)) {
+      if (typeof val === 'number') {
+        assert.ok(Number.isFinite(val), `Expected finite numeric ${key} at standstill flow=${flowM3H}, got ${val}`);
+      }
+    }
+    assert.strictEqual(standstill.surgeFlowLimitM3H, 0);
+    assert.strictEqual(standstill.controlLineFlowM3H, 0);
+    assert.strictEqual(standstill.surgeMarginPercent, expectedMargin);
+    assert.strictEqual(standstill.antiSurgeValveCommandPercent, expectedCmd);
+    assert.strictEqual(standstill.isSurgeDetected, expectedSurge);
+  }
+});
+
+test('Regression: PumpHydraulicAnalysis.evaluateNpsh vaporPressureBara vs liquidVaporPressureBarg parity', () => {
+  const baseParams = {
+    suctionVesselPressureBarg: 1.50,
+    liquidDensityKgM3: 850.0,
+    staticLiquidHeadM: 4.5,
+    suctionFrictionLossM: 0.9,
+    npshRequiredM: 3.5
+  };
+
+  // 1. 0.50 barg === 1.51325 bara (at 1.01325 bar standard atmosphere)
+  const fromBarg = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    liquidVaporPressureBarg: 0.50
+  });
+  const fromVpBara = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    vaporPressureBara: 1.51325
+  });
+  const fromLvpBara = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    liquidVaporPressureBara: 1.51325
+  });
+
+  assert.strictEqual(fromVpBara.npshAvailableM, fromBarg.npshAvailableM);
+  assert.strictEqual(fromLvpBara.npshAvailableM, fromBarg.npshAvailableM);
+  assert.deepStrictEqual(fromVpBara, fromBarg);
+  assert.deepStrictEqual(fromLvpBara, fromBarg);
+
+  // 2. Sub-atmospheric vapor pressure parity (0.20 bara === -0.81325 barg)
+  const subAtmBarg = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    suctionVesselPressureBarg: 0.0,
+    liquidVaporPressureBarg: 0.20 - 1.01325
+  });
+  const subAtmVpBara = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    suctionVesselPressureBarg: 0.0,
+    vaporPressureBara: 0.20
+  });
+  const subAtmLvpBara = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    suctionVesselPressureBarg: 0.0,
+    liquidVaporPressureBara: 0.20
+  });
+  assert.deepStrictEqual(subAtmVpBara, subAtmBarg);
+  assert.deepStrictEqual(subAtmLvpBara, subAtmBarg);
+
+  // 3. Zero-bara falsy boundary (0.0 bara === -1.01325 barg) and explicit !== undefined precedence
+  const zeroBarg = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    liquidVaporPressureBarg: -1.01325
+  });
+  const zeroVpBara = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    liquidVaporPressureBarg: 9.0, // must be ignored when vaporPressureBara is explicitly 0
+    vaporPressureBara: 0.0
+  });
+  const zeroLvpBara = PumpHydraulicAnalysis.evaluateNpsh({
+    ...baseParams,
+    liquidVaporPressureBarg: 9.0, // must be ignored when liquidVaporPressureBara is explicitly 0
+    liquidVaporPressureBara: 0.0
+  });
+  assert.deepStrictEqual(zeroVpBara, zeroBarg);
+  assert.deepStrictEqual(zeroLvpBara, zeroBarg);
 });

@@ -4,6 +4,55 @@
 
 Updated: 2026-11-02 (final dated checkpoint — supersedes all earlier checkpoints below where they differ)
 
+## Post-review closure checkpoint — 2026-11-09
+
+This section records the 2026-11-09 post-review closure verification only; it supersedes
+nothing — the checkpoints below (including the 2026-11-02 final dated checkpoint) remain as
+recorded where they differ. Every number below was measured on this checkout on 2026-11-09 on
+Node v24.16.0 (darwin-x64) in sequential foreground runs (no concurrent suite load). The suite
+banner at the start of `node test/vv/run_vv.js` reads "OmniEng Experimental Validation
+Readiness — Results are not released validation evidence", and the tier-1 banner below reads
+"experimental; internal gates only; not release-approved"; both framings stand — nothing in
+this section constitutes release validation evidence or approval.
+
+- **V&V runner:** `node test/vv/run_vv.js` → **exit 0**; printed summary: **"Summary: 22
+  passed, 0 unavailable, 0 failed (22 listed)"** — all 22 rows printed PASS (NAFEMS LE1,
+  LE10, FV32, T1, LE11; NASA_TMR_FLAT_PLATE; MANUFACTURED_SPARSE_SPD; POISSON_2D_SINE_MMS;
+  MOOSE_TIMOSHENKO/EULER cantilever ×10 elements; HERTZ_ANALYTICAL_FORMULA;
+  HERTZ_CONTACT_CLOSED_FORM_ANALYTIC; SPARSE_SPD_GENERATED_SUITE;
+  CANTILEVER_FIRST_MODAL_ANALYTIC; ISO10110_SINGLET_SURFACE_FORM; ELASTICITY_PATCH_HEX20;
+  LAME_CYLINDER_INTERNAL_PRESSURE; BEAM_EULER_BERNOULLI_SS_FREQUENCIES;
+  THERMAL_STRESS_FULLY_CONSTRAINED_CYLINDER; MMS_ELASTICITY_HEX20_BODYFORCE;
+  ODE_SPRING_MASS_DAMPER_TRANSIENT; SHELL_SS_SQUARE_PLATE_DEFLECTION).
+- **Workstream suites** (each `node test/<file>.js`; exit code → final Result line):
+  `test_ws2_project_pdm.js` → **exit 0** → "Result: 5/5 Workstream 2 tests passed!";
+  `test_ws3_cad_cae_cfd.js` → **exit 0** → "Result: 5/5 Workstream 3 tests passed!";
+  `test_ws4_eda_optics_plant.js` → **exit 0** → "Result: 7/7 Workstream 4 tests passed!";
+  `test_ws5_controls_hpc.js` → **exit 0** → "Result: 5/5 Workstream 5 tests passed!";
+  `test_ws6_catalogs_qualification.js` → **exit 0** → "Result: 4/4 Workstream 6 tests
+  passed!".
+- **IPC wirings:** `node test/test_ipc_wirings.js` → **exit 0**; printed summary:
+  **"RESULT: 37 passed, 0 failed"** (incl. WAL autosave, SBOM digests — SBOM sha256
+  manifest digest, cyclonedx=347 / spdx=348 component counts — and inertia checks).
+- **Tier-1 qualification:** `node test/test_tier1_industrial_qualification.js` → **exit 0**;
+  **"QUALIFICATION COMPLETE: All 26/26 Industrial Tests PASSED!"** (reported 0.15 s).
+  Final banner verbatim: **"Status: Tier-1 industrial qualification suite — experimental;
+  internal gates only; not release-approved"** — measured as printed; no release-readiness
+  claim present.
+- **Static gates:** `node scripts/check_ipc.js` → **exit 0**; 198 unique channels exposed in
+  preload.js matched by 198 `defineHandler` registrations across 8 domains; PASSED (script's
+  own note: does not establish schema coverage or sender authorization).
+  `node scripts/check_claims_language.js` → **exit 0**; "claims-language gate: PASS".
+  `node scripts/check_renderer_sinks.js` → **exit 0**; 2 renderer documents, 38 first-party
+  scripts, 16 reviewed `innerHTML` assignments, 1 excluded vendor script.
+  `node scripts/check_syntax.js` → **exit 0**; **804/804** JavaScript files parsed.
+- **Lint/typecheck:** `npx eslint .` → **exit 0, zero diagnostics**; `npx tsc --pretty false`
+  → **exit 0, zero diagnostics**.
+- **Scope note:** the gates listed in this section are the only items exercised in this
+  verification. The packaged `--test-ui` launch was not exercised here; the 2026-11-02 entry
+  records it as an unverified launch, not a pass, and that record is unchanged by this
+  checkpoint.
+
 ## Final dated checkpoint — 2026-11-02 (supersedes earlier 2026-11-02 refresh below where they differ)
 
 All numbers below were measured on this checkout on Node 24.16.0 (darwin-x64)

@@ -62,6 +62,19 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   processAIPrompt: (prompt, context) => ipcRenderer.invoke('omni:ai-process-prompt', { prompt, context }),
   aiTrainSurrogate: (payload) => ipcRenderer.invoke('omni:ai-train-surrogate', payload),
   aiPredictSurrogate: (payload) => ipcRenderer.invoke('omni:ai-predict-surrogate', payload),
+  aiGradientCheck: (payload) => ipcRenderer.invoke('omni:ai-gradient-check', payload),
+
+  // Digital Camera & Silicon CIS
+  simulateCmosSensor: (params) => ipcRenderer.invoke('omni:simulate-cmos-sensor', params),
+  runHardwareIsp: (params) => ipcRenderer.invoke('omni:run-hardware-isp', params),
+  evaluateCameraPdn: (params) => ipcRenderer.invoke('omni:evaluate-camera-pdn', params),
+
+  // Flight Spacecraft & Launch Vehicle
+  solveNasaCeaEquilibrium: (params) => ipcRenderer.invoke('omni:solve-nasa-cea-equilibrium', params),
+  solveRegenerativeThrustChamber: (params) => ipcRenderer.invoke('omni:solve-regenerative-thrust-chamber', params),
+  simulateHypersonicTps: (params) => ipcRenderer.invoke('omni:simulate-hypersonic-tps', params),
+  solveGfoldLanding: (params) => ipcRenderer.invoke('omni:solve-gfold-landing', params),
+  propagateOrbitalTrajectory: (params) => ipcRenderer.invoke('omni:propagate-orbital-trajectory', params),
 
   // Community Samples & Project Data
   getCommunitySamples: () => ipcRenderer.invoke('omni:get-community-samples'),
@@ -372,7 +385,10 @@ contextBridge.exposeInMainWorld('omnieng', {
       solveSpiceCircuit: (netlist) => ipcRenderer.invoke('omni:solve-spice-circuit', netlist),
       exportGerber: (pcbData) => ipcRenderer.invoke('omni:export-gerber', pcbData),
       exportGdsii: (params) => ipcRenderer.invoke('omni:export-gdsii', params),
-      importGdsii: (buffer) => ipcRenderer.invoke('omni:import-gdsii', buffer)
+      importGdsii: (buffer) => ipcRenderer.invoke('omni:import-gdsii', buffer),
+      simulateCmosSensor: (params) => ipcRenderer.invoke('omni:simulate-cmos-sensor', params),
+      runHardwareIsp: (params) => ipcRenderer.invoke('omni:run-hardware-isp', params),
+      evaluateCameraPdn: (params) => ipcRenderer.invoke('omni:evaluate-camera-pdn', params)
     },
     optics: {
       solveOptics: (params) => ipcRenderer.invoke('omni:solve-optics', params),
@@ -407,7 +423,12 @@ contextBridge.exposeInMainWorld('omnieng', {
       simulateDrone: (params) => ipcRenderer.invoke('omni:simulate-drone', params),
       compileRocketNozzle: (params) => ipcRenderer.invoke('omni:compile-rocket-nozzle', params),
       runAerospaceCFD: (params) => ipcRenderer.invoke('omni:run-aerospace-cfd', params),
-      calculateOrbitalTransfer: (params) => ipcRenderer.invoke('omni:calculate-orbital-transfer', params)
+      calculateOrbitalTransfer: (params) => ipcRenderer.invoke('omni:calculate-orbital-transfer', params),
+      solveNasaCeaEquilibrium: (params) => ipcRenderer.invoke('omni:solve-nasa-cea-equilibrium', params),
+      solveRegenerativeThrustChamber: (params) => ipcRenderer.invoke('omni:solve-regenerative-thrust-chamber', params),
+      simulateHypersonicTps: (params) => ipcRenderer.invoke('omni:simulate-hypersonic-tps', params),
+      solveGfoldLanding: (params) => ipcRenderer.invoke('omni:solve-gfold-landing', params),
+      propagateOrbitalTrajectory: (params) => ipcRenderer.invoke('omni:propagate-orbital-trajectory', params)
     },
     pdm: {
       rollupEBOM: (params) => ipcRenderer.invoke('omni:rollup-ebom', params),

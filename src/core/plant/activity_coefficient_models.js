@@ -1,11 +1,12 @@
 /**
  * Experimental non-ideal liquid phase activity-coefficient examples
- * 
+ *
  * Implements simple binary examples for polar and azeotropic chemical systems:
- * 1. NRTL (Non-Random Two-Liquid): Renon & Prausnitz (1968) formulation
- * 2. UNIQUAC (Universal Quasi-Chemical): Combinatorial & Residual formulation
+ * 1. Antoine pure-component vapor pressure correlation
+ * 2. NRTL (Non-Random Two-Liquid): Renon & Prausnitz (1968) binary formulation
  * 3. Vapor-Liquid Equilibrium (VLE) bubble-point pressure & azeotrope locator
- * 
+ *    (See activity_models_unifac_nrtl.js and unifac_dortmund.js for UNIQUAC & Dortmund UNIFAC.)
+ *
  * The embedded parameters have not been sourced or independently validated; they are not benchmark data.
  */
 

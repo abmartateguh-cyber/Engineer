@@ -547,6 +547,7 @@ class EquipmentDatasheetGenerator {
       operatingConditions: {
         ratedCapacityM3H: p.ratedCapacityM3H,
         normalCapacityM3H: p.normalCapacityM3H,
+        mcsfM3H: p.mcsfM3H !== undefined ? p.mcsfM3H : Number((0.25 * p.ratedCapacityM3H).toFixed(2)),
         differentialHeadM: p.differentialHeadM,
         suctionPressureBarg: p.suctionPressureBarg,
         dischargePressureBarg: p.dischargePressureBarg,
@@ -572,6 +573,8 @@ class EquipmentDatasheetGenerator {
         casingDesignPressureBarg: p.casingDesignPressureBarg,
         casingDesignTempC: p.casingDesignTempC,
         hydrotestPressureBarg: p.hydrotestPressureBarg,
+        flangeFacing: p.flangeFacing || (p.casingDesignPressureBarg >= 50 ? 'ASME B16.5 RTJ' : 'ASME B16.5 RF'),
+        couplingType: p.couplingType || 'API 671 Flexible Disc Spacer',
         sealPlan: p.sealPlan
       }
     };
@@ -615,6 +618,8 @@ class EquipmentDatasheetGenerator {
         polytropicEfficiencyPercent: c.polytropicEfficiencyPercent,
         shaftPowerMW: c.shaftPowerMW,
         shaftSpeedRpm: c.shaftSpeedRpm,
+        maxContinuousSpeedRpm: c.maxContinuousSpeedRpm || Math.round(1.05 * c.shaftSpeedRpm),
+        tripSpeedRpm: c.tripSpeedRpm || Math.round(1.10 * c.shaftSpeedRpm),
         firstCriticalSpeedRpm: c.firstCriticalSpeedRpm,
         separationMarginPercent: Number((((c.shaftSpeedRpm - c.firstCriticalSpeedRpm) / c.firstCriticalSpeedRpm) * 100).toFixed(1))
       },
@@ -622,6 +627,8 @@ class EquipmentDatasheetGenerator {
         casingMaterial: c.casingMaterial,
         impellerMaterial: c.impellerMaterial,
         shaftMaterial: c.shaftMaterial,
+        casingMawpBarg: c.casingMawpBarg || Number((1.15 * c.dischargePressureBarg + 2.0).toFixed(1)),
+        lubeSealOilSystem: c.lubeSealOilSystem || 'API 614 / ISO 10438',
         dryGasSealPlan: c.dryGasSealPlan,
         driverType: c.driverType
       }
@@ -634,6 +641,9 @@ class EquipmentDatasheetGenerator {
    * @returns {object} Formatted datasheet.
    */
   generateExchangerDatasheet(e) {
+    const temaClass = e.temaClass || (e.exchangerType && e.exchangerType.includes('BAHX') ? 'ALPEMA / ASME VIII-1' : 'TEMA Class R');
+    const shellSideFoulingM2KW = e.shellSideFoulingM2KW !== undefined ? e.shellSideFoulingM2KW : 0.00018;
+    const tubeSideFoulingM2KW = e.tubeSideFoulingM2KW !== undefined ? e.tubeSideFoulingM2KW : 0.00018;
     return {
       category: 'Heat Exchangers',
       standard: e.designCode || 'ASME Section VIII Div 1 + TEMA Class R',
@@ -645,16 +655,22 @@ class EquipmentDatasheetGenerator {
       revision: '0',
       date: '2026-11-06',
       exchangerType: e.exchangerType,
+      temaClass,
       dutyMW: e.dutyMW,
       thermalRating: {
         dutyMW: e.dutyMW,
         heatTransferAreaM2: e.heatTransferAreaM2,
         overallUWPerM2K: e.overallUWPerM2K,
-        lmtdC: e.lmtdC
+        lmtdC: e.lmtdC,
+        shellSideFoulingM2KW,
+        tubeSideFoulingM2KW
       },
       shellSide: e.shellSide,
       tubeSide: e.tubeSide,
-      construction: e.construction
+      construction: {
+        ...e.construction,
+        temaClass
+      }
     };
   }
 
@@ -697,7 +713,10 @@ class EquipmentDatasheetGenerator {
         shellMaterial: v.shellMaterial,
         headMaterial: v.headMaterial,
         pwhtRequired: v.pwhtRequired,
-        mdmtC: v.mdmtC
+        mdmtC: v.mdmtC,
+        radiographyCategory: v.radiographyCategory || 'RT-1 (100% Full Radiography)',
+        windLoadStandard: v.windLoadStandard || 'ASCE 7-22',
+        seismicDesignCategory: v.seismicDesignCategory || 'IBC SDC B (PGA 0.15g)'
       },
       internals: v.internals || []
     };
@@ -752,7 +771,10 @@ class EquipmentDatasheetGenerator {
         shellMaterial: r.shellMaterial,
         headMaterial: r.headMaterial,
         pwhtRequired: r.pwhtRequired,
-        mdmtC: r.mdmtC
+        mdmtC: r.mdmtC,
+        radiographyCategory: r.radiographyCategory || 'RT-1 (100% Full Radiography)',
+        windLoadStandard: r.windLoadStandard || 'ASCE 7-22',
+        seismicDesignCategory: r.seismicDesignCategory || 'IBC SDC B (PGA 0.15g)'
       },
       internals: r.internals || []
     };
@@ -764,6 +786,12 @@ class EquipmentDatasheetGenerator {
    * @returns {object} Formatted datasheet.
    */
   generatePsvDatasheet(r) {
+    const superimposedBackpressureBarg = r.superimposedBackpressureBarg !== undefined ? r.superimposedBackpressureBarg : 0.35;
+    const builtUpBackpressureBarg = r.builtUpBackpressureBarg !== undefined ? r.builtUpBackpressureBarg : 1.85;
+    const isBalancedBellows = Boolean(r.valveType && r.valveType.toLowerCase().includes('bellows'));
+    const coldDifferentialTestPressureBarg = r.coldDifferentialTestPressureBarg !== undefined
+      ? r.coldDifferentialTestPressureBarg
+      : Number((isBalancedBellows ? r.setPressureBarg : (r.setPressureBarg - superimposedBackpressureBarg)).toFixed(2));
     return {
       category: 'Pressure Relief Valves',
       standard: 'API 520 Part I / API 526 7th Edition',
@@ -783,6 +811,9 @@ class EquipmentDatasheetGenerator {
         relievingRateKgH: r.relievingRateKgH,
         relievingTempC: r.relievingTempC,
         setPressureBarg: r.setPressureBarg,
+        coldDifferentialTestPressureBarg,
+        superimposedBackpressureBarg,
+        builtUpBackpressureBarg,
         overpressurePercent: r.overpressurePercent,
         relievingPressureBara: r.relievingPressureBara,
         compressibilityZ: r.compressibilityZ,
@@ -803,6 +834,7 @@ class EquipmentDatasheetGenerator {
         bodyMaterial: r.bodyMaterial,
         trimMaterial: r.trimMaterial,
         springMaterial: r.springMaterial,
+        seatTightnessStandard: r.seatTightnessStandard || 'API 527',
         flareDestination: r.flareDestination
       }
     };
@@ -842,11 +874,14 @@ class EquipmentDatasheetGenerator {
       materials: {
         bodyMaterial: cv.bodyMaterial,
         bonnetType: cv.bonnetType,
-        trimMaterial: cv.trimMaterial
+        trimMaterial: cv.trimMaterial,
+        fugitiveEmissionsClass: cv.fugitiveEmissionsClass || 'ISO 15848-1 Class BH / API 624'
       },
       actuator: {
         actuatorType: cv.actuatorType,
         failAction: cv.failAction,
+        springBenchRangeBar: cv.springBenchRangeBar || '0.4 - 2.0 bar',
+        airSupplyPressureBarg: cv.airSupplyPressureBarg !== undefined ? cv.airSupplyPressureBarg : 5.5,
         positioner: cv.positioner
       }
     };
@@ -873,7 +908,7 @@ class EquipmentDatasheetGenerator {
       md += `| Parameter | Value |\n|---|---|\n`;
       md += `| Pump Style | ${ds.pumpType} |\n`;
       md += `| Pumping Liquid | ${ds.liquid} |\n`;
-      md += `| Rated Flow | ${ds.operatingConditions.ratedCapacityM3H} m³/h |\n`;
+      md += `| Rated / Normal / MCSF Flow | ${ds.operatingConditions.ratedCapacityM3H} / ${ds.operatingConditions.normalCapacityM3H} / ${ds.operatingConditions.mcsfM3H} m³/h |\n`;
       md += `| Differential Head | ${ds.operatingConditions.differentialHeadM} m |\n`;
       md += `| Pressures (Suct / Disch) | ${ds.operatingConditions.suctionPressureBarg} / ${ds.operatingConditions.dischargePressureBarg} barg |\n`;
       md += `| Pumping Temp | ${ds.operatingConditions.pumpingTempC} °C |\n`;
@@ -882,6 +917,7 @@ class EquipmentDatasheetGenerator {
       md += `| Operating Speed / Efficiency | ${ds.performance.speedRpm} RPM / ${ds.performance.efficiencyPercent} % |\n`;
       md += `| Absorbed / Driver Power | ${ds.performance.absorbedPowerKW} kW / ${ds.performance.driverPowerKW} kW (${ds.performance.driverVoltage}) |\n`;
       md += `| Casing / Impeller Metallurgy | ${ds.construction.casingMaterial} / ${ds.construction.impellerMaterial} |\n`;
+      md += `| Flange Facing / Coupling | ${ds.construction.flangeFacing} / ${ds.construction.couplingType} |\n`;
       md += `| Mechanical Seal | ${ds.construction.sealPlan} |\n`;
       md += `| Casing Design P / Hydrotest | ${ds.construction.casingDesignPressureBarg} barg / **${ds.construction.hydrotestPressureBarg} barg** |\n`;
     } else if (ds.category === 'Compressors') {
@@ -894,18 +930,18 @@ class EquipmentDatasheetGenerator {
       md += `| Pressure Ratio | ${ds.processConditions.pressureRatio} : 1 |\n`;
       md += `| Flow Rates | ${ds.processConditions.massFlowKgH.toLocaleString()} kg/h (${ds.processConditions.inletVolumeM3H.toLocaleString()} m³/h) |\n`;
       md += `| Polytropic Head / Efficiency | ${ds.performance.polytropicHeadKJoulePerKg} kJ/kg / ${ds.performance.polytropicEfficiencyPercent} % |\n`;
-      md += `| Shaft Power / Speed | **${ds.performance.shaftPowerMW} MW** / ${ds.performance.shaftSpeedRpm} RPM |\n`;
+      md += `| Shaft Power / Speed | **${ds.performance.shaftPowerMW} MW** / ${ds.performance.shaftSpeedRpm} RPM (MCS: ${ds.performance.maxContinuousSpeedRpm} RPM, Trip: ${ds.performance.tripSpeedRpm} RPM) |\n`;
       md += `| Critical Speed / Margin | ${ds.performance.firstCriticalSpeedRpm} RPM / +${ds.performance.separationMarginPercent} % (API 684) |\n`;
-      md += `| Casing & Impeller Materials | ${ds.mechanical.casingMaterial} / ${ds.mechanical.impellerMaterial} |\n`;
-      md += `| Shaft Seal / Driver | ${ds.mechanical.dryGasSealPlan} / ${ds.mechanical.driverType} |\n`;
+      md += `| Casing & Impeller Materials | ${ds.mechanical.casingMaterial} (MAWP: ${ds.mechanical.casingMawpBarg} barg) / ${ds.mechanical.impellerMaterial} |\n`;
+      md += `| Shaft Seal / Lube Oil / Driver | ${ds.mechanical.dryGasSealPlan} / ${ds.mechanical.lubeSealOilSystem} / ${ds.mechanical.driverType} |\n`;
     } else if (ds.category === 'Heat Exchangers') {
       md += `### Thermal & Hydraulic Rating\n\n`;
       md += `| Parameter | Value |\n|---|---|\n`;
-      md += `| Exchanger Configuration | ${ds.exchangerType} |\n`;
+      md += `| Exchanger Configuration | ${ds.exchangerType} (${ds.temaClass}) |\n`;
       md += `| Thermal Duty | **${ds.thermalRating.dutyMW} MW** |\n`;
       md += `| Heat Transfer Surface Area | ${ds.thermalRating.heatTransferAreaM2.toLocaleString()} m² |\n`;
       md += `| Overall Heat Transfer Coeff (U) | ${ds.thermalRating.overallUWPerM2K} W/(m²·K) |\n`;
-      md += `| LMTD | ${ds.thermalRating.lmtdC} °C |\n`;
+      md += `| LMTD / Fouling (Shell / Tube) | ${ds.thermalRating.lmtdC} °C / ${ds.thermalRating.shellSideFoulingM2KW} / ${ds.thermalRating.tubeSideFoulingM2KW} m²·K/W |\n`;
       md += `| Shell Side Fluid & Rate | ${ds.shellSide.fluid} (${ds.shellSide.flowRateKgH.toLocaleString()} kg/h) |\n`;
       md += `| Shell Temps (In/Out) / Press | ${ds.shellSide.inletTempC}°C -> ${ds.shellSide.outletTempC}°C / ${ds.shellSide.operatingPressureBarg} barg |\n`;
       md += `| Tube Side Fluid & Rate | ${ds.tubeSide.fluid} (${ds.tubeSide.flowRateKgH.toLocaleString()} kg/h) |\n`;
@@ -921,7 +957,8 @@ class EquipmentDatasheetGenerator {
       md += `| Shell / Head Thickness | Shell: ${ds.mechanicalDesign.nominalShellThicknessMm} mm (req: ${ds.mechanicalDesign.minRequiredThicknessMm} mm) / Head: ${ds.mechanicalDesign.nominalHeadThicknessMm} mm |\n`;
       md += `| Materials (Shell / Heads) | ${ds.mechanicalDesign.shellMaterial} / ${ds.mechanicalDesign.headMaterial} |\n`;
       md += `| Head Geometry | ${ds.mechanicalDesign.headType} |\n`;
-      md += `| PWHT Required | ${ds.mechanicalDesign.pwhtRequired ? 'YES (per ASME UCS-56 / NACE)' : 'NO'} |\n`;
+      md += `| PWHT / Radiography | ${ds.mechanicalDesign.pwhtRequired ? 'YES (per ASME UCS-56 / NACE)' : 'NO'} / ${ds.mechanicalDesign.radiographyCategory} |\n`;
+      md += `| Wind / Seismic Basis | ${ds.mechanicalDesign.windLoadStandard} / ${ds.mechanicalDesign.seismicDesignCategory} |\n`;
       md += `| Internal Components | ${ds.internals.join('; ')} |\n`;
     } else if (ds.category === 'Reactors') {
       md += `### Catalytic & Mechanical Design per ASME Section VIII\n\n`;
@@ -934,7 +971,8 @@ class EquipmentDatasheetGenerator {
       md += `| Corrosion Allowance | ${ds.designConditions.corrosionAllowanceMm} mm |\n`;
       md += `| Shell / Head Thickness | Shell: ${ds.mechanicalDesign.nominalShellThicknessMm} mm (req: ${ds.mechanicalDesign.minRequiredThicknessMm} mm) / Head: ${ds.mechanicalDesign.nominalHeadThicknessMm} mm |\n`;
       md += `| Materials (Shell / Heads) | ${ds.mechanicalDesign.shellMaterial} / ${ds.mechanicalDesign.headMaterial} |\n`;
-      md += `| PWHT Required | ${ds.mechanicalDesign.pwhtRequired ? 'YES (per ASME UCS-56 / NACE)' : 'NO'} |\n`;
+      md += `| PWHT / Radiography | ${ds.mechanicalDesign.pwhtRequired ? 'YES (per ASME UCS-56 / NACE)' : 'NO'} / ${ds.mechanicalDesign.radiographyCategory} |\n`;
+      md += `| Wind / Seismic Basis | ${ds.mechanicalDesign.windLoadStandard} / ${ds.mechanicalDesign.seismicDesignCategory} |\n`;
       md += `| Reactor Internals | ${ds.internals.join('; ')} |\n`;
     } else if (ds.category === 'Pressure Relief Valves') {
       md += `### API 520 / API 526 Relief Sizing\n\n`;
@@ -943,13 +981,14 @@ class EquipmentDatasheetGenerator {
       md += `| Governing Contingency | ${ds.contingency} |\n`;
       md += `| Relieving Fluid & Phase | ${ds.processData.fluid} (${ds.processData.phase}) |\n`;
       md += `| Relieving Mass Rate | ${ds.processData.relievingRateKgH.toLocaleString()} kg/h |\n`;
-      md += `| Set Pressure / Overpressure | ${ds.processData.setPressureBarg} barg / +${ds.processData.overpressurePercent} % (P1 = ${ds.processData.relievingPressureBara} bara) |\n`;
+      md += `| Set Pressure / CDTP / Overpressure | ${ds.processData.setPressureBarg} barg / ${ds.processData.coldDifferentialTestPressureBarg} barg / +${ds.processData.overpressurePercent} % (P1 = ${ds.processData.relievingPressureBara} bara) |\n`;
+      md += `| Backpressure (Superimposed / Built-Up) | ${ds.processData.superimposedBackpressureBarg} barg / ${ds.processData.builtUpBackpressureBarg} barg |\n`;
       md += `| Relieving Temp | ${ds.processData.relievingTempC} °C |\n`;
       md += `| Calculated Required Area | ${ds.orificeSizing.requiredAreaMm2} mm² |\n`;
       md += `| Selected API 526 Orifice | **Letter '${ds.orificeSizing.selectedOrifice}'** (${ds.orificeSizing.selectedAreaMm2} mm² / ${ds.orificeSizing.selectedAreaIn2} in²) |\n`;
       md += `| Sizing Margin | +${ds.orificeSizing.areaMarginPercent} % over required area |\n`;
       md += `| Flange Connections | Inlet: ${ds.connectionsAndMaterials.inletRating} / Outlet: ${ds.connectionsAndMaterials.outletRating} |\n`;
-      md += `| Body / Trim Metallurgy | ${ds.connectionsAndMaterials.bodyMaterial} / ${ds.connectionsAndMaterials.trimMaterial} |\n`;
+      md += `| Body / Trim / Tightness | ${ds.connectionsAndMaterials.bodyMaterial} / ${ds.connectionsAndMaterials.trimMaterial} (${ds.connectionsAndMaterials.seatTightnessStandard}) |\n`;
       md += `| Flare Destination | **${ds.connectionsAndMaterials.flareDestination}** |\n`;
     } else if (ds.category === 'Control Valves') {
       md += `### Control Valve Sizing & Acoustics (ISA-75.01 / IEC 60534)\n\n`;
@@ -962,8 +1001,8 @@ class EquipmentDatasheetGenerator {
       md += `| Normal Flow Case | ${ds.operatingCases.norm.flowRateKgH.toLocaleString()} kg/h (Cv=${ds.operatingCases.norm.calculatedCv}, Travel=${ds.operatingCases.norm.travelPercent}%) |\n`;
       md += `| Max Flow Case | ${ds.operatingCases.max.flowRateKgH.toLocaleString()} kg/h (Cv=${ds.operatingCases.max.calculatedCv}, Travel=${ds.operatingCases.max.travelPercent}%) |\n`;
       md += `| Predicted Noise at 1m | ${ds.sizingCoefficients.predictedNoiseDba} dBA (IEC 60534-8-3) |\n`;
-      md += `| Body / Trim Materials | ${ds.materials.bodyMaterial} / ${ds.materials.trimMaterial} |\n`;
-      md += `| Actuator & Failure Action | ${ds.actuator.actuatorType} / **${ds.actuator.failAction}** |\n`;
+      md += `| Body / Trim / Emissions | ${ds.materials.bodyMaterial} / ${ds.materials.trimMaterial} (${ds.materials.fugitiveEmissionsClass}) |\n`;
+      md += `| Actuator & Failure Action | ${ds.actuator.actuatorType} (Bench: ${ds.actuator.springBenchRangeBar}, Air: ${ds.actuator.airSupplyPressureBarg} barg) / **${ds.actuator.failAction}** |\n`;
       md += `| Smart Positioner | ${ds.actuator.positioner} |\n`;
     }
 

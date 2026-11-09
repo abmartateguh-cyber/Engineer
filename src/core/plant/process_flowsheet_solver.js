@@ -1,4 +1,3 @@
-// @ts-check
 /**
  * Experimental process stream and recycle-loop calculation examples.
  * Output is not validated against a commercial process simulator or an independent reference.

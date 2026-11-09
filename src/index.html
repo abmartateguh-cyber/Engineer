@@ -186,6 +186,17 @@
         >
           <span class="icon-slot" data-omni-icon="fea" aria-hidden="true"></span> Stress Map
         </button>
+        <select
+          class="ribbon-select"
+          id="ribbon-fea-colormap"
+          title="Select FEA Stress Colormap"
+          aria-label="Select FEA Stress Colormap"
+          style="margin-left: 4px; height: 26px;"
+        >
+          <option value="turbo" selected>Turbo</option>
+          <option value="viridis">Viridis</option>
+          <option value="rainbow">Rainbow</option>
+        </select>
       </div>
 
       <div class="toolbar-divider"></div>
@@ -1175,23 +1186,87 @@
             <div class="telemetry-label">Configured provider</div>
             <div class="telemetry-value" id="hpc-tier-status-text">Not configured</div>
             <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px">
-              Scheduler telemetry is unavailable until a real Local, Slurm, or PBS provider is configured. A job request
-              form is not available in this build.
+              Scheduler telemetry is unavailable until a real Local, Slurm, or PBS provider is configured.
             </div>
           </div>
 
           <div class="cluster-grid" id="hpc-nodes-grid">No scheduler telemetry is available.</div>
 
-          <div style="margin-top: 14px; display: flex; gap: 10px">
-            <button
-              class="btn-primary"
-              id="btn-submit-hpc-job"
-              disabled
-              title="No explicit compute job request form is available in this build."
-              style="margin-top: 0; flex: 1"
-            >
-              <span class="icon-slot" data-omni-icon="studioAerospace"></span> Job submission unavailable
-            </button>
+          <div
+            style="
+              margin-top: 14px;
+              border: 1px solid var(--border-color);
+              border-radius: 8px;
+              padding: 12px;
+              background: rgba(15, 23, 42, 0.5);
+            "
+          >
+            <div class="telemetry-label" style="margin-bottom: 8px">Job request</div>
+            <div style="display: grid; grid-template-columns: 1fr 130px; gap: 8px">
+              <input
+                id="hpc-job-type-input"
+                placeholder="Job type (provider-defined)"
+                autocomplete="off"
+                spellcheck="false"
+                style="
+                  padding: 6px 8px;
+                  border-radius: 6px;
+                  border: 1px solid var(--border-color);
+                  background: rgba(15, 23, 42, 0.8);
+                  color: var(--text-main);
+                  font-size: 12px;
+                "
+              />
+              <input
+                id="hpc-job-ranks-input"
+                type="number"
+                min="1"
+                step="1"
+                placeholder="Ranks"
+                autocomplete="off"
+                style="
+                  padding: 6px 8px;
+                  border-radius: 6px;
+                  border: 1px solid var(--border-color);
+                  background: rgba(15, 23, 42, 0.8);
+                  color: var(--text-main);
+                  font-size: 12px;
+                "
+              />
+            </div>
+            <textarea
+              id="hpc-job-params-input"
+              placeholder='Parameter object as JSON, e.g. {"mesh":"wing_v3.h5","solver":"rans"}'
+              rows="3"
+              spellcheck="false"
+              style="
+                margin-top: 8px;
+                width: 100%;
+                padding: 6px 8px;
+                border-radius: 6px;
+                border: 1px solid var(--border-color);
+                background: rgba(15, 23, 42, 0.8);
+                color: var(--text-main);
+                font-size: 11px;
+                font-family: monospace;
+                resize: vertical;
+              "
+            ></textarea>
+            <div
+              id="hpc-submit-status"
+              style="margin-top: 8px; font-size: 11px; color: var(--text-muted); min-height: 15px"
+            ></div>
+            <div style="margin-top: 10px; display: flex; gap: 10px">
+              <button
+                class="btn-primary"
+                id="btn-submit-hpc-job"
+                disabled
+                title="Submit this job request to the configured compute provider."
+                style="margin-top: 0; flex: 1"
+              >
+                <span class="icon-slot" data-omni-icon="studioAerospace"></span> Submit job
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1873,8 +1948,7 @@
             <button
               class="btn-primary"
               id="btn-export-asme-pdf"
-              disabled
-              title="Certification documents are not available"
+              title="Export the on-screen experimental stress report as a PDF (not a certification)."
               style="margin-top: 0; width: auto; padding: 6px 16px"
             >
               <span class="icon-slot" data-omni-icon="fileDoc"></span> Certification Export Unavailable
@@ -2469,6 +2543,7 @@
     <script src="ui/spacemouse_controller.js"></script>
     <script src="ui/viewport_gizmos.js"></script>
     <script src="ui/sketcher_canvas_3d.js"></script>
+    <script src="ui/diagnostics_console_view.js"></script>
     <script src="samples/community_samples.js"></script>
     <script src="ui/app.js"></script>
   </body>

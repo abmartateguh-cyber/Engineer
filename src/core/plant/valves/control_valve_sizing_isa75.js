@@ -51,8 +51,12 @@ class ControlValveSizingIsa75 {
 
     const P1_bar = inletPressureBarg + 1.01325; // Absolute bar
     const P2_bar = outletPressureBarg + 1.01325;
-    const Pv_bar = Math.max(0.001, vaporPressureBarg + 1.01325);
-    const Pc_bar = Math.max(Pv_bar + 1.0, criticalPressureBarg + 1.01325);
+    const Pv_bar = params.vaporPressureBara !== undefined
+      ? Math.max(0.001, params.vaporPressureBara)
+      : Math.max(0.001, vaporPressureBarg + 1.01325);
+    const Pc_bar = params.criticalPressureBara !== undefined
+      ? Math.max(Pv_bar + 1.0, params.criticalPressureBara)
+      : Math.max(Pv_bar + 1.0, criticalPressureBarg + 1.01325);
 
     const deltaP_actual = Math.max(0.001, P1_bar - P2_bar);
     const SG = densityKgM3 / 1000.0; // Specific gravity relative to water at 15.6 °C

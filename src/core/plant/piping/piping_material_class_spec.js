@@ -171,6 +171,29 @@ const PIPING_MATERIAL_CLASSES = {
       '8': 'Sch 10S', '10': 'Sch 10S', '12': 'Sch 10S', '16': 'Sch 10S'
     }
   },
+  'C3S': {
+    classCode: 'C3S',
+    description: 'Austenitic Stainless Steel 316L ASME Class 300 Process & Chemical Service',
+    ratingClass: 300,
+    materialGroup: 'Austenitic SS 316L',
+    pipeMaterial: 'A312-TP316L',
+    fittingMaterial: 'A403-WP316L',
+    flangeMaterial: 'A182-F316L',
+    corrosionAllowanceMm: 0.0,
+    minTempC: -196.0,
+    maxTempC: 300.0,
+    flangeFacing: 'Raised Face (RF 125-250 AARH)',
+    gasket: 'Spiral Wound 316L/Expanded Graphite with 316L inner & outer rings',
+    bolting: 'ASTM A193 Gr B8M Class 2 with ASTM A194 Gr 8M nuts',
+    valveTrims: 'Trim 10 / Trim 12 (316L / Stellite)',
+    isSourService: false,
+    npsRange: { min: '0.5', max: '36' },
+    scheduleMap: {
+      '0.5': 'Sch 40S', '0.75': 'Sch 40S', '1': 'Sch 40S', '1.5': 'Sch 40S',
+      '2': 'Sch 40S', '3': 'Sch 40S', '4': 'Sch 40S', '6': 'Sch 10S',
+      '8': 'Sch 10S', '10': 'Sch 10S', '12': 'Sch 10S', '16': 'Sch 10S'
+    }
+  },
   'D6N': {
     classCode: 'D6N',
     description: 'Duplex 2205 (UNS S31803) ASME Class 600 Severe Sour Wet Gas & Treating',
@@ -300,6 +323,15 @@ const ASME_B16_5_RATINGS = {
     { tempC: 100, maxPressureBarg: 13.3 },
     { tempC: 200, maxPressureBarg: 11.2 },
     { tempC: 300, maxPressureBarg: 10.0 }
+  ],
+  'SS316L_300': [
+    { tempC: -196, maxPressureBarg: 49.6 },
+    { tempC: 38, maxPressureBarg: 49.6 },
+    { tempC: 100, maxPressureBarg: 42.9 },
+    { tempC: 200, maxPressureBarg: 35.7 },
+    { tempC: 300, maxPressureBarg: 31.6 },
+    { tempC: 400, maxPressureBarg: 29.4 },
+    { tempC: 500, maxPressureBarg: 28.2 }
   ],
   'SS316L_600': [
     { tempC: -196, maxPressureBarg: 82.7 },
@@ -464,12 +496,17 @@ class PipingMaterialClassSpec {
 
     let sourRegion = '0 (Non-Sour)';
     if (isSourProcess) {
+      const phLimit = Math.min(6.5, 3.5 + 1.5 * Math.log10(Math.max(1.0, h2sPartialPressureKPa)));
+      const isRegion3 =
+        h2sPartialPressureKPa > 1000.0 ||
+        (h2sPartialPressureKPa >= 1.0 && ph < phLimit);
+
       if (h2sPartialPressureKPa < 1.0 || (ph >= 6.5 && h2sPartialPressureKPa < 10.0)) {
         sourRegion = 'Region 1 (Slightly Sour)';
-      } else if (ph >= 5.5 || h2sPartialPressureKPa < 10.0) {
-        sourRegion = 'Region 2 (Moderately Sour)';
-      } else {
+      } else if (isRegion3) {
         sourRegion = 'Region 3 (Severely Sour)';
+      } else {
+        sourRegion = 'Region 2 (Moderately Sour)';
       }
     }
 
@@ -542,23 +579,51 @@ class PipingMaterialClassSpec {
    * @returns {{classCode: string, ratingClass: number, tempC: number, mawpBarg: number}}
    */
   static getFlangePressureRating(classCode, tempC) {
-    const spec = this.getClassSpec(classCode);
+    const normalizedCode = (classCode || '').trim().toUpperCase();
+    let resolvedCode = normalizedCode;
+    let resolvedRatingClass = 150;
     let ratingKey = 'CS_150';
+    let scaleFactor = 1.0;
 
-    if (spec.materialGroup === 'Carbon Steel' || spec.materialGroup === 'LTCS') {
-      if (spec.ratingClass === 150) ratingKey = 'CS_150';
-      else if (spec.ratingClass === 300) ratingKey = 'CS_300';
-      else if (spec.ratingClass === 600) ratingKey = 'CS_600';
-    } else if (spec.materialGroup.includes('Austenitic SS')) {
-      ratingKey = spec.ratingClass === 150 ? 'SS316L_150' : 'SS316L_600';
-    } else if (spec.materialGroup.includes('Duplex 2205')) {
-      ratingKey = 'DUPLEX_600';
-    } else if (spec.materialGroup.includes('Super Duplex')) {
-      ratingKey = 'SUPER_DUPLEX_900';
-    } else if (spec.materialGroup.includes('Monel')) {
-      ratingKey = 'MONEL_150';
-    } else if (spec.materialGroup.includes('HDPE')) {
-      ratingKey = 'HDPE_150';
+    if (ASME_B16_5_RATINGS[normalizedCode]) {
+      ratingKey = normalizedCode;
+      const match = normalizedCode.match(/_(\d+)$/);
+      resolvedRatingClass = match ? parseInt(match[1], 10) : 150;
+    } else {
+      const spec = this.getClassSpec(classCode);
+      resolvedCode = spec.classCode;
+      resolvedRatingClass = spec.ratingClass;
+
+      if (spec.materialGroup === 'Carbon Steel' || spec.materialGroup === 'LTCS') {
+        if (spec.ratingClass === 150) {
+          ratingKey = 'CS_150';
+        } else if (spec.ratingClass === 300) {
+          ratingKey = 'CS_300';
+        } else {
+          ratingKey = 'CS_600';
+          scaleFactor = spec.ratingClass / 600.0;
+        }
+      } else if (spec.materialGroup.includes('Austenitic SS')) {
+        if (spec.ratingClass === 150) {
+          ratingKey = 'SS316L_150';
+        } else if (spec.ratingClass === 300) {
+          ratingKey = 'SS316L_300';
+        } else {
+          ratingKey = 'SS316L_600';
+          scaleFactor = spec.ratingClass / 600.0;
+        }
+      } else if (spec.materialGroup.includes('Duplex 2205')) {
+        ratingKey = 'DUPLEX_600';
+        scaleFactor = spec.ratingClass / 600.0;
+      } else if (spec.materialGroup.includes('Super Duplex')) {
+        ratingKey = 'SUPER_DUPLEX_900';
+        scaleFactor = spec.ratingClass / 900.0;
+      } else if (spec.materialGroup.includes('Monel')) {
+        ratingKey = 'MONEL_150';
+        scaleFactor = spec.ratingClass === 150 ? 1.0 : spec.ratingClass / 150.0;
+      } else if (spec.materialGroup.includes('HDPE')) {
+        ratingKey = 'HDPE_150';
+      }
     }
 
     const table = ASME_B16_5_RATINGS[ratingKey] || ASME_B16_5_RATINGS['CS_150'];
@@ -579,10 +644,10 @@ class PipingMaterialClassSpec {
     }
 
     return {
-      classCode: spec.classCode,
-      ratingClass: spec.ratingClass,
+      classCode: resolvedCode,
+      ratingClass: resolvedRatingClass,
       tempC,
-      mawpBarg: Number(p.toFixed(2))
+      mawpBarg: Number((p * scaleFactor).toFixed(2))
     };
   }
 }

@@ -1786,7 +1786,9 @@ async function runEngineAdaptersCoverageTests() {
       const adapter = new CAMEngineAdapter();
       const caps = adapter.describeCapabilities();
       assert.strictEqual(caps.domain, 'cam');
-      assert.strictEqual(caps.supportedOperations.length, 3);
+      // The adapter grew from 3 to 6 verified operations (3-axis, 5-axis RTCP,
+      // trochoidal, constant-scallop were added alongside roughing + gcode).
+      assert.strictEqual(caps.supportedOperations.length, 6);
 
       // A. plan_roughing_toolpath
       const roughReq = new JobRequest({

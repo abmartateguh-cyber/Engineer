@@ -1216,6 +1216,44 @@ class Viewport3D {
     }
   }
 
+  getActiveModel() {
+    return this.currentMesh;
+  }
+
+  getActiveModelGeometry() {
+    if (!this.currentMesh) return null;
+    let foundMesh = null;
+    this.currentMesh.traverse((child) => {
+      if (!foundMesh && child.isMesh && child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
+        foundMesh = child;
+      }
+    });
+    if (!foundMesh) return null;
+    const geom = foundMesh.geometry;
+    const pos = geom.attributes.position;
+    const vertices = [];
+    for (let i = 0; i < pos.count; i++) {
+      vertices.push([pos.getX(i), pos.getY(i), pos.getZ(i)]);
+    }
+    const indices = [];
+    if (geom.index) {
+      for (let i = 0; i < geom.index.count; i += 3) {
+        indices.push([geom.index.getX(i), geom.index.getX(i + 1), geom.index.getX(i + 2)]);
+      }
+    } else {
+      for (let i = 0; i < pos.count; i += 3) {
+        indices.push([i, i + 1, i + 2]);
+      }
+    }
+    return {
+      mesh: foundMesh,
+      vertexCount: pos.count,
+      vertices,
+      indices,
+      bounds: geom.boundingBox || null
+    };
+  }
+
   setViewMode(mode) {
     this.viewMode = mode; // 'shaded', 'wireframe', 'xray', 'stress', 'exploded'
     if (!this.currentMesh) return;
@@ -3805,7 +3843,9 @@ class Viewport3D {
   // 4. Illustrative stress color map (no solver output)
   // =========================================================================
 
-  renderFEAStressHeatmap(stressLevel = 'normal', maxStressVal = 145, stressValues = null, targetMesh = null) {
+  renderFEAStressHeatmap(stressLevel = 'normal', maxStressVal = 145, stressValues = null, targetMesh = null, colormap = 'turbo') {
+    const activeColormap = colormap || this.currentColormap || 'turbo';
+    this.currentColormap = activeColormap;
     let mesh = targetMesh;
     if (!mesh && this.currentMesh && typeof this.currentMesh.traverse === 'function') {
       mesh = this.currentMesh;
@@ -3831,11 +3871,11 @@ class Viewport3D {
       const res = this.applyStressColormap(mesh, data, {
         min: undefined,
         max: Number.isFinite(Number(maxStressVal)) ? Number(maxStressVal) : undefined,
-        colormap: 'turbo'
+        colormap: activeColormap
       });
       if (res.success) {
         this.setViewportStats(
-          `Von Mises stress colormap applied to active mesh (${res.min.toFixed(1)}–${res.max.toFixed(1)} on '${stressLevel}' scale); solver result loaded`
+          `Von Mises stress colormap applied to active mesh (${res.min.toFixed(1)}–${res.max.toFixed(1)} on '${stressLevel}' scale, colormap: ${activeColormap}); solver result loaded`
         );
         return res;
       }
@@ -3858,28 +3898,7 @@ class Viewport3D {
       const distFromCorner = Math.sqrt((z - 80) ** 2 + (y + 4.1) ** 2 + (x - 37.5) ** 2);
       const normalizedStress = Math.max(0, 1.0 - distFromCorner / 85.0);
 
-      // Rainbow / Turbo Colormap: Blue (0) -> Cyan (0.25) -> Green (0.5) -> Yellow (0.75) -> Red (1.0)
-      let r = 0,
-        g = 0,
-        b = 0;
-      if (normalizedStress < 0.25) {
-        r = 0;
-        g = normalizedStress * 4;
-        b = 1;
-      } else if (normalizedStress < 0.5) {
-        r = 0;
-        g = 1;
-        b = 1 - (normalizedStress - 0.25) * 4;
-      } else if (normalizedStress < 0.75) {
-        r = (normalizedStress - 0.5) * 4;
-        g = 1;
-        b = 0;
-      } else {
-        r = 1;
-        g = 1 - (normalizedStress - 0.75) * 4;
-        b = 0;
-      }
-
+      const [r, g, b] = this._colormapColor(activeColormap, normalizedStress);
       colors[i * 3] = r;
       colors[i * 3 + 1] = g;
       colors[i * 3 + 2] = b;

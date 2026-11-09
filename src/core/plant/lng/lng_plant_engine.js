@@ -139,6 +139,18 @@ class LngPlantEngine {
     const totalPlantPowerDemandMW = totalRefrigerationPowerMW + utilityPowerDemandMW; // 240.0 MW
     const installedPowerCapacityMW = this.designBasis.utilitiesDesign.powerGeneration.totalInstalledCapacityMWe; // 320 MW
 
+    // Thermodynamic Heat Rejection and Cooling Water Duty
+    // Sensible + latent liquefaction cooling duty (35°C to -162°C, delta-h ~ 860 kJ/kg)
+    const liquefactionCoolingDutyMW = (lngMassFlowKgH * 860.0) / 3600.0 / 1000.0; // ~149.3 MW
+    // C3MR refrigeration cycle heat rejection: Q_C3MR = W_C3MR + Q_cooling
+    const c3mrRefrigerationHeatRejectionMW = totalRefrigerationPowerMW + liquefactionCoolingDutyMW; // ~330.5 MW
+    // AGRU overhead condenser & lean amine cooler duty
+    const agruCoolingDutyMW = 62.0;
+    // Claus / SCOT / steam surface condensers duty
+    const sulfurAndSteamCondensersCoolingDutyMW = 45.0;
+    // Total plant cooling water heat rejection duty
+    const coolingWaterDutyMW = c3mrRefrigerationHeatRejectionMW + agruCoolingDutyMW + sulfurAndSteamCondensersCoolingDutyMW; // ~437.5 MW
+
     return {
       success: true,
       feedMolarFlowKmolH: totalMolarInKmolH,
@@ -177,7 +189,8 @@ class LngPlantEngine {
         totalPlantPowerDemandMW,
         installedPowerCapacityMW,
         powerMarginMW: installedPowerCapacityMW - totalPlantPowerDemandMW,
-        steamProductionTonnesH: this.designBasis.utilitiesDesign.steamGeneration.totalSteamCapacityTonnesPerHr
+        steamProductionTonnesH: this.designBasis.utilitiesDesign.steamGeneration.totalSteamCapacityTonnesPerHr,
+        coolingWaterDutyMW: Number(coolingWaterDutyMW.toFixed(2))
       }
     };
   }

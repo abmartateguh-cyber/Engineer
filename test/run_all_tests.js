@@ -186,7 +186,7 @@ async function runAllTests() {
     const { checkRendererSinkInventory } = require('../scripts/check_renderer_sinks');
     assert.deepStrictEqual(checkRendererSinkInventory(), {
       rendererDocuments: ['index.html', 'ui/panel_host.html'],
-      firstPartyScriptCount: 37,
+      firstPartyScriptCount: 38,
       thirdPartyScripts: ['vendor/three.min.js'],
       innerHTMLAssignments: {
         'ui/app.js': 12,
@@ -2946,6 +2946,7 @@ endmodule
         'test/test_project_lifecycle_ipc.js',
         'test/test_stenographer_supervisor.js',
         'test/test_worker_pool_concurrency.js',
+        'test/test_tier1_industrial_qualification.js',
         'test/vv/suite_100_gold_benchmarks.js'
       ];
   console.log('\n====================================================');
