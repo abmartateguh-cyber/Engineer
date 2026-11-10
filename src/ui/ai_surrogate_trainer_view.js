@@ -69,7 +69,7 @@
     svg.setAttribute('viewBox', `0 0 ${LOSS_WIDTH} ${LOSS_HEIGHT}`);
     svg.setAttribute('width', '100%');
     svg.setAttribute('height', '100%');
-    svg.className = 'ai-loss-svg';
+    svg.setAttribute('class', 'ai-loss-svg');
 
     if (!lossModel || lossModel.success !== true || lossModel.points.length < 2) {
       svg.setAttribute('data-empty', 'true');

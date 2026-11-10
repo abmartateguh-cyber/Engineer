@@ -79,7 +79,7 @@
     svg.setAttribute('viewBox', `0 0 ${SPECTRUM_WIDTH} ${SPECTRUM_HEIGHT}`);
     svg.setAttribute('width', '100%');
     svg.setAttribute('height', '100%');
-    svg.className = 'optics-spectrum-svg';
+    svg.setAttribute('class', 'optics-spectrum-svg');
 
     if (!spectrumModel || spectrumModel.success !== true || spectrumModel.points.length < 2) {
       svg.setAttribute('data-empty', 'true');
