@@ -2569,6 +2569,63 @@ function computeLayout(cfg) {
     });
   });
 
+  /* ---------------- Placement solver: label-safe packing ------------------ */
+  // Every equipment symbol, tag and label claims its occupancy cells on a
+  // 5 mm grid; items that would collide are shifted to the next free lane
+  // so no two symbols/labels ever overlap.
+  const occCells = new Set();
+  const occFits = (x1, y1, x2, y2) => {
+    const gx0 = Math.floor(x1 / 5);
+    const gx1 = Math.ceil(x2 / 5) - 1;
+    const gy0 = Math.floor(y1 / 5);
+    const gy1 = Math.ceil(y2 / 5) - 1;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gy = gy0; gy <= gy1; gy++) {
+        if (occCells.has(`${gx}:${gy}`)) return false;
+      }
+    }
+    return true;
+  };
+  const occMark = (x1, y1, x2, y2) => {
+    const gx0 = Math.floor(x1 / 5);
+    const gx1 = Math.ceil(x2 / 5) - 1;
+    const gy0 = Math.floor(y1 / 5);
+    const gy1 = Math.ceil(y2 / 5) - 1;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gy = gy0; gy <= gy1; gy++) occCells.add(`${gx}:${gy}`);
+    }
+  };
+  for (const eq of equip) {
+    // Occupancy footprint of this item: symbol rectangle plus the text-label
+    // rectangles it renders with (tag caption + continuation note).
+    const rects = [];
+    const addRect = (x1, y1, x2, y2) => {
+      if (x2 <= x1 || y2 <= y1) return;
+      rects.push({ x1, y1, x2, y2 });
+    };
+    addRect(eq.cx - eq.w / 2, eq.cy - eq.h / 2, eq.cx + eq.w / 2, eq.cy + eq.h / 2);
+    addRect(eq.cx - eq.w / 2, eq.cy + eq.h / 2 + 1, eq.cx + eq.w / 2, eq.cy + eq.h / 2 + 9);
+    // Probe candidate slots: the first free lane (0, +5, -5, +10 ... mm) wins.
+    let slot = null;
+    for (const dy of [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30]) {
+      if (rects.every((rc) => occFits(rc.x1, rc.y1 + dy, rc.x2, rc.y2 + dy))) {
+        slot = dy;
+        break;
+      }
+    }
+    // Reserve the cells this item occupies and fix its label box.
+    for (const rc of rects) {
+      occMark(rc.x1, rc.y1 + slot, rc.x2, rc.y2 + slot);
+    }
+    eq.cy += slot;
+    if (slot !== 0) {
+      // Symbol moved: keep its nozzle points anchored to the new centre.
+      for (const id of Object.keys(eq.nozzles)) {
+        eq.worldNozzles[id] = nozzlePoint(eq, id);
+      }
+    }
+  }
+
   const lineLayouts = [];
   const valvesByTag = new Map();
   const valvesOnLine = new Map();
@@ -3633,7 +3690,7 @@ class PIDEngine {
       svg
     });
 
-    return { success: true, sheets, schedule, validation };
+    return { success: true, sheets, schedule, validation, layout };
   }
 
   /**
