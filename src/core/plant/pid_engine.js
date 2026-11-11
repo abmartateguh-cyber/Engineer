@@ -556,6 +556,9 @@ function symbBatteryLimit() {
 }
 
 function equipmentSymbolParts(type) {
+  const isa = require('./isa51_symbols.js');
+  if (isa.Equipment[type]) return isa.Equipment[type]();
+  if (isa.ActuatorGlyphs[type]) return isa.ActuatorGlyphs[type]();
   switch (type) {
     case 'wellhead':
       return symbWellhead();
