@@ -197,30 +197,69 @@ function nozzlePoint(eq, nozzleId) {
   return [eq.cx + off * eq.w, eq.cy + eq.h / 2];
 }
 
-function routeLine(fromPt, fromSide, toPt, toSide) {
-  const d1 = NOZZLE_DIR[fromSide];
-  const d2 = NOZZLE_DIR[toSide];
-  const a = [fromPt[0] + d1[0] * NOZZLE_STUB, fromPt[1] + d1[1] * NOZZLE_STUB];
-  const b = [toPt[0] - d2[0] * NOZZLE_STUB, toPt[1] - d2[1] * NOZZLE_STUB];
-  const pts = [fromPt, a];
+// ISA-5.1 first-tier routing discipline: every path emitted by routeLine is
+// strictly orthogonal (no segment may carry both |dx|>0 and |dy|>0) and every
+// vertex is snapped to the 1 mm grid. Elbows are exclusively horizontal-then-
+// vertical or vertical-then-horizontal; routeLine stays a pure function of its
+// inputs (lane staggering and junction decoration live in renderLines).
+function routeLine(fromPt, fromPtSide, toPt, toPtSide) {
+  // Task 3 — strict ISA-5.1 orthogonality: every vertex below is snapped to
+  // the 1 mm drafting grid and every elbow is exactly horizontal-then-vertical
+  // or vertical-then-horizontal. A defensive post-pass splits any residual
+  // diagonal and collapses zero-length/collinear runs, so no emitted polyline
+  // can ever contain a diagonal segment. Pure function of its inputs — lane
+  // staggering and junction dots are applied later, in renderLines.
+  const g = (v) => Math.round(v); // 1 mm grid snap
+  const d1 = NOZZLE_DIR[fromPtSide] || [0, 0];
+  const d2 = NOZZLE_DIR[toPtSide] || [0, 0];
+  const p0 = [g(fromPt[0]), g(fromPt[1])];
+  const pN = [g(toPt[0]), g(toPt[1])];
+  const a = [g(p0[0] + d1[0] * NOZZLE_STUB), g(p0[1] + d1[1] * NOZZLE_STUB)];
+  const b = [g(pN[0] - d2[0] * NOZZLE_STUB), g(pN[1] - d2[1] * NOZZLE_STUB)];
+  const pts = [p0, a];
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
-  if (Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01) {
+  if (dx !== 0 || dy !== 0) {
     if (Math.abs(dx) >= Math.abs(dy)) {
-      if (Math.abs(dy) >= 0.01) pts.push([b[0], a[1]], [b[0], b[1]]);
-      else pts.push([b[0], b[1]]);
+      // horizontal-then-vertical elbow
+      if (dy !== 0) pts.push([b[0], a[1]]);
+      pts.push([b[0], b[1]]);
     } else {
-      if (Math.abs(dx) >= 0.01) pts.push([a[0], b[1]], [b[0], b[1]]);
-      else pts.push([b[0], b[1]]);
+      // vertical-then-horizontal elbow
+      if (dx !== 0) pts.push([a[0], b[1]]);
+      pts.push([b[0], b[1]]);
     }
   }
-  pts.push(toPt);
-  const out = [];
+  pts.push(pN);
+  // Post-condition pass: split any residual diagonal (defensive), dedupe
+  // consecutive duplicates and collapse collinear runs. All output vertices
+  // are 1 mm integers, so every emitted segment is exactly axis-aligned.
+  const split = [];
   for (const p of pts) {
-    const last = out[out.length - 1];
-    if (!last || Math.abs(last[0] - p[0]) > 0.01 || Math.abs(last[1] - p[1]) > 0.01) {
-      out.push(p);
+    const q = [g(p[0]), g(p[1])];
+    const last = split[split.length - 1];
+    if (!last) {
+      split.push(q);
+      continue;
     }
+    const ddx = q[0] - last[0];
+    const ddy = q[1] - last[1];
+    if (ddx === 0 && ddy === 0) continue;
+    if (ddx !== 0 && ddy !== 0) split.push([q[0], last[1]]); // H then V corner
+    split.push(q);
+  }
+  const out = [];
+  for (const p of split) {
+    const last = out[out.length - 1];
+    if (last && last[0] === p[0] && last[1] === p[1]) continue;
+    const pr = out[out.length - 2];
+    const hColl = last && pr && pr[1] === last[1] && last[1] === p[1];
+    const vColl = last && pr && pr[0] === last[0] && last[0] === p[0];
+    if (hColl || vColl) {
+      out[out.length - 1] = p;
+      continue;
+    }
+    out.push(p);
   }
   return out;
 }
@@ -338,7 +377,7 @@ function symbHeaterTreater() {
     '<rect x="-32" y="19" width="64" height="10"/>',
     '<line x1="-40" y1="24" x2="-32" y2="24"/>',
     '<line x1="32" y1="24" x2="40" y2="24"/>',
-    '<path d="M0 1 L5.5 11 L0 21 L-5.5 11 Z" fill="#f5a623"/>'
+    '<path d="M0 1 L5.5 11 L0 21 L-5.5 11 Z" fill="none"/>'
   ];
 }
 
@@ -386,7 +425,7 @@ function symbFilterSeparator() {
 function symbCompressor() {
   return [
     '<circle cx="0" cy="0" r="15"/>',
-    '<rect x="-8" y="-8" width="16" height="16"/>',
+    '<path d="M-12 -9 L6 -9 L14 0 L6 9 L-12 9 Z"/>',
     '<line x1="15" y1="-5" x2="21" y2="-5"/>',
     '<line x1="15" y1="5" x2="21" y2="5"/>',
     '<line x1="-21" y1="0" x2="-15" y2="0"/>'
@@ -394,14 +433,17 @@ function symbCompressor() {
 }
 
 function symbPump() {
-  return ['<circle cx="0" cy="0" r="11"/>', '<path d="M0 -6 L7 5 L-7 5 Z"/>'];
+  return [
+    '<circle cx="0" cy="0" r="11"/>',
+    '<path d="M0 -6 L7 5 L-7 5 Z" transform="rotate(45)" fill="#1a1a1a"/>',
+    '<line x1="7.8" y1="-7.8" x2="14" y2="-14"/>'
+  ];
 }
 
 function symbHeatExchanger() {
   return [
     '<circle cx="0" cy="0" r="12"/>',
-    '<line x1="-12" y1="-15" x2="-12" y2="15"/>',
-    '<line x1="12" y1="-15" x2="12" y2="15"/>'
+    '<path d="M-12 0 L-6 0 L-6 -6 L-2 -6 L-2 0 L2 0 L2 6 L6 6 L6 0 L12 0" fill="none"/>'
   ];
 }
 
@@ -449,8 +491,8 @@ function symbFlare() {
     '<line x1="0" y1="26" x2="0" y2="32"/>',
     '<line x1="-4" y1="-30" x2="-4" y2="26"/>',
     '<line x1="4" y1="-30" x2="4" y2="26"/>',
-    '<path d="M0 -36 L6 -28 L0 -18 L-6 -28 Z" fill="#f5a623"/>',
-    '<path d="M0 -32 L3 -27 L0 -23 L-3 -27 Z" fill="#f8e08e"/>'
+    '<path d="M0 -36 L6 -28 L0 -18 L-6 -28 Z" fill="none"/>',
+    '<path d="M0 -32 L3 -27 L0 -23 L-3 -27 Z" fill="none"/>'
   ];
 }
 
@@ -507,9 +549,9 @@ function symbStabilizer() {
 
 function symbBatteryLimit() {
   return [
-    '<polygon points="-16,-12 8,-12 18,0 8,12 -16,12" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.3"/>',
-    '<line x1="-16" y1="-14" x2="-16" y2="14" stroke="#1e3a8a" stroke-width="2.6"/>',
-    '<line x1="8" y1="-12" x2="8" y2="12" stroke="#93c5fd" stroke-width="0.8" stroke-dasharray="1 1.5"/>'
+    '<polygon points="-16,-12 8,-12 18,0 8,12 -16,12" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>',
+    '<line x1="-16" y1="-14" x2="-16" y2="14" stroke="#1a1a1a" stroke-width="2.6"/>',
+    '<line x1="8" y1="-12" x2="8" y2="12" stroke="#1a1a1a" stroke-width="0.8" stroke-dasharray="1 1.5"/>'
   ];
 }
 
@@ -2860,7 +2902,7 @@ function renderEquipment(layout) {
         (eq.continuation && (eq.continuation.toDwg || eq.continuation.fromDwg)) ||
         '';
 
-      parts.push(text(eq.cx, eq.cy - eq.h / 2 - 5, eq.tag, { size: 2.8, weight: 'bold', fill: '#1e3a8a' }));
+      parts.push(text(eq.cx, eq.cy - eq.h / 2 - 5, eq.tag, { size: 2.8, weight: 'bold', fill: '#1a1a1a' }));
       parts.push(
         text(
           eq.cx - 2,
@@ -2882,6 +2924,32 @@ function renderEquipment(layout) {
 
 function renderLines(layout, valvesByTag) {
   const parts = [];
+
+  /* --- ISA-5.1 routing: lane-stagger parallel corridors ------------------- */
+  const corridorCount = new Map();
+  for (const l of layout.lineLayouts) {
+    const key = Math.round(l.path[0][1]);
+    corridorCount.set(key, (corridorCount.get(key) || 0) + 1);
+    if (corridorCount.get(key) > 1) l.path = l.path.map(([x, y]) => [x, y + (corridorCount.get(key) - 1) * 3]);
+  }
+
+  /* --- Segment registry for T-junction dots ------------------------------- */
+  const segRegistry = [];
+  for (const l of layout.lineLayouts) {
+    for (let i = 0; i < l.path.length - 1; i++) segRegistry.push([l.path[i], l.path[i + 1]]);
+  }
+  /* T-junction test: an endpoint landing strictly inside another line. */
+  const pointOnSegment = (pt) => segRegistry.some(([[x1, y1], [x2, y2]]) => {
+    if (y1 === y2) return Math.abs(pt[1] - y1) < 0.5 && pt[0] > Math.min(x1, x2) + 0.5 && pt[0] < Math.max(x1, x2) - 0.5;
+    if (x1 === x2) return Math.abs(pt[0] - x1) < 0.5 && pt[1] > Math.min(y1, y2) + 0.5 && pt[1] < Math.max(y1, y2) - 0.5;
+    return false;
+  });
+  const junctions = [];
+  for (const l of layout.lineLayouts) {
+    for (const pt of l.path.slice(1, -1)) {
+      if (pointOnSegment(pt)) junctions.push(pt);
+    }
+  }
   for (const l of layout.lineLayouts) {
     const isMajor =
       (l.config.sizeIn && l.config.sizeIn >= 8) ||
@@ -2913,8 +2981,8 @@ function renderLines(layout, valvesByTag) {
       const dw = 4.5;
       const dh = 3.5;
       const dpts = `${r(sx)},${r(sy - dh)} ${r(sx + dw)},${r(sy)} ${r(sx)},${r(sy + dh)} ${r(sx - dw)},${r(sy)}`;
-      parts.push(`<polygon points="${dpts}" fill="#ffffff" stroke="#004488" stroke-width="0.8"/>`);
-      parts.push(text(sx, sy + 0.9, String(sNum), { size: 2.2, weight: 'bold', fill: '#004488' }));
+      parts.push(`<polygon points="${dpts}" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>`);
+      parts.push(text(sx, sy + 0.9, String(sNum), { size: 2.2, weight: 'bold', fill: '#1a1a1a' }));
     }
 
     const pBarg = l.config.operatingPressureBarg ?? l.config.pressureBarg;
@@ -2934,6 +3002,16 @@ function renderLines(layout, valvesByTag) {
       parts.push(text(lb.x, lb.y + 4.2, condText, { size: 2.1, rotate: lb.rotate, fill: '#006699' }));
     }
   }
+
+  /* --- JUNCTION DOTS (ISA-5.1): emitted once after all lines are placed --- */
+  const seenDots = new Set();
+  for (const [jx, jy] of junctions) {
+    const key = `${r(jx)},${r(jy)}`;
+    if (seenDots.has(key)) continue;
+    seenDots.add(key);
+    parts.push(`<circle cx="${r(jx)}" cy="${r(jy)}" r="1.2" fill="#1a1a1a"/>`);
+  }
+
   return parts.join('\n');
 }
 
@@ -2963,7 +3041,7 @@ function renderValves(valvesByTag) {
       subParts.push(`Set: ${pos.setPressureBarg} barg`);
     }
     if (subParts.length > 0) {
-      parts.push(text(pos.x, pos.y + 11.5, subParts.join(' '), { size: 2.2, weight: 'bold', fill: '#004488' }));
+      parts.push(text(pos.x, pos.y + 11.5, subParts.join(' '), { size: 2.2, weight: 'bold', fill: '#1a1a1a' }));
     }
   }
   return parts.join('\n');
@@ -2989,45 +3067,109 @@ function renderInstruments(layout) {
     parts.push(`<g transform="translate(${r(inst.x)},${r(inst.y)})" stroke="#1a1a1a" stroke-width="1.0" fill="none">`);
     if (ic.location === 'dcs') {
       parts.push(`  <rect x="-4.5" y="-4.5" width="9" height="9"/>`);
+      parts.push(`  <line x1="-4.5" y1="0" x2="4.5" y2="0"/>`);
     } else if (ic.location === 'panel') {
       parts.push(`  <rect x="-4.5" y="-4.5" width="9" height="9" rx="2"/>`);
+      parts.push(`  <line x1="-4.5" y1="0" x2="4.5" y2="0"/>`);
     } else if (ic.location === 'local') {
       parts.push(`  <circle cx="0" cy="0" r="4"/>`);
       parts.push(`  <line x1="-3.5" y1="5" x2="3.5" y2="5"/>`);
+      parts.push(`  <line x1="-4" y1="0" x2="4" y2="0"/>`);
     } else {
       parts.push(`  <circle cx="0" cy="0" r="4"/>`);
+      parts.push(`  <line x1="-4" y1="0" x2="4" y2="0"/>`);
     }
     parts.push(
-      `  <text x="0" y="0.9" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">${esc(bubble)}</text>`
+      `  <text x="0" y="-1.0" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">${esc(bubble)}</text>`
     );
+    // Loop number half of the tag (e.g. PIC-1001 -> "1001") below the divider.
+    const hyphenIdx = String(ic.tag || '').indexOf('-');
+    const loopNum = hyphenIdx > 0 ? String(ic.tag).slice(hyphenIdx + 1) : '';
+    if (loopNum) {
+      parts.push(
+        `  <text x="0" y="3.4" font-size="2.2" text-anchor="middle" fill="#1a1a1a">${esc(loopNum)}</text>`
+      );
+    }
     parts.push('</g>');
     parts.push(text(inst.x + 5.5, inst.y + 0.9, ic.tag, { size: 2.2, anchor: 'start', fill: '#333' }));
   }
   return parts.join('\n');
 }
 
-function loopStyle(type) {
-  if (type === 'cascade') return { dash: '1 2', label: 'ELECTRIC SIGNAL' };
-  if (type === 'ratio') return { dash: '8 3 1 3', label: 'SOFTWARE SIGNAL' };
-  return { dash: '6 3', label: 'PNEUMATIC SIGNAL' };
+/**
+ * ISA-5.1 signal line typology (replaces arbitrary dash patterns).
+ *  - pneumatic : solid line with double short perpendicular ticks (‖) at midpoint
+ *  - electric  : dashed line (uniform dash, no dots)
+ *  - electronic/software data link : solid line with small circle marks
+ *  - hydraulic : solid line with single slash at midpoint
+ *  - internal/software link inside shared controller : short dash
+ */
+const SIGNAL_LINE_STYLES = {
+  pneumatic: { label: 'PNEUMATIC SIGNAL', dash: 'none', glyph: 'pneumatic', stroke: '#1a1a1a', width: 0.7 },
+  electric: { label: 'ELECTRIC SIGNAL', dash: '2.2 1.6', glyph: null, stroke: '#1a1a1a', width: 0.7 },
+  data_link: { label: 'DATA LINK', dash: 'none', glyph: 'circles', stroke: '#1a1a1a', width: 0.7 },
+  mechanical: { label: 'MECHANICAL LINKAGE', dash: 'none', glyph: null, stroke: '#1a1a1a', width: 0.9 },
+  internal: { label: 'INTERNAL SYSTEM LINK (NOT A PROCESS CONNECTION)', dash: '1 2', glyph: null, stroke: '#1a1a1a', width: 0.55 }
+};
+
+function loopStyle(loopConfig) {
+  // Explicit per-loop signal override wins; otherwise map the loop type to the
+  // ISA-5.1 typology: cascade -> internal, ratio -> data_link, default -> pneumatic.
+  if (loopConfig && SIGNAL_LINE_STYLES[loopConfig.signal]) {
+    return SIGNAL_LINE_STYLES[loopConfig.signal];
+  }
+  const type = (loopConfig && loopConfig.type) || 'feedback';
+  if (type === 'cascade') return SIGNAL_LINE_STYLES.internal;
+  if (type === 'ratio') return SIGNAL_LINE_STYLES.data_link;
+  return SIGNAL_LINE_STYLES.pneumatic;
+}
+
+/**
+ * Draws an ISA-5.1-compliant signal segment between two points.
+ * Pneumatic carries double perpendicular ticks at the midpoint; electric is a
+ * uniform dash; data link is solid with inline circle marks.
+ */
+function signalSegment(parts, x1, y1, x2, y2, style, label) {
+  const attrs = `x1="${r(x1)}" y1="${r(y1)}" x2="${r(x2)}" y2="${r(y2)}" stroke="${style.stroke}" stroke-width="${style.width}"`;
+  if (style.glyph === 'pneumatic') {
+    parts.push(`<line ${attrs}/>`);
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.hypot(dx, dy) || 1;
+    const ux = dx / length;
+    const uy = dy / length;
+    for (const t of [-1.6, 1.6]) {
+      const px = mx + ux * t;
+      const py = my + uy * t;
+      parts.push(`<line x1="${r(px + uy * 1.7)}" y1="${r(py - ux * 1.7)}" x2="${r(px - uy * 1.7)}" y2="${r(py + ux * 1.7)}" stroke="${style.stroke}" stroke-width="${style.width}"/>`);
+    }
+    if (label) parts.push(text(mx, Math.min(y1, y2) - 2.4, label, { size: 2, fill: '#555' }));
+    return;
+  }
+  if (style.glyph === 'circles') {
+    parts.push(`<line ${attrs}/>`);
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    parts.push(`<circle cx="${r(mx - 4)}" cy="${r(my)}" r="1.5" fill="none"/>`);
+    parts.push(`<circle cx="${r(mx)}" cy="${r(my)}" r="1.5" fill="none"/>`);
+    parts.push(`<circle cx="${r(mx + 4)}" cy="${r(my)}" r="1.5" fill="none"/>`);
+    if (label) parts.push(text(mx, Math.min(y1, y2) - 2.4, label, { size: 2, fill: '#555' }));
+    return;
+  }
+  parts.push(`<line ${attrs} stroke-dasharray="${style.dash}"/>`);
+  if (label) parts.push(text((x1 + x2) / 2, Math.min(y1, y2) - 2.4, label, { size: 2, fill: '#555' }));
 }
 
 function renderLoops(layout) {
   const parts = [];
   for (const lp of layout.loopLayouts) {
-    const style = loopStyle(lp.config.type || 'feedback');
-    const s = lp.sensor;
-    const c = lp.controller;
-    const f = lp.finalEl;
-    parts.push(
-      `<line x1="${r(s.x)}" y1="${r(s.y)}" x2="${r(c.x)}" y2="${r(c.y)}" stroke="#555" stroke-width="0.7" stroke-dasharray="${style.dash}"/>`
-    );
-    parts.push(
-      `<line x1="${r(c.x)}" y1="${r(c.y)}" x2="${r(f.x)}" y2="${r(f.y)}" stroke="#666" stroke-width="0.7" stroke-dasharray="${style.dash}"/>`
-    );
-    const mx = (c.x + f.x) / 2;
-    const my = (c.y + f.y) / 2;
-    parts.push(text(mx, my - 2, style.label, { size: 2, fill: '#777' }));
+    const style = loopStyle(lp.config);
+    // ISA-5.1: label the sensor->controller run; the shared run from the
+    // controller out to the final element stays unlabeled.
+    signalSegment(parts, lp.sensor.x, lp.sensor.y, lp.controller.x, lp.controller.y, style, style.label);
+    signalSegment(parts, lp.controller.x, lp.controller.y, lp.finalEl.x, lp.finalEl.y, style, null);
   }
   return parts.join('\n');
 }
@@ -3103,11 +3245,11 @@ function legendSvg(cfg) {
   const opy = LEGEND_Y + 22 + valveKeyItems.length * 15.5;
   const opx = midX + 18;
   parts.push(
-    `<g transform="translate(${r(opx)},${r(opy)}) scale(0.5)" stroke="#1e3a8a" stroke-width="1.4" fill="none">`
+    `<g transform="translate(${r(opx)},${r(opy)}) scale(0.5)" stroke="#1a1a1a" stroke-width="1.4" fill="none">`
   );
   for (const p of symbBatteryLimit()) parts.push('  ' + p);
   parts.push('</g>');
-  parts.push(text(opx + 20, opy + 1.2, 'Off-Page Continuation Chevron (ISO 10628)', { size: 2.3, weight: 'bold', anchor: 'start', fill: '#1e3a8a' }));
+  parts.push(text(opx + 20, opy + 1.2, 'Off-Page Continuation Chevron (ISO 10628)', { size: 2.3, weight: 'bold', anchor: 'start', fill: '#1f2937' }));
 
   return parts.join('\n');
 }
@@ -3265,7 +3407,7 @@ function streamTableSvg(cfg) {
     const dcx = rx + cols[0] / 2;
     const dcy = ry + 2;
     parts.push(
-      `<polygon points="${r(dcx)},${r(dcy - dh)} ${r(dcx + dw)},${r(dcy)} ${r(dcx)},${r(dcy + dh)} ${r(dcx - dw)},${r(dcy)}" fill="#004488"/>`
+      `<polygon points="${r(dcx)},${r(dcy - dh)} ${r(dcx + dw)},${r(dcy)} ${r(dcx)},${r(dcy + dh)} ${r(dcx - dw)},${r(dcy)}" fill="#1a1a1a"/>`
     );
     parts.push(text(dcx, dcy + 0.8, sNum, { size: 1.9, weight: 'bold', fill: '#ffffff' }));
     rx += cols[0];
