@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1080" width="1320" height="1080">
+  <defs>
+    <pattern id="gridPattern" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+    </pattern>
+    <pattern id="rackPattern" width="10" height="10" patternUnits="userSpaceOnUse">
+      <path d="M 0 10 L 10 0 M 0 0 L 10 10" stroke="#94a3b8" stroke-width="0.8"/>
+    </pattern>
+    <radialGradient id="flareRadGradient" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.35"/>
+      <stop offset="70%" stop-color="#f97316" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0"/>
+    </radialGradient>
+    <marker id="windArrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <!-- Background & Grid -->
+  <rect x="0" y="0" width="1320" height="1080" fill="#ffffff"/>
+  <rect x="60" y="60" width="1200" height="960" fill="url(#gridPattern)"/>
+  <rect x="60" y="60" width="1200" height="960" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="10,5"/>
+  <!-- Grid Coordinate Labels -->
+  <text x="60" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E0m</text>
+  <text x="180" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E100m</text>
+  <text x="300" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E200m</text>
+  <text x="420" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E300m</text>
+  <text x="540" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E400m</text>
+  <text x="660" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E500m</text>
+  <text x="780" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E600m</text>
+  <text x="900" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E700m</text>
+  <text x="1020" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E800m</text>
+  <text x="1140" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E900m</text>
+  <text x="1260" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E1000m</text>
+  <text x="50" y="1024" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N0m</text>
+  <text x="50" y="904" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N100m</text>
+  <text x="50" y="784" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N200m</text>
+  <text x="50" y="664" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N300m</text>
+  <text x="50" y="544" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N400m</text>
+  <text x="50" y="424" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N500m</text>
+  <text x="50" y="304" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N600m</text>
+  <text x="50" y="184" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N700m</text>
+  <text x="50" y="64" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N800m</text>
+
+  <!-- Main Interconnecting Pipe Rack Corridor -->
+  <rect x="132" y="678" width="828" height="18" fill="url(#rackPattern)" stroke="#64748b" stroke-width="1.5"/>
+  <text x="546" y="691" font-family="sans-serif" font-size="10" font-weight="bold" fill="#334155" text-anchor="middle">CENTRAL PIPE RACK CORRIDOR (15m WIDTH)</text>
+
+  <!-- Flare Sterile Radiation Zone (API 521 R=140m) -->
+  <circle cx="1092" cy="228" r="168" fill="url(#flareRadGradient)" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <text x="1092" y="54" font-family="sans-serif" font-size="10" font-weight="bold" fill="#dc2626" text-anchor="middle">API 521 FLARE STERILE ZONE (R=140m)</text>
+
+  <!-- Plant Process & Utility Unit Footprints -->
+  <rect x="132" y="852" width="72" height="48" rx="4" fill="#6366f1" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="168" y="868" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">CCR: Central Control Room &amp; Administration</text>
+  <text x="168" y="882" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">60m x 40m | Blast-Resistant Pressurized Control Center &amp; Substation</text>
+  <rect x="252" y="792" width="180" height="120" rx="4" fill="#10b981" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="342" y="808" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-90: Combined Cycle Power &amp; Steam</text>
+  <text x="342" y="822" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">150m x 100m | 2 x GTG (125 MW) + 2 x HRSG + 1 x STG (70 MW)</text>
+  <rect x="480" y="810" width="144" height="102" rx="4" fill="#06b6d4" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="552" y="826" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-95: Plant Utilities (Water / Air / N2)</text>
+  <text x="552" y="840" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">120m x 85m | Seawater Cooling, Demin Water, Instrument Air, N2</text>
+  <rect x="675" y="801" width="150" height="120" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="684" y="810" width="132" height="102" rx="4" fill="#0ea5e9" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="750" y="826" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-80: Regasification &amp; Sendout</text>
+  <text x="750" y="840" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">110m x 85m | HP Cryo Booster Pumps, ORV &amp; SCV Vaporizers</text>
+  <rect x="123" y="531" width="126" height="102" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="132" y="540" width="108" height="84" rx="4" fill="#3b82f6" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="186" y="556" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-10: Feed Reception &amp; Slug Catcher</text>
+  <text x="186" y="570" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">90m x 70m | Pig Receiver, Metering, Finger Slug Catcher, Separator</text>
+  <rect x="267" y="519" width="138" height="114" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="276" y="528" width="120" height="96" rx="4" fill="#2563eb" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="336" y="544" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-20: Acid Gas Removal Unit (AGRU)</text>
+  <text x="336" y="558" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">100m x 80m | Amine Contactor C-2001, Regenerator C-2002, Flash Drum</text>
+  <rect x="267" y="369" width="126" height="108" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="276" y="378" width="108" height="90" rx="4" fill="#eab308" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="330" y="394" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-30: Sulfur Recovery Unit (Claus)</text>
+  <text x="330" y="408" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">90m x 75m | Reaction Furnace, 2 Catalytic Stages, Sulfur Pit</text>
+  <rect x="411" y="375" width="114" height="102" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="420" y="384" width="96" height="84" rx="4" fill="#ca8a04" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="468" y="400" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-35: SCOT TGTU &amp; Incinerator</text>
+  <text x="468" y="414" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">80m x 70m | Hydrogenation, Quench, TGTU Absorber, Thermal Incinerator</text>
+  <rect x="423" y="525" width="126" height="108" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="432" y="534" width="108" height="90" rx="4" fill="#1d4ed8" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="486" y="550" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-40: Dehydration &amp; Mercury Removal</text>
+  <text x="486" y="564" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">90m x 75m | Mercury Guard Beds, 3-Bed Molecular Sieve, Fired Heater</text>
+  <rect x="567" y="519" width="132" height="114" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="576" y="528" width="114" height="96" rx="4" fill="#1e40af" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="633" y="544" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-50: NGL Fractionation</text>
+  <text x="633" y="558" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">95m x 80m | Scrub Column, Deethanizer, Depropanizer, Debutanizer</text>
+  <rect x="717" y="501" width="156" height="132" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="726" y="510" width="138" height="114" rx="4" fill="#0284c7" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="795" y="526" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-60: C3MR Liquefaction &amp; Refrigeration</text>
+  <text x="795" y="540" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">115m x 95m | Main Cryogenic Exchanger (MCHE), C3 &amp; MR Compressors</text>
+  <circle cx="760.5" cy="567" r="16.8" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="760.5" y="570" font-family="sans-serif" font-size="8" font-weight="bold" fill="#ffffff" text-anchor="middle">MCHE E-6001</text>
+  <rect x="801.9" y="549.9" width="33.6" height="21.599999999999998" fill="#0369a1" stroke="#fff" stroke-width="1"/>
+  <text x="818.6999999999999" y="561.9" font-family="sans-serif" font-size="8" fill="#ffffff" text-anchor="middle">K-6001/2</text>
+  <rect x="927" y="423" width="234" height="234" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="936" y="432" width="216" height="216" rx="4" fill="#1e3a8a" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="1044" y="448" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-70: LNG Storage &amp; BOG Recondensation</text>
+  <text x="1044" y="462" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">180m x 180m | 2 x 160,000 m³ Full Containment LNG Tanks &amp; BOG System</text>
+  <circle cx="1000.8" cy="550.8" r="40.8" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>
+  <text x="1000.8" y="554.8" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">TK-7001A (160k m³)</text>
+  <circle cx="1087.2" cy="550.8" r="40.8" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>
+  <text x="1087.2" y="554.8" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">TK-7001B (160k m³)</text>
+  <rect x="1032" y="168" width="120" height="120" rx="4" fill="#dc2626" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="1092" y="184" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">FLARE: Dual Flare Network (Cold &amp; Warm Stacks)</text>
+  <text x="1092" y="198" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">100m x 100m | Cold Dry Flare FL-9501 &amp; Warm Wet Flare FL-9502 (Sterile R=140m)</text>
+
+  <!-- Prevailing Wind Rose Indicator (SW to NE) -->
+  <g transform="translate(156, 156)">
+    <circle cx="0" cy="0" r="32" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <line x1="0" y1="-28" x2="0" y2="28" stroke="#cbd5e1" stroke-width="1"/>
+    <line x1="-28" y1="0" x2="28" y2="0" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="0" y="-18" font-family="sans-serif" font-size="9" font-weight="bold" fill="#334155" text-anchor="middle">N</text>
+    <text x="0" y="26" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">S</text>
+    <text x="22" y="3" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">E</text>
+    <text x="-22" y="3" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">W</text>
+    <line x1="-18" y1="18" x2="18" y2="-18" stroke="#2563eb" stroke-width="2.5" marker-end="url(#windArrow)"/>
+    <text x="0" y="38" font-family="sans-serif" font-size="8" font-weight="bold" fill="#2563eb" text-anchor="middle">WIND: 225° SW (12 m/s)</text>
+  </g>
+
+  <!-- Title Block -->
+  <g transform="translate(912, 912)">
+    <rect x="0" y="0" width="336" height="96" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+    <line x1="0" y1="31.2" x2="336" y2="31.2" stroke="#0f172a" stroke-width="1"/>
+    <line x1="0" y1="62.4" x2="336" y2="62.4" stroke="#0f172a" stroke-width="1"/>
+    <text x="10" y="18" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0f172a">5.0 MTPA WORLD-SCALE LNG COMPLEX</text>
+    <text x="10" y="44" font-family="sans-serif" font-size="10" font-weight="bold" fill="#2563eb">OVERALL SITE PLOT PLAN &amp; HAZARDOUS ZONES</text>
+    <text x="10" y="70" font-family="sans-serif" font-size="9" fill="#64748b">DWG NO: LNG-00-PL-DWG-001 | REV: 0 | SCALE 1:2000</text>
+  </g>
+</svg>

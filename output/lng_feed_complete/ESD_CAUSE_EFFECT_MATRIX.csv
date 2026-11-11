@@ -1,0 +1,11 @@
+"5.0 MTPA LNG Complex Emergency Shutdown Cause & Effect Matrix","Doc: LNG-00-SF-CEM-001","Rev: Rev 0"
+
+"Cause ID","Cause Tag","Description","Category","Voting","Setpoint","Unit","XV-1001","XV-1002","XV-2001","BDV-1001","BDV-6001","K-6001-TRIP","BDV-TOTAL"
+"","","","","","","ESD Level:","Level 1","Level 2","Level 2","Level 1","Level 1","Level 2","Level 0"
+"","","","","","","Action:","CLOSE","CLOSE","CLOSE","OPEN","OPEN","CLOSE","OPEN"
+"C-01","PAHH-1001","Feed Gas Slug Catcher V-1001 High-High Pressure","PAHH","2oo3","75","barg","X","","","T(30s)","","",""
+"C-02","LAHH-1001","Feed Gas Slug Catcher V-1001 High-High Liquid Level","LAHH","2oo3","85","%","X","X","","","","",""
+"C-03","PAHH-2001","Amine Absorber T-2001 High-High Pressure","PAHH","2oo3","68","barg","X","","X","","","",""
+"C-04","TAHH-6001","MCHE Liquefaction High Outlet Temperature","TAHH","2oo3","-120","°C","","","","","T(15s)","X",""
+"C-05","FGD-6001","Liquefaction Unit Confirmed Flammable Gas Release","GAS_HIGH","2oo4","","","X","","","","X","X",""
+"C-06","ESD-PB-01","Main Control Room ESD Level 0 Abandonment Pushbutton","ESD_PB","1oo1","","","X","X","X","X","X","X","X"

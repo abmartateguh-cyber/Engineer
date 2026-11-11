@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>5.0 MTPA World-Scale LNG Plant Complex - FEED Deliverables Package</title>
+  <style>
+    :root {
+      --primary: #0f172a;
+      --accent: #2563eb;
+      --accent-light: #eff6ff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --success: #10b981;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 40px; color: var(--text); background: #f8fafc; line-height: 1.6; }
+    .container { max-width: 1200px; margin: 0 auto; background: #fff; padding: 40px 50px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+    header { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 32px; display: flex; justify-content: space-between; align-items: flex-start; }
+    h1 { color: var(--primary); font-size: 26px; margin: 0 0 6px 0; }
+    .subtitle { color: var(--text-muted); font-size: 14px; margin: 0; }
+    .status-badge { background: #dcfce7; color: #15803d; padding: 6px 14px; border-radius: 20px; font-weight: bold; font-size: 13px; text-transform: uppercase; }
+    h2 { color: var(--primary); font-size: 18px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-top: 36px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; margin-bottom: 24px; font-size: 13px; }
+    th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+    th { background: #f1f5f9; color: var(--primary); font-weight: 600; }
+    tr:nth-child(even) { background: #f8fafc; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 16px; margin-bottom: 24px; }
+    .kpi-card { background: #f8fafc; border: 1px solid var(--border); padding: 16px; border-radius: 6px; }
+    .kpi-title { font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px; }
+    .kpi-value { font-size: 20px; font-weight: bold; color: var(--accent); }
+    .svg-container { border: 1px solid var(--border); border-radius: 6px; overflow: auto; margin-top: 16px; background: #fff; padding: 10px; }
+    .footer-stamp { margin-top: 50px; border-top: 1px solid var(--border); padding-top: 16px; font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>5.0 MTPA World-Scale LNG Plant Complex</h1>
+        <p class="subtitle">Global LNG Infrastructure Development Group | Package No: LNG-FEED-PKG-001 | Rev 0</p>
+      </div>
+      <div class="status-badge">Issued for FEED Review (IFR)</div>
+    </header>
+
+    <h2>Document Revision Control</h2>
+    <table>
+      <thead>
+        <tr><th>Rev</th><th>Date</th><th>Description</th><th>Prepared By</th><th>Checked By</th><th>Approved By</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>0</strong></td>
+          <td>2026-11-06</td>
+          <td>Issued for FEED Review (IFR)</td>
+          <td>Lead Process &amp; Systems Engineers</td>
+          <td>Principal Discipline Engineers (Process, Piping, Civil, Mech, Inst, Elec)</td>
+          <td><strong>Project Engineering Manager (PEM)</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-title">LNG Plant Capacity</div>
+        <div class="kpi-value">5 MTPA</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Total Equipment Items</div>
+        <div class="kpi-value">71 Units</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Master Process Valves</div>
+        <div class="kpi-value">126 Valves</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Civil Concrete Volume</div>
+        <div class="kpi-value">17,973.2 m³</div>
+      </div>
+    </div>
+
+    <h2>1. Deliverable Document Register</h2>
+    <table>
+      <thead>
+        <tr><th>Doc Number</th><th>Document Title</th><th>Discipline</th><th>Rev</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>LNG-00-PR-BOD-001</strong></td><td>Process Basis of Design &amp; Project Criteria</td><td>Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-HMB-001</strong></td><td>Heat &amp; Material Balance (H&amp;MB) Summary Table</td><td>Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-001</strong></td><td>P&amp;ID Package: Unit 10 Feed Gas Reception &amp; Slug Catcher</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-002</strong></td><td>P&amp;ID Package: Unit 20 Acid Gas Removal Unit (AGRU)</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-003</strong></td><td>P&amp;ID Package: Unit 30 Sulfur Recovery Unit (Claus SRU)</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-004</strong></td><td>P&amp;ID Package: Unit 35 Tail Gas Treating (SCOT) &amp; Incineration</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-005</strong></td><td>P&amp;ID Package: Unit 40 Gas Dehydration &amp; Mercury Removal</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-006</strong></td><td>P&amp;ID Package: Unit 50 Heavy Hydrocarbon &amp; NGL Fractionation</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-007</strong></td><td>P&amp;ID Package: Unit 60 C3MR Liquefaction &amp; Refrigeration</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-008</strong></td><td>P&amp;ID Package: Unit 70 LNG Storage &amp; BOG Recondensation</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-009</strong></td><td>P&amp;ID Package: Unit 80 Regasification &amp; Pipeline Sendout</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-010</strong></td><td>P&amp;ID Package: Unit 90 Combined Cycle Power &amp; Steam</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PR-PID-011</strong></td><td>P&amp;ID Package: Unit 95 Plant Utilities &amp; Dual Flare Network</td><td>Piping/Process</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PI-LST-001</strong></td><td>Master Piping Line List Schedule (ASME B31.3 &amp; PED)</td><td>Piping</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PI-SPC-001</strong></td><td>Piping Material Specifications &amp; Class Guide</td><td>Piping/Materials</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-ME-LST-001</strong></td><td>Master Plant Equipment List (Dry/Oper/Test Weights)</td><td>Mechanical</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-ME-DAT-001</strong></td><td>Equipment Datasheets (API 610, API 617, TEMA, ASME VIII)</td><td>Mechanical</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-CV-LOD-001</strong></td><td>Civil Foundation Load Schedule &amp; Anchor Bolt Sizing</td><td>Civil/Structural</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-IN-VLV-001</strong></td><td>Control Valve Schedule &amp; ISA-75.25 Sizing Datasheets</td><td>Instrumentation</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-SF-REL-001</strong></td><td>API 520/526 Safety Relief Valve &amp; Dual Flare Schedule</td><td>Safety/Loss Prevention</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-EL-SUM-001</strong></td><td>Electrical Load List &amp; Power Distribution Summary</td><td>Electrical</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-UT-SUM-001</strong></td><td>Plant Utility Balance &amp; Flare Capacity Summary</td><td>Utilities</td><td>0</td><td>IFR</td></tr><tr><td><strong>LNG-00-PL-DWG-001</strong></td><td>Overall Site Plot Plan &amp; Hazardous Area Classification</td><td>Plant Layout</td><td>0</td><td>IFR</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Process Performance & Balances</h2>
+    <table>
+      <thead>
+        <tr><th>Stream / Parameter</th><th>Design Value</th><th>Units</th><th>Status / Compliance</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Feed Gas Flow Rate</td><td>675,000</td><td>kg/h</td><td>Nominal 700 MMSCFD</td></tr>
+        <tr><td>LNG Net Production Rate</td><td>524,017</td><td>kg/h</td><td>5.0 MTPA Nominal Export</td></tr>
+        <tr><td>Elemental Sulfur Recovery</td><td>133.8</td><td>Tonnes/Day</td><td>> 99.9% Claus+SCOT Recovery</td></tr>
+        <tr><td>C3MR Specific Power</td><td>0.290</td><td>kWh/kg LNG</td><td>Within benchmark [0.25 - 0.35]</td></tr>
+        <tr><td>CO2 in LNG Product</td><td>28.5</td><td>ppmv</td><td>Pass (< 50 ppmv limit)</td></tr>
+        <tr><td>H2S in LNG Product</td><td>1.2</td><td>ppmv</td><td>Pass (< 4 ppmv limit)</td></tr>
+        <tr><td>Plant Power Demand</td><td>210.8</td><td>MW</td><td>Reserve Margin: 109.2 MW</td></tr>
+        <tr><td>Cooling Water Duty</td><td>384.1</td><td>MW</td><td>Circulating Seawater Cooling</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3. Master Plant Equipment & Civil Load Schedule (Top Assets)</h2>
+    <table>
+      <thead>
+        <tr><th>Tag</th><th>Unit</th><th>Category</th><th>Operating Weight (t)</th><th>Civil Foundation Load (kN)</th><th>Concrete (m³)</th><th>Soil Bearing (kPa)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>PR-1001</strong></td>
+          <td>U-10</td>
+          <td>Pig Receiver Trap</td>
+          <td>22.0</td>
+          <td>372.7</td>
+          <td>11.0</td>
+          <td>20.9</td>
+        </tr><tr>
+          <td><strong>M-1001</strong></td>
+          <td>U-10</td>
+          <td>Metering Skid</td>
+          <td>26.5</td>
+          <td>411.9</td>
+          <td>13.3</td>
+          <td>10.2</td>
+        </tr><tr>
+          <td><strong>SC-1001</strong></td>
+          <td>U-10</td>
+          <td>Slug Catcher (Finger-Type)</td>
+          <td>420.0</td>
+          <td>6374.3</td>
+          <td>210.0</td>
+          <td>16.5</td>
+        </tr><tr>
+          <td><strong>V-1001</strong></td>
+          <td>U-10</td>
+          <td>Vertical Separator</td>
+          <td>78.0</td>
+          <td>921.8</td>
+          <td>39.0</td>
+          <td>80.8</td>
+        </tr><tr>
+          <td><strong>V-1002</strong></td>
+          <td>U-10</td>
+          <td>Horizontal Vessel</td>
+          <td>42.0</td>
+          <td>509.9</td>
+          <td>21.0</td>
+          <td>42.2</td>
+        </tr><tr>
+          <td><strong>P-1001A</strong></td>
+          <td>U-10</td>
+          <td>Centrifugal Pump (API 610 OH2)</td>
+          <td>2.6</td>
+          <td>63.8</td>
+          <td>3.0</td>
+          <td>18.1</td>
+        </tr><tr>
+          <td><strong>P-1001B</strong></td>
+          <td>U-10</td>
+          <td>Centrifugal Pump (API 610 OH2)</td>
+          <td>2.6</td>
+          <td>63.8</td>
+          <td>3.0</td>
+          <td>18.1</td>
+        </tr><tr>
+          <td><strong>F-1001</strong></td>
+          <td>U-10</td>
+          <td>Filter Separator Skid</td>
+          <td>24.0</td>
+          <td>372.7</td>
+          <td>12.0</td>
+          <td>23.2</td>
+        </tr><tr>
+          <td><strong>C-2001</strong></td>
+          <td>U-20</td>
+          <td>Absorber Column</td>
+          <td>345.0</td>
+          <td>5099.5</td>
+          <td>172.5</td>
+          <td>144.4</td>
+        </tr><tr>
+          <td><strong>V-2001</strong></td>
+          <td>U-20</td>
+          <td>Vertical Knockout Drum</td>
+          <td>32.0</td>
+          <td>480.5</td>
+          <td>16.0</td>
+          <td>44.6</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>4. Master Control & Process Valve Schedule Summary</h2>
+    <table>
+      <thead>
+        <tr><th>Valve Type</th><th>Count</th><th>Actuator Types</th><th>Primary Service Functions</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>MANUAL</strong></td>
+          <td>59</td>
+          <td>hand, solenoid, pneumatic-fo, pneumatic-fc, spring, hydraulic, none</td>
+          <td>Process control, safety isolation, blowdown and relief</td>
+        </tr><tr>
+          <td><strong>XV</strong></td>
+          <td>8</td>
+          <td>hand, solenoid, pneumatic-fo, pneumatic-fc, spring, hydraulic, none</td>
+          <td>Process control, safety isolation, blowdown and relief</td>
+        </tr><tr>
+          <td><strong>BSV</strong></td>
+          <td>28</td>
+          <td>hand, solenoid, pneumatic-fo, pneumatic-fc, spring, hydraulic, none</td>
+          <td>Process control, safety isolation, blowdown and relief</td>
+        </tr><tr>
+          <td><strong>CONTROL</strong></td>
+          <td>17</td>
+          <td>hand, solenoid, pneumatic-fo, pneumatic-fc, spring, hydraulic, none</td>
+          <td>Process control, safety isolation, blowdown and relief</td>
+        </tr><tr>
+          <td><strong>CHECK</strong></td>
+          <td>5</td>
+          <td>hand, solenoid, pneumatic-fo, pneumatic-fc, spring, hydraulic, none</td>
+          <td>Process control, safety isolation, blowdown and relief</td>
+        </tr><tr>
+          <td><strong>PSV</strong></td>
+          <td>9</td>
+          <td>hand, solenoid, pneumatic-fo, pneumatic-fc, spring, hydraulic, none</td>
+          <td>Process control, safety isolation, blowdown and relief</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>5. Safety Relief Valve (PSV) Schedule</h2>
+    <table>
+      <thead>
+        <tr><th>PSV Tag</th><th>Service</th><th>Set Press (barg)</th><th>Selected Orifice</th><th>Req Area (mm²)</th><th>Destination Flare</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>PSV-1001</strong></td>
+          <td>Inlet Slug Catcher Overpressure (Blocked Outlet)</td>
+          <td>85</td>
+          <td>T (3871 mm2)</td>
+          <td>3250</td>
+          <td><strong>Warm Wet Flare FL-9502</strong></td>
+        </tr><tr>
+          <td><strong>PSV-2001</strong></td>
+          <td>Amine Contactor C-2001 Gas Blowby / Blocked Gas Outlet</td>
+          <td>72</td>
+          <td>R (2839 mm2)</td>
+          <td>2480</td>
+          <td><strong>Warm Wet Flare FL-9502</strong></td>
+        </tr><tr>
+          <td><strong>PSV-4001</strong></td>
+          <td>Molecular Sieve Dehydrator V-4002 Fire Case</td>
+          <td>68</td>
+          <td>L (1841 mm2)</td>
+          <td>680</td>
+          <td><strong>Warm Wet Flare FL-9502</strong></td>
+        </tr><tr>
+          <td><strong>PSV-6001</strong></td>
+          <td>MCHE Cryogenic Liquefier Tube Rupture (MR to LNG)</td>
+          <td>55</td>
+          <td>T (3871 mm2)</td>
+          <td>3620</td>
+          <td><strong>Cold Dry Flare FL-9501 (SS304L Header)</strong></td>
+        </tr><tr>
+          <td><strong>PSV-7001</strong></td>
+          <td>LNG Full-Containment Tank TK-7001 BOG Compressor Trip</td>
+          <td>1.4</td>
+          <td>Multi-Valve Bank (4 x T-orifice pilot operated)</td>
+          <td>18500</td>
+          <td><strong>Cold Dry Flare FL-9501</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>6. Overall Site Plot Plan & Separation Clearances</h2>
+    <p>Site layout enforcing OGP 454, CCPS, and NFPA 59A inter-unit separation criteria with prevailing wind alignment.</p>
+    <div class="svg-container">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1080" width="1320" height="1080">
+  <defs>
+    <pattern id="gridPattern" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+    </pattern>
+    <pattern id="rackPattern" width="10" height="10" patternUnits="userSpaceOnUse">
+      <path d="M 0 10 L 10 0 M 0 0 L 10 10" stroke="#94a3b8" stroke-width="0.8"/>
+    </pattern>
+    <radialGradient id="flareRadGradient" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.35"/>
+      <stop offset="70%" stop-color="#f97316" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0"/>
+    </radialGradient>
+    <marker id="windArrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <!-- Background & Grid -->
+  <rect x="0" y="0" width="1320" height="1080" fill="#ffffff"/>
+  <rect x="60" y="60" width="1200" height="960" fill="url(#gridPattern)"/>
+  <rect x="60" y="60" width="1200" height="960" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="10,5"/>
+  <!-- Grid Coordinate Labels -->
+  <text x="60" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E0m</text>
+  <text x="180" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E100m</text>
+  <text x="300" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E200m</text>
+  <text x="420" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E300m</text>
+  <text x="540" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E400m</text>
+  <text x="660" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E500m</text>
+  <text x="780" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E600m</text>
+  <text x="900" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E700m</text>
+  <text x="1020" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E800m</text>
+  <text x="1140" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E900m</text>
+  <text x="1260" y="1038" font-family="monospace" font-size="10" fill="#64748b" text-anchor="middle">E1000m</text>
+  <text x="50" y="1024" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N0m</text>
+  <text x="50" y="904" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N100m</text>
+  <text x="50" y="784" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N200m</text>
+  <text x="50" y="664" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N300m</text>
+  <text x="50" y="544" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N400m</text>
+  <text x="50" y="424" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N500m</text>
+  <text x="50" y="304" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N600m</text>
+  <text x="50" y="184" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N700m</text>
+  <text x="50" y="64" font-family="monospace" font-size="10" fill="#64748b" text-anchor="end">N800m</text>
+
+  <!-- Main Interconnecting Pipe Rack Corridor -->
+  <rect x="132" y="678" width="828" height="18" fill="url(#rackPattern)" stroke="#64748b" stroke-width="1.5"/>
+  <text x="546" y="691" font-family="sans-serif" font-size="10" font-weight="bold" fill="#334155" text-anchor="middle">CENTRAL PIPE RACK CORRIDOR (15m WIDTH)</text>
+
+  <!-- Flare Sterile Radiation Zone (API 521 R=140m) -->
+  <circle cx="1092" cy="228" r="168" fill="url(#flareRadGradient)" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <text x="1092" y="54" font-family="sans-serif" font-size="10" font-weight="bold" fill="#dc2626" text-anchor="middle">API 521 FLARE STERILE ZONE (R=140m)</text>
+
+  <!-- Plant Process & Utility Unit Footprints -->
+  <rect x="132" y="852" width="72" height="48" rx="4" fill="#6366f1" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="168" y="868" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">CCR: Central Control Room &amp; Administration</text>
+  <text x="168" y="882" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">60m x 40m | Blast-Resistant Pressurized Control Center &amp; Substation</text>
+  <rect x="252" y="792" width="180" height="120" rx="4" fill="#10b981" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="342" y="808" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-90: Combined Cycle Power &amp; Steam</text>
+  <text x="342" y="822" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">150m x 100m | 2 x GTG (125 MW) + 2 x HRSG + 1 x STG (70 MW)</text>
+  <rect x="480" y="810" width="144" height="102" rx="4" fill="#06b6d4" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="552" y="826" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-95: Plant Utilities (Water / Air / N2)</text>
+  <text x="552" y="840" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">120m x 85m | Seawater Cooling, Demin Water, Instrument Air, N2</text>
+  <rect x="675" y="801" width="150" height="120" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="684" y="810" width="132" height="102" rx="4" fill="#0ea5e9" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="750" y="826" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-80: Regasification &amp; Sendout</text>
+  <text x="750" y="840" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">110m x 85m | HP Cryo Booster Pumps, ORV &amp; SCV Vaporizers</text>
+  <rect x="123" y="531" width="126" height="102" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="132" y="540" width="108" height="84" rx="4" fill="#3b82f6" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="186" y="556" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-10: Feed Reception &amp; Slug Catcher</text>
+  <text x="186" y="570" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">90m x 70m | Pig Receiver, Metering, Finger Slug Catcher, Separator</text>
+  <rect x="267" y="519" width="138" height="114" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="276" y="528" width="120" height="96" rx="4" fill="#2563eb" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="336" y="544" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-20: Acid Gas Removal Unit (AGRU)</text>
+  <text x="336" y="558" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">100m x 80m | Amine Contactor C-2001, Regenerator C-2002, Flash Drum</text>
+  <rect x="267" y="369" width="126" height="108" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="276" y="378" width="108" height="90" rx="4" fill="#eab308" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="330" y="394" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-30: Sulfur Recovery Unit (Claus)</text>
+  <text x="330" y="408" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">90m x 75m | Reaction Furnace, 2 Catalytic Stages, Sulfur Pit</text>
+  <rect x="411" y="375" width="114" height="102" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="420" y="384" width="96" height="84" rx="4" fill="#ca8a04" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="468" y="400" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-35: SCOT TGTU &amp; Incinerator</text>
+  <text x="468" y="414" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">80m x 70m | Hydrogenation, Quench, TGTU Absorber, Thermal Incinerator</text>
+  <rect x="423" y="525" width="126" height="108" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="432" y="534" width="108" height="90" rx="4" fill="#1d4ed8" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="486" y="550" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-40: Dehydration &amp; Mercury Removal</text>
+  <text x="486" y="564" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">90m x 75m | Mercury Guard Beds, 3-Bed Molecular Sieve, Fired Heater</text>
+  <rect x="567" y="519" width="132" height="114" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="576" y="528" width="114" height="96" rx="4" fill="#1e40af" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="633" y="544" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-50: NGL Fractionation</text>
+  <text x="633" y="558" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">95m x 80m | Scrub Column, Deethanizer, Depropanizer, Debutanizer</text>
+  <rect x="717" y="501" width="156" height="132" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="726" y="510" width="138" height="114" rx="4" fill="#0284c7" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="795" y="526" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-60: C3MR Liquefaction &amp; Refrigeration</text>
+  <text x="795" y="540" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">115m x 95m | Main Cryogenic Exchanger (MCHE), C3 &amp; MR Compressors</text>
+  <circle cx="760.5" cy="567" r="16.8" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="760.5" y="570" font-family="sans-serif" font-size="8" font-weight="bold" fill="#ffffff" text-anchor="middle">MCHE E-6001</text>
+  <rect x="801.9" y="549.9" width="33.6" height="21.599999999999998" fill="#0369a1" stroke="#fff" stroke-width="1"/>
+  <text x="818.6999999999999" y="561.9" font-family="sans-serif" font-size="8" fill="#ffffff" text-anchor="middle">K-6001/2</text>
+  <rect x="927" y="423" width="234" height="234" rx="6" fill="#fef3c7" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="936" y="432" width="216" height="216" rx="4" fill="#1e3a8a" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="1044" y="448" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">U-70: LNG Storage &amp; BOG Recondensation</text>
+  <text x="1044" y="462" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">180m x 180m | 2 x 160,000 m³ Full Containment LNG Tanks &amp; BOG System</text>
+  <circle cx="1000.8" cy="550.8" r="40.8" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>
+  <text x="1000.8" y="554.8" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">TK-7001A (160k m³)</text>
+  <circle cx="1087.2" cy="550.8" r="40.8" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>
+  <text x="1087.2" y="554.8" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">TK-7001B (160k m³)</text>
+  <rect x="1032" y="168" width="120" height="120" rx="4" fill="#dc2626" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="1092" y="184" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">FLARE: Dual Flare Network (Cold &amp; Warm Stacks)</text>
+  <text x="1092" y="198" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">100m x 100m | Cold Dry Flare FL-9501 &amp; Warm Wet Flare FL-9502 (Sterile R=140m)</text>
+
+  <!-- Prevailing Wind Rose Indicator (SW to NE) -->
+  <g transform="translate(156, 156)">
+    <circle cx="0" cy="0" r="32" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <line x1="0" y1="-28" x2="0" y2="28" stroke="#cbd5e1" stroke-width="1"/>
+    <line x1="-28" y1="0" x2="28" y2="0" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="0" y="-18" font-family="sans-serif" font-size="9" font-weight="bold" fill="#334155" text-anchor="middle">N</text>
+    <text x="0" y="26" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">S</text>
+    <text x="22" y="3" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">E</text>
+    <text x="-22" y="3" font-family="sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">W</text>
+    <line x1="-18" y1="18" x2="18" y2="-18" stroke="#2563eb" stroke-width="2.5" marker-end="url(#windArrow)"/>
+    <text x="0" y="38" font-family="sans-serif" font-size="8" font-weight="bold" fill="#2563eb" text-anchor="middle">WIND: 225° SW (12 m/s)</text>
+  </g>
+
+  <!-- Title Block -->
+  <g transform="translate(912, 912)">
+    <rect x="0" y="0" width="336" height="96" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+    <line x1="0" y1="31.2" x2="336" y2="31.2" stroke="#0f172a" stroke-width="1"/>
+    <line x1="0" y1="62.4" x2="336" y2="62.4" stroke="#0f172a" stroke-width="1"/>
+    <text x="10" y="18" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0f172a">5.0 MTPA WORLD-SCALE LNG COMPLEX</text>
+    <text x="10" y="44" font-family="sans-serif" font-size="10" font-weight="bold" fill="#2563eb">OVERALL SITE PLOT PLAN &amp; HAZARDOUS ZONES</text>
+    <text x="10" y="70" font-family="sans-serif" font-size="9" fill="#64748b">DWG NO: LNG-00-PL-DWG-001 | REV: 0 | SCALE 1:2000</text>
+  </g>
+</svg>
+
+    </div>
+
+    <div class="footer-stamp">
+      <div>Issued by: OmniEng FEED Multi-Discipline Engineering Team</div>
+      <div>Confidential &amp; Proprietary Engineering FEED Dossier</div>
+    </div>
+  </div>
+</body>
+</html>

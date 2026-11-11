@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <defs>
+    <style>
+      .border { stroke: #00e5ff; stroke-width: 2; fill: none; }
+      .grid-line { stroke: #1e293b; stroke-width: 1; }
+      .zone-divider { stroke: #38bdf8; stroke-width: 1.5; stroke-dasharray: 6,4; }
+      .zone-title { font-size: 13px; font-weight: bold; fill: #38bdf8; letter-spacing: 1.5px; text-anchor: middle; }
+      .box { fill: #0f172a; stroke: #64748b; stroke-width: 1.5; rx: 4; }
+      .box-highlight { fill: #1e293b; stroke: #00e5ff; stroke-width: 1.5; rx: 4; }
+      .wire-pos { stroke: #ef4444; stroke-width: 2; fill: none; }
+      .wire-neg { stroke: #3b82f6; stroke-width: 2; fill: none; }
+      .wire-shield { stroke: #10b981; stroke-width: 1.5; stroke-dasharray: 4,3; fill: none; }
+      .wire-label { font-size: 10px; font-weight: bold; fill: #cbd5e1; }
+      .terminal { fill: #334155; stroke: #94a3b8; stroke-width: 1; }
+      .terminal-text { font-size: 10px; font-weight: bold; fill: #f8fafc; text-anchor: middle; dominant-baseline: central; }
+      .bubble { fill: #0284c7; stroke: #f8fafc; stroke-width: 2; }
+      .bubble-text { font-size: 12px; font-weight: bold; fill: #ffffff; text-anchor: middle; dominant-baseline: central; }
+      .text-heading { font-size: 11px; font-weight: bold; fill: #f8fafc; }
+      .text-meta { font-size: 10px; fill: #94a3b8; }
+      .title-block { fill: #090d16; stroke: #00e5ff; stroke-width: 1.5; }
+    </style>
+  </defs>
+
+  <!-- Background Canvas -->
+  <rect x="0" y="0" width="1200" height="800" fill="#050811" />
+
+  <!-- Outer Drawing Frame -->
+  <rect x="20" y="20" width="1160" height="760" class="border" />
+  <rect x="26" y="26" width="1148" height="748" stroke="#334155" stroke-width="1" fill="none" />
+
+  <!-- Drawing Grid Coordinate References -->
+  <text x="35" y="40" font-size="10" fill="#64748b">A</text>
+  <text x="35" y="400" font-size="10" fill="#64748b">B</text>
+  <text x="35" y="760" font-size="10" fill="#64748b">C</text>
+  <text x="300" y="40" font-size="10" fill="#64748b">1</text>
+  <text x="600" y="40" font-size="10" fill="#64748b">2</text>
+  <text x="900" y="40" font-size="10" fill="#64748b">3</text>
+
+  <!-- Zone Demarcation Vertical Lines -->
+  <line x1="310" y1="50" x2="310" y2="705" class="zone-divider" />
+  <line x1="560" y1="50" x2="560" y2="705" class="zone-divider" />
+  <line x1="850" y1="50" x2="850" y2="705" class="zone-divider" />
+
+  <!-- Zone Headers -->
+  <rect x="40" y="45" width="260" height="26" fill="#0f172a" rx="4" />
+  <text x="170" y="62" class="zone-title">ZONE 1: FIELD AREA</text>
+
+  <rect x="320" y="45" width="230" height="26" fill="#0f172a" rx="4" />
+  <text x="435" y="62" class="zone-title">ZONE 2: JUNCTION BOX</text>
+
+  <rect x="570" y="45" width="270" height="26" fill="#0f172a" rx="4" />
+  <text x="705" y="62" class="zone-title">ZONE 3: MARSHALLING</text>
+
+  <rect x="860" y="45" width="300" height="26" fill="#0f172a" rx="4" />
+  <text x="1010" y="62" class="zone-title">ZONE 4: SYSTEM CABINET</text>
+
+  <!-- ===================================================================== -->
+  <!-- ZONE 1: FIELD AREA ELEMENTS                                          -->
+  <!-- ===================================================================== -->
+  <g id="zone1_field">
+    <!-- Transmitter Enclosure / Bubble -->
+    <rect x="50" y="120" width="240" height="320" class="box-highlight" />
+    <text x="65" y="145" class="text-heading">Globe Control Valve with Smart Digital Positioner</text>
+    <text x="65" y="162" class="text-meta">Tag: FV-2001</text>
+    <text x="65" y="177" class="text-meta">Model: Fisher Controls / Emerson FIELDVUE DVC6200</text>
+    <text x="65" y="192" class="text-meta">Rating: Ex ia IIC T4 Gb</text>
+    <text x="65" y="207" class="text-meta">Range: 0 - 100% Travel (4-20mA)</text>
+
+    <!-- Instrument Bubble Circle -->
+    <circle cx="115" cy="275" r="32" class="bubble" />
+    <line x1="83" y1="275" x2="147" y2="275" stroke="#ffffff" stroke-width="1.5" />
+    <text x="115" y="265" class="bubble-text">FV</text>
+    <text x="115" y="290" class="bubble-text">2001</text>
+
+    <!-- Field Terminals -->
+    <rect x="205" y="235" width="28" height="24" class="terminal" />
+    <text x="219" y="247" class="terminal-text">+</text>
+
+    <rect x="205" y="280" width="28" height="24" class="terminal" />
+    <text x="219" y="292" class="terminal-text">-</text>
+
+    <rect x="205" y="325" width="28" height="24" class="terminal" />
+    <text x="219" y="337" class="terminal-text">SH</text>
+
+    <!-- Field Cable Gland & Label -->
+    <text x="65" y="390" class="text-heading">Field Cable Details:</text>
+    <text x="65" y="406" class="text-meta">FV-2001-CBL (1x2x1.5 mm2)</text>
+    <text x="65" y="420" class="text-meta">Gland: M20 Ex d/e SS316</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ZONE 2: FIELD JUNCTION BOX                                            -->
+  <!-- ===================================================================== -->
+  <g id="zone2_jb">
+    <rect x="330" y="120" width="210" height="320" class="box" />
+    <text x="345" y="145" class="text-heading">10-JB-01</text>
+    <text x="345" y="162" class="text-meta">Enclosure: SS316 IP66 Ex e Enclosure</text>
+    <text x="345" y="177" class="text-meta">Terminal Strip: TB-1</text>
+
+    <!-- JB Terminal Strip -->
+    <rect x="405" y="235" width="35" height="24" class="terminal" />
+    <text x="422" y="247" class="terminal-text">TB-1</text>
+
+    <rect x="405" y="280" width="35" height="24" class="terminal" />
+    <text x="422" y="292" class="terminal-text">TB-2</text>
+
+    <rect x="405" y="325" width="35" height="24" class="terminal" />
+    <text x="422" y="337" class="terminal-text">TB-3</text>
+
+    <rect x="405" y="370" width="35" height="24" class="terminal" fill="#1e293b" />
+    <text x="422" y="382" class="terminal-text">SP</text>
+
+    <text x="345" y="415" class="text-meta">Trunk: 10-TRK-01</text>
+    <text x="345" y="428" class="text-meta">Tray: CT-10-N-01</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ZONE 3: MARSHALLING CABINET                                           -->
+  <!-- ===================================================================== -->
+  <g id="zone3_marsh">
+    <rect x="580" y="120" width="250" height="320" class="box" />
+    <text x="595" y="145" class="text-heading">MARSH-10-BPCS</text>
+    <text x="595" y="162" class="text-meta">Location: Auxiliary Instrument Room (AIR-01)</text>
+
+    <!-- Incomer Terminals -->
+    <rect x="595" y="235" width="30" height="24" class="terminal" />
+    <text x="610" y="247" class="terminal-text">101</text>
+
+    <rect x="595" y="280" width="30" height="24" class="terminal" />
+    <text x="610" y="292" class="terminal-text">102</text>
+
+    <!-- Galvanic Isolator / Barrier Module -->
+    <rect x="650" y="215" width="105" height="110" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" rx="3" />
+    <text x="702" y="235" font-size="10" font-weight="bold" fill="#38bdf8" text-anchor="middle">IS BARRIER</text>
+    <text x="702" y="250" font-size="9" fill="#94a3b8" text-anchor="middle">ISO-1001</text>
+    <text x="702" y="265" font-size="8" fill="#cbd5e1" text-anchor="middle">[Ex ia Ga] IIC</text>
+    <text x="702" y="280" font-size="8" fill="#10b981" text-anchor="middle">AO Driver</text>
+
+    <!-- Outgoing System Terminals -->
+    <rect x="785" y="235" width="30" height="24" class="terminal" />
+    <text x="800" y="247" class="terminal-text">201</text>
+
+    <rect x="785" y="280" width="30" height="24" class="terminal" />
+    <text x="800" y="292" class="terminal-text">202</text>
+
+    <text x="595" y="380" class="text-meta">Model: MTL 5541 / P&amp;F KFD2-STC4-Ex1 (Galvanic Isolator)</text>
+    <text x="595" y="395" class="text-meta">Cross Wire: X-1001-A/B</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ZONE 4: SYSTEM CABINET (DCS / SIS)                                    -->
+  <!-- ===================================================================== -->
+  <g id="zone4_sys">
+    <rect x="870" y="120" width="280" height="320" class="box-highlight" />
+    <text x="885" y="145" class="text-heading">SYS-10-BPCS (BPCS)</text>
+    <text x="885" y="162" class="text-meta">Card: FC-AI-01 (16-Channel 4-20mA HART)</text>
+    <text x="885" y="177" class="text-meta">Location: RACK-01 / SLOT-03</text>
+    <text x="885" y="192" font-size="11" font-weight="bold" fill="#00e5ff">Allocated: CH-05</text>
+
+    <!-- System Card Input Terminals -->
+    <rect x="895" y="235" width="28" height="24" class="terminal" />
+    <text x="909" y="247" class="terminal-text">CH+</text>
+
+    <rect x="895" y="280" width="28" height="24" class="terminal" />
+    <text x="909" y="292" class="terminal-text">CH-</text>
+
+    <!-- 24VDC Loop Power Supply Block -->
+    <rect x="965" y="225" width="145" height="90" fill="#1e293b" stroke="#eab308" stroke-width="1.5" rx="3" />
+    <text x="1037" y="245" font-size="10" font-weight="bold" fill="#eab308" text-anchor="middle">DCS 24VDC PWR</text>
+    <text x="1037" y="262" font-size="9" fill="#94a3b8" text-anchor="middle">24VDC Redundant Feeder (PSU-A/B)</text>
+    <text x="1037" y="278" font-size="9" fill="#cbd5e1" text-anchor="middle">Fuse: 0.5A Quick-Blow</text>
+    <text x="1037" y="295" font-size="9" font-weight="bold" fill="#00e5ff" text-anchor="middle">FIC-1001 (PID with Anti-Reset Windup)</text>
+
+    <text x="885" y="380" class="text-meta">DCS Display Graphic: GRAPH-10-ABSORBER-01</text>
+    <text x="885" y="395" class="text-meta">Signal Type: 4-20mA HART Analog Output</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- WIRING INTERCONNECTIONS                                               -->
+  <!-- ===================================================================== -->
+  <g id="wires">
+    <!-- Cable Tray Segment between JB and Marshalling -->
+    <rect x="440" y="315" width="155" height="18" fill="#090d16" stroke="#475569" stroke-width="1" stroke-dasharray="3,2" rx="2" />
+    <text x="517.5" y="327" font-size="8" fill="#38bdf8" text-anchor="middle">CABLE TRAY: CT-10-N-01</text>
+
+    <!-- Field to JB (+) Wire 01 -->
+    <path d="M 233 247 L 405 247" class="wire-pos" />
+    <circle cx="233" cy="247" r="3" fill="#ef4444" />
+    <circle cx="405" cy="247" r="3" fill="#ef4444" />
+    <text x="319" y="240" class="wire-label" text-anchor="middle">W-01 (RD)</text>
+
+    <!-- Field to JB (-) Wire 02 -->
+    <path d="M 233 292 L 405 292" class="wire-neg" />
+    <circle cx="233" cy="292" r="3" fill="#3b82f6" />
+    <circle cx="405" cy="292" r="3" fill="#3b82f6" />
+    <text x="319" y="285" class="wire-label" text-anchor="middle">W-02 (BK)</text>
+
+    <!-- Field to JB Shield Wire -->
+    <path d="M 233 337 L 405 337" class="wire-shield" />
+    <circle cx="233" cy="337" r="3" fill="#10b981" />
+    <circle cx="405" cy="337" r="3" fill="#10b981" />
+    <text x="319" y="330" class="wire-label" text-anchor="middle">DRAIN / SH</text>
+
+    <!-- JB to Marshalling Trunk (+) -->
+    <path d="M 440 247 L 595 247" class="wire-pos" />
+    <circle cx="440" cy="247" r="3" fill="#ef4444" />
+    <circle cx="595" cy="247" r="3" fill="#ef4444" />
+    <text x="517.5" y="240" class="wire-label" text-anchor="middle">TRK-P1 (RD)</text>
+
+    <!-- JB to Marshalling Trunk (-) -->
+    <path d="M 440 292 L 595 292" class="wire-neg" />
+    <circle cx="440" cy="292" r="3" fill="#3b82f6" />
+    <circle cx="595" cy="292" r="3" fill="#3b82f6" />
+    <text x="517.5" y="285" class="wire-label" text-anchor="middle">TRK-P2 (BK)</text>
+
+    <!-- Inside Marshalling: Terminals to Barrier -->
+    <path d="M 625 247 L 650 247" class="wire-pos" />
+    <path d="M 625 292 L 650 292" class="wire-neg" />
+
+    <!-- Barrier to System Terminals -->
+    <path d="M 755 247 L 785 247" class="wire-pos" />
+    <path d="M 755 292 L 785 292" class="wire-neg" />
+
+    <!-- Marshalling to System Cabinet Pre-fab Cable -->
+    <path d="M 815 247 L 895 247" class="wire-pos" />
+    <circle cx="815" cy="247" r="3" fill="#ef4444" />
+    <circle cx="895" cy="247" r="3" fill="#ef4444" />
+    <text x="855" y="240" class="wire-label" text-anchor="middle">PRE-FAB (+)</text>
+
+    <path d="M 815 292 L 895 292" class="wire-neg" />
+    <circle cx="815" cy="292" r="3" fill="#3b82f6" />
+    <circle cx="895" cy="292" r="3" fill="#3b82f6" />
+    <text x="855" y="285" class="wire-label" text-anchor="middle">PRE-FAB (-)</text>
+
+    <!-- Card Terminals to Power / Controller Internal Loop -->
+    <path d="M 923 247 L 965 247" class="wire-pos" />
+    <path d="M 923 292 L 965 292" class="wire-neg" />
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- TITLE BLOCK & REVISION BOX                                            -->
+  <!-- ===================================================================== -->
+  <g id="title_block">
+    <!-- Drawing Notes Box -->
+    <rect x="40" y="680" width="500" height="90" fill="#090d16" stroke="#334155" stroke-width="1" rx="3" />
+    <text x="50" y="700" font-size="10" font-weight="bold" fill="#38bdf8">ENGINEERING NOTES:</text>
+    <text x="50" y="716" font-size="9" fill="#94a3b8">1. ALL WIRING TO ADHERE TO IEC 60079-14 INTRINSICALLY SAFE INSTALLATION STANDARDS.</text>
+    <text x="50" y="730" font-size="9" fill="#94a3b8">2. BLUE WIRE DUCTING UTILIZED IN MARSHALLING CABINET FOR ALL EX IA CIRCUITS.</text>
+    <text x="50" y="744" font-size="9" fill="#94a3b8">3. CABLE SHIELD DRAIN WIRE EARTHED AT MARSHALLING CABINET IS GROUND BUSBAR ONLY.</text>
+    <text x="50" y="758" font-size="9" fill="#94a3b8">4. CALIBRATION RANGE: 0 - 100% Travel (4-20mA) (LINEAR 4-20mA HART SIGNAL).</text>
+
+    <!-- Main Title Block -->
+    <rect x="560" y="680" width="600" height="90" class="title-block" rx="3" />
+    <text x="575" y="702" font-size="12" font-weight="bold" fill="#f8fafc">5.0 MTPA WORLD-SCALE LNG PLANT COMPLEX</text>
+    <text x="575" y="718" font-size="11" fill="#38bdf8">INSTRUMENT LOOP DIAGRAM (ISA-5.4)</text>
+    <text x="575" y="734" font-size="11" font-weight="bold" fill="#00e5ff">LOOP: 20-FV-2001 — Lean Amine Circulation Flow Control Valve</text>
+    <text x="575" y="750" font-size="9" fill="#94a3b8">P&amp;ID REF: PID-02-UNIT20 | SYSTEM: BPCS | DWG NO: ILD-AO-FV2001</text>
+    <text x="575" y="764" font-size="9" fill="#94a3b8">REV: 0 | DATE: 2026-11-06 | SHEET 1 OF 1 | SCALE: NTS</text>
+  </g>
+</svg>
