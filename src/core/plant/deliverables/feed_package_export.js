@@ -74,6 +74,7 @@ class FeedPackageCompiler {
 
     // Compile master valve schedule across all 11 plant units
     const rawPids = this.engine.generateAllPidSheets();
+    const pidSheets = rawPids.map((s) => ({ unit: s.unit, title: s.title, svg: s.svg }));
     const valves = [];
     for (const sheet of rawPids) {
       const unitId = sheet.unit;
@@ -183,7 +184,8 @@ class FeedPackageCompiler {
         separationCompliance: plotPlanAudit,
         coordinates: plotCoordinates,
         svg: plotSvg
-      }
+      },
+      pidSheets
     };
   }
 
@@ -520,6 +522,11 @@ class FeedPackageCompiler {
     <div class="svg-container">
       ${p.plotPlanAndLayout.svg}
     </div>
+
+    <h2>P&ID Drawing Set (All 11 Units — ISA-5.1)</h2>
+    ${p.pidSheets.map((s0, i) => `
+    <h3>Sheet ${i + 1}: ${escapeHtml(s0.title)}</h3>
+    <div class="svg-container">${s0.svg}</div>`).join('')}
 
     <div class="footer-stamp">
       <div>Issued by: ${escapeHtml(meta.contractor)}</div>
