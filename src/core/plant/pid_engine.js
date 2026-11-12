@@ -215,20 +215,42 @@ function routeLine(fromPt, fromPtSide, toPt, toPtSide) {
   const p0 = [g(fromPt[0]), g(fromPt[1])];
   const pN = [g(toPt[0]), g(toPt[1])];
   const a = [g(p0[0] + d1[0] * NOZZLE_STUB), g(p0[1] + d1[1] * NOZZLE_STUB)];
-  const b = [g(pN[0] - d2[0] * NOZZLE_STUB), g(pN[1] - d2[1] * NOZZLE_STUB)];
+  const b = [g(pN[0] + d2[0] * NOZZLE_STUB), g(pN[1] + d2[1] * NOZZLE_STUB)];
   const pts = [p0, a];
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   if (dx !== 0 || dy !== 0) {
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      // horizontal-then-vertical elbow
-      if (dy !== 0) pts.push([b[0], a[1]]);
-      pts.push([b[0], b[1]]);
+    if (d1[0] !== 0 && d2[0] !== 0) {
+      // Both nozzles horizontal (left/right)
+      if (Math.sign(dx) === Math.sign(d1[0]) && Math.sign(-dx) === Math.sign(d2[0])) {
+        const midX = g((a[0] + b[0]) / 2);
+        pts.push([midX, a[1]]);
+        pts.push([midX, b[1]]);
+      } else {
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          if (dy !== 0) pts.push([b[0], a[1]]);
+        } else {
+          if (dx !== 0) pts.push([a[0], b[1]]);
+        }
+      }
+      pts.push(b);
+    } else if (d1[1] !== 0 && d2[1] !== 0) {
+      // Both nozzles vertical (top/bottom)
+      const midY = g((a[1] + b[1]) / 2);
+      pts.push([a[0], midY]);
+      pts.push([b[0], midY]);
+      pts.push(b);
+    } else if (d1[0] !== 0) {
+      // Horizontal exit, vertical entrance
+      pts.push([b[0], a[1]]);
+      pts.push(b);
     } else {
-      // vertical-then-horizontal elbow
-      if (dx !== 0) pts.push([a[0], b[1]]);
-      pts.push([b[0], b[1]]);
+      // Vertical exit, horizontal entrance
+      pts.push([a[0], b[1]]);
+      pts.push(b);
     }
+  } else {
+    pts.push(b);
   }
   pts.push(pN);
   // Post-condition pass: split any residual diagonal (defensive), dedupe
@@ -2918,8 +2940,15 @@ function plotAreaSvg(layout) {
       `<line x1="${r(x)}" y1="${r(layout.plotTop)}" x2="${r(x)}" y2="${r(layout.plotBottom)}" stroke="#aaa" stroke-width="0.5" stroke-dasharray="1.5 2.5"/>`
     );
   }
-  layout.sortedAreas.forEach((area, ai) => {
-    const cx = layout.plotLeft + ai * layout.bandW + layout.bandW / 2;
+  // Each sheet view lists the global band index of the areas it renders so
+  // the area caption stays over the same band the placement solver used;
+  // a whole-plant view (no sheetAreaIndices) labels every band in order.
+  const bandIdxs = Array.isArray(layout.sheetAreaIndices)
+    ? layout.sheetAreaIndices
+    : layout.sortedAreas.map((unusedArea, i) => i);
+  layout.sortedAreas.forEach((area, vi) => {
+    const bandIdx = bandIdxs[vi] === undefined ? vi : bandIdxs[vi];
+    const cx = layout.plotLeft + bandIdx * layout.bandW + layout.bandW / 2;
     parts.push(text(cx, layout.plotTop + 8, area.name || area.id || '', { size: 4, weight: 'bold' }));
   });
   return parts.join('\n');
@@ -2985,12 +3014,28 @@ function renderEquipment(layout) {
 function renderLines(layout, valvesByTag) {
   const parts = [];
 
-  /* --- ISA-5.1 routing: lane-stagger parallel corridors ------------------- */
+  /* --- ISA-5.1 routing: lane-stagger parallel corridors without disconnecting nozzles --- */
   const corridorCount = new Map();
   for (const l of layout.lineLayouts) {
-    const key = Math.round(l.path[0][1]);
-    corridorCount.set(key, (corridorCount.get(key) || 0) + 1);
-    if (corridorCount.get(key) > 1) l.path = l.path.map(([x, y]) => [x, y + (corridorCount.get(key) - 1) * 3]);
+    if (l.path.length >= 4) {
+      let foundSeg = -1;
+      for (let i = 1; i < l.path.length - 2; i++) {
+        if (l.path[i][1] === l.path[i + 1][1] && Math.abs(l.path[i + 1][0] - l.path[i][0]) > 15) {
+          foundSeg = i;
+          break;
+        }
+      }
+      if (foundSeg !== -1) {
+        const key = Math.round(l.path[foundSeg][1]);
+        const count = corridorCount.get(key) || 0;
+        corridorCount.set(key, count + 1);
+        if (count > 0) {
+          const dy = count * 4;
+          l.path[foundSeg][1] += dy;
+          l.path[foundSeg + 1][1] += dy;
+        }
+      }
+    }
   }
 
   /* --- Segment registry for T-junction dots ------------------------------- */
@@ -3243,7 +3288,7 @@ function legendSvg(cfg) {
 
   // Divider line
   const midX = LEGEND_X + 190;
-  parts.push(`<line x1="${midX}" y1="${LEGEND_Y + 4}" x2="${midX}" y2="${LEGEND_Y + 166}" stroke="#cbd5e1" stroke-width="0.8"/>`);
+  parts.push(`<line x1="${midX}" y1="${LEGEND_Y + 4}" x2="${midX}" y2="${LEGEND_Y + 146}" stroke="#cbd5e1" stroke-width="0.8"/>`);
   parts.push(text(midX + 10, LEGEND_Y + 9, 'VALVE & PIPING SYMBOL KEY (ISA-5.1)', { size: 3.2, weight: 'bold', anchor: 'start', fill: '#003366' }));
 
   const usedTypes = [];
@@ -3259,7 +3304,8 @@ function legendSvg(cfg) {
 
   const leftColW = 85;
   const rowH = 13;
-  usedTypes.slice(0, 22).forEach((type, i) => {
+  // Cap at 18 types (9 rows) so the SIGNAL FAMILIES band below stays clear.
+  usedTypes.slice(0, 18).forEach((type, i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
     const gx = LEGEND_X + 6 + col * leftColW;
@@ -3288,10 +3334,10 @@ function legendSvg(cfg) {
   ];
 
   valveKeyItems.forEach((item, vi) => {
-    const vy = LEGEND_Y + 22 + vi * 15.5;
+    const vy = LEGEND_Y + 22 + vi * 13;
     const vx = midX + 18;
     parts.push(
-      `<g transform="translate(${r(vx)},${r(vy)}) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">`
+      `<g transform="translate(${r(vx)},${r(vy)}) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">`
     );
     for (const p of valveBodyParts(item.type)) parts.push('  ' + p);
     if (item.actuator) {
@@ -3302,7 +3348,7 @@ function legendSvg(cfg) {
   });
 
   // Off-Page Chevron Legend Entry
-  const opy = LEGEND_Y + 22 + valveKeyItems.length * 15.5;
+  const opy = LEGEND_Y + 22 + valveKeyItems.length * 13;
   const opx = midX + 18;
   parts.push(
     `<g transform="translate(${r(opx)},${r(opy)}) scale(0.5)" stroke="#1a1a1a" stroke-width="1.4" fill="none">`
@@ -3310,6 +3356,28 @@ function legendSvg(cfg) {
   for (const p of symbBatteryLimit()) parts.push('  ' + p);
   parts.push('</g>');
   parts.push(text(opx + 20, opy + 1.2, 'Off-Page Continuation Chevron (ISO 10628)', { size: 2.3, weight: 'bold', anchor: 'start', fill: '#1f2937' }));
+
+  // ISA-5.1 SIGNAL FAMILIES key — glyphs reuse signalSegment(), i.e. the exact
+  // shapes renderLoops() emits on the drawing, labeled with the same
+  // SIGNAL_LINE_STYLES constants so the key cannot drift from the plot.
+  const bandY = LEGEND_Y + 146;
+  parts.push(
+    `<line x1="${LEGEND_X + 4}" y1="${bandY}" x2="${LEGEND_X + LEGEND_W - 4}" y2="${bandY}" stroke="#1a1a1a" stroke-width="0.5"/>`
+  );
+  parts.push(
+    text(LEGEND_X + 10, bandY + 6.5, 'SIGNAL FAMILIES (ISA-5.1)', {
+      size: 3.2,
+      weight: 'bold',
+      anchor: 'start',
+      fill: '#003366'
+    })
+  );
+  const segY = bandY + 13.5;
+  ['pneumatic', 'electric', 'data_link'].forEach((family, i) => {
+    const style = SIGNAL_LINE_STYLES[family];
+    const sx = LEGEND_X + 16 + i * 126;
+    signalSegment(parts, sx, segY, sx + 16, segY, style, style.label);
+  });
 
   return parts.join('\n');
 }
@@ -3532,16 +3600,19 @@ function notesSvg() {
   parts.push(
     `<rect x="${NOTES_X}" y="${NOTES_Y}" width="${NOTES_W}" height="158" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>`
   );
-  parts.push(text(NOTES_X + 10, NOTES_Y + 9, 'NOTES', { size: 3.4, weight: 'bold', anchor: 'start' }));
+  parts.push(text(NOTES_X + 10, NOTES_Y + 9, 'STANDARD NOTES', { size: 3.4, weight: 'bold', anchor: 'start' }));
+  // Numbered 1..N in reading order (array order).
   notes.forEach((n, i) => {
     const y = NOTES_Y + 22 + i * 14;
-    parts.push(`<circle cx="${NOTES_X + 12}" cy="${y - 1.5}" r="1.2" fill="#1a1a1a"/>`);
-    parts.push(text(NOTES_X + 20, y, n, { size: 2.6, anchor: 'start' }));
+    parts.push(
+      text(NOTES_X + 11, y, `${i + 1}.`, { size: 2.6, weight: 'bold', anchor: 'start', fill: '#003366' })
+    );
+    parts.push(text(NOTES_X + 22, y, n, { size: 2.6, anchor: 'start' }));
   });
   return parts.join('\n');
 }
 
-function titleBlockSvg(project, sheetNumber) {
+function titleBlockSvg(project, sheetNumber, sheetCount) {
   const parts = [];
   const x0 = TITLE_BLOCK_X;
   const y0 = TITLE_BLOCK_Y;
@@ -3552,6 +3623,7 @@ function titleBlockSvg(project, sheetNumber) {
   );
   parts.push(text(x0 + w / 2, y0 + 8, 'OmniEng P&ID', { size: 3.6, weight: 'bold' }));
   const labelW = 105;
+  const REV_ROW_H = 14; // revision-history strip: header sub-row + entry sub-row
   const fields = [
     ['Project Name', project.name],
     ['Project Number', project.number],
@@ -3563,10 +3635,11 @@ function titleBlockSvg(project, sheetNumber) {
     ['Drawn', project.drawnBy],
     ['Checked', project.checkedBy],
     ['Approved', project.approvedBy],
+    ['Size', 'A0'],
     ['Scale', '1:50'],
-    ['Sheet', `Sheet ${sheetNumber} of 1`]
+    ['Sheet', `Sheet ${sheetNumber} of ${Math.max(1, sheetCount || 1)}`]
   ];
-  const rowH = (h - 18) / fields.length;
+  const rowH = (h - 18 - REV_ROW_H) / fields.length;
   fields.forEach((f, i) => {
     const y = y0 + 16 + i * rowH + rowH / 2;
     parts.push(
@@ -3578,11 +3651,285 @@ function titleBlockSvg(project, sheetNumber) {
     );
     parts.push(text(x0 + labelW + 6, y + 0.8, f[1], { size: 2.6, anchor: 'start' }));
   });
+  // Revision-history strip: one bordered entry row (REV / DATE / DESCRIPTION)
+  // for the current issue. Description falls back to the conventional
+  // 'INITIAL ISSUE' label when the project config does not specify one.
+  const revY = y0 + h - REV_ROW_H;
+  const subH = REV_ROW_H / 2;
+  const revDiv1 = x0 + 26;
+  const revDiv2 = x0 + 102;
+  parts.push(`<line x1="${x0}" y1="${revY}" x2="${x0 + w}" y2="${revY}" stroke="#1a1a1a" stroke-width="0.5"/>`);
+  parts.push(`<line x1="${revDiv1}" y1="${revY}" x2="${revDiv1}" y2="${y0 + h}" stroke="#bbb" stroke-width="0.3"/>`);
+  parts.push(`<line x1="${revDiv2}" y1="${revY}" x2="${revDiv2}" y2="${y0 + h}" stroke="#bbb" stroke-width="0.3"/>`);
+  parts.push(`<line x1="${x0}" y1="${revY + subH}" x2="${x0 + w}" y2="${revY + subH}" stroke="#bbb" stroke-width="0.3"/>`);
+  parts.push(text(x0 + 13, revY + subH - 1.6, 'REV', { size: 2.2, weight: 'bold' }));
+  parts.push(text(x0 + 64, revY + subH - 1.6, 'DATE', { size: 2.2, weight: 'bold' }));
+  parts.push(text(revDiv2 + 5, revY + subH - 1.6, 'DESCRIPTION', { size: 2.2, weight: 'bold', anchor: 'start' }));
+  const entryY = revY + subH + subH / 2 + 0.9;
+  parts.push(text(x0 + 13, entryY, String(project.revision), { size: 2.6 }));
+  parts.push(text(x0 + 64, entryY, String(project.date), { size: 2.6 }));
+  parts.push(
+    text(revDiv2 + 5, entryY, String(project.revDescription || 'INITIAL ISSUE'), { size: 2.6, anchor: 'start' })
+  );
   parts.push(`<line x1="${x0}" y1="${y0 + h}" x2="${x0 + w}" y2="${y0 + h}" stroke="#1a1a1a" stroke-width="0.6"/>`);
   return parts.join('\n');
 }
 
-function renderSheet(cfg, layout, sheetNumber) {
+/* ============================== Multi-sheet ============================== */
+
+/**
+ * Single-letter band code for a sorted-area band index (0 -> 'A', 1 -> 'B').
+ * Keeps connector IDs compact and stable under the OPC-A-...-B-...-seq shape.
+ */
+function areaBandCode(areaIndex) {
+  return String.fromCharCode(65 + (Math.max(0, areaIndex) % 26));
+}
+
+/**
+ * Numeric token for an area ("A-20" -> "20"), falling back to its order field
+ * and finally to "1". Pure function of the area object — deterministic.
+ */
+function areaNumberToken(area) {
+  const m = /(\d+)/.exec(String((area && area.id) || ''));
+  if (m) return m[1];
+  const order = Number(area && area.order);
+  return Number.isFinite(order) && !Number.isNaN(order) ? String(Math.round(order)) : '1';
+}
+
+/**
+ * Ids connect the two halved halves of a cross-area line:
+ * OPC-<fromBandLetter>-<fromAreaNumber>-<toBandLetter>-<toAreaNumber>-<seq>
+ * e.g. "OPC-A-10-B-20-3" for the 3rd cross-area run, A-10 -> A-20.
+ */
+function offPageConnectorId(fromIndex, fromArea, toIndex, toArea, seq) {
+  return `OPC-${areaBandCode(fromIndex)}-${areaNumberToken(fromArea)}-` +
+    `${areaBandCode(toIndex)}-${areaNumberToken(toArea)}-${seq}`;
+}
+
+/**
+ * Classify every routable line as intra-area (drawn on exactly one sheet) or
+ * cross-area (rendered as an off-page connector on both bridging sheets).
+ * Sequence numbers follow cfg.lines order — deterministic.
+ */
+function classifyLines(cfg, layout, bandIndexByTag) {
+  const cross = [];
+  let seq = 0;
+  for (const ln of cfg.lines) {
+    const fromIdx = bandIndexByTag.get(ln.from && ln.from.tag);
+    const toIdx = bandIndexByTag.get(ln.to && ln.to.tag);
+    if (fromIdx === undefined || toIdx === undefined || fromIdx === toIdx) continue;
+    seq += 1;
+    const fromArea = layout.sortedAreas[fromIdx];
+    const toArea = layout.sortedAreas[toIdx];
+    cross.push({
+      id: offPageConnectorId(fromIdx, fromArea, toIdx, toArea, seq),
+      seq,
+      lineNumber: ln.lineNumber,
+      fromIndex: fromIdx,
+      toIndex: toIdx,
+      fromArea: fromArea.id || '',
+      toArea: toArea.id || ''
+    });
+  }
+  return cross;
+}
+
+/**
+ * Build the per-sheet filtered view handed to renderSheet. Coordinates are
+ * never recomputed here: the view keeps the global placed geometry and only
+ * narrows which entries this sheet draws.
+ */
+function buildSheetView(layout, bandIndexByTag, area, areaIndex, crossArea, lineEndsByNumber) {
+  const eqHere = layout.equip.filter((eq) => bandIndexByTag.get(eq.tag) === areaIndex);
+  const tagSet = new Set(eqHere.map((eq) => eq.tag));
+
+  // Lines with BOTH endpoints on this sheet draw here in full.
+  const lineLayouts = [];
+  const sheetLineNumbers = new Set();
+  for (const l of layout.lineLayouts) {
+    const fromTag = l.config.from && l.config.from.tag;
+    const toTag = l.config.to && l.config.to.tag;
+    if (tagSet.has(fromTag) && tagSet.has(toTag)) {
+      lineLayouts.push(l);
+      sheetLineNumbers.add(l.config.lineNumber);
+    }
+  }
+
+  // Off-page connectors: every cross-area line touching this area. Each one
+  // appears on BOTH sheets it bridges, once outbound and once inbound.
+  const offPageLinks = crossArea
+    .filter((c) => c.fromIndex === areaIndex || c.toIndex === areaIndex)
+    .map((c) => ({
+      id: c.id,
+      lineNumber: c.lineNumber,
+      fromArea: c.fromArea,
+      toArea: c.toArea,
+      direction: c.fromIndex === areaIndex ? 'to' : 'from',
+      counterpartArea: c.fromIndex === areaIndex ? c.toArea : c.fromArea,
+      counterpartIndex: c.fromIndex === areaIndex ? c.toIndex : c.fromIndex,
+      edgeBandIndex: Math.max(areaIndex, c.fromIndex === areaIndex ? c.toIndex : c.fromIndex)
+    }));
+
+  // Valves: draw with the line they sit on. A valve on a cross-area line
+  // renders once, on the from-side sheet. A valve whose line the router
+  // skipped anchors on the sheet of one of its line endpoints (or sheet 1
+  // when no endpoint resolves) so it is never silently dropped.
+  const crossByLineNumber = new Map(crossArea.map((c) => [c.lineNumber, c]));
+  const valvesByTag = new Map();
+  for (const [tag, v] of layout.valvesByTag) {
+    const cross = crossByLineNumber.get(v.lineNumber);
+    if (cross) {
+      if (cross.fromIndex === areaIndex) valvesByTag.set(tag, v);
+      continue;
+    }
+    if (sheetLineNumbers.has(v.lineNumber)) {
+      valvesByTag.set(tag, v);
+      continue;
+    }
+    const ends = lineEndsByNumber.get(v.lineNumber);
+    const fromIdx = ends ? bandIndexByTag.get(ends.from) : undefined;
+    const toIdx = ends ? bandIndexByTag.get(ends.to) : undefined;
+    const anchorIdx = fromIdx !== undefined ? fromIdx : (toIdx !== undefined ? toIdx : 0);
+    if (anchorIdx === areaIndex) valvesByTag.set(tag, v);
+  }
+
+  // Instruments render beside their parent equipment, so they follow it.
+  const instrumentLayouts = layout.instrumentLayouts.filter(
+    (inst) => inst.parent && bandIndexByTag.get(inst.parent.tag) === areaIndex
+  );
+
+  // A control loop is drawn only when its sensor, controller and final
+  // element are all present on this sheet (final element matched by the
+  // same object identity the loop layout holds).
+  const sheetInsts = new Set(instrumentLayouts);
+  const loopLayouts = layout.loopLayouts.filter(
+    (lp) => sheetInsts.has(lp.sensor) && sheetInsts.has(lp.controller) && valvesByTag.get(lp.finalElementTag) === lp.finalEl
+  );
+
+  return {
+    equip: eqHere,
+    lineLayouts,
+    valvesByTag,
+    instrumentLayouts,
+    loopLayouts,
+    plotLeft: layout.plotLeft,
+    plotRight: layout.plotRight,
+    plotTop: layout.plotTop,
+    plotBottom: layout.plotBottom,
+    bandW: layout.bandW,
+    areaCount: layout.areaCount,
+    sortedAreas: [area],
+    sheetAreaIndices: [areaIndex],
+    offPageLinks
+  };
+}
+
+/**
+ * ISA-5.1 off-page connector: an arrowed stub at the band boundary facing the
+ * counterpart area, labelled with the connector ID, direction and the
+ * underlying process line number. Staggered down the sheet corner so
+ * connectors never collide with each other.
+ */
+function renderOffPageConnectors(view) {
+  const parts = [];
+  if (!Array.isArray(view.offPageLinks) || view.offPageLinks.length === 0) return '';
+  const plotTop = view.plotTop;
+  const plotBottom = view.plotBottom;
+  const rows = Math.max(1, Math.floor((plotBottom - plotTop - 80) / 15));
+  const stubLen = 26;
+  view.offPageLinks.forEach((op, i) => {
+    const row = i % rows;
+    const col = Math.floor(i / rows);
+    const y = plotTop + 34 + row * 15 + col * 6;
+    const bx = view.plotLeft + op.edgeBandIndex * view.bandW;
+    const toward = op.counterpartIndex > view.sheetAreaIndices[0] ? 1 : -1;
+    const inner = bx - toward * 3;
+    const outer = bx + toward * (3 + stubLen);
+    parts.push(`<line x1="${r(inner)}" y1="${r(y)}" x2="${r(outer)}" y2="${r(y)}" stroke="#1a1a1a" stroke-width="1.2"/>`);
+    // Arrowhead at the off-sheet end: pointing away on the sending sheet,
+    // into the band on the receiving sheet — flow reads outward/arriving.
+    parts.push(
+      `<polygon points="${r(outer)},${r(y)} ${r(outer - toward * 3.4)},${r(y - 2)} ${r(outer - toward * 3.4)},${r(y + 2)}" fill="#1a1a1a"/>`
+    );
+    const tx = outer - toward * 4;
+    const anchor = toward > 0 ? 'start' : 'end';
+    parts.push(text(tx, y - 4.2, op.id, { size: 2.8, weight: 'bold', anchor, fill: '#1a1a1a' }));
+    parts.push(
+      text(
+        tx,
+        y - 0.4,
+        `${op.direction === 'to' ? 'TO' : 'FROM'} ${op.counterpartArea}`,
+        { size: 2.2, anchor, fill: '#1a1a1a' }
+      )
+    );
+    parts.push(text(tx, y + 3.2, op.lineNumber, { size: 2.0, anchor, fill: '#1a1a1a' }));
+  });
+  return parts.join('\n');
+}
+
+/**
+ * Emit one sheet per sorted area. Rendering splits per area while the
+ * placement geometry stays global: each sheet draws its own area's
+ * equipment/lines/valves/instruments/loops plus off-page connectors for
+ * every cross-area line touching it.
+ * @returns {object} { sheets, connectorRegistry } — connectorRegistry is the
+ *   ID -> sheets index ({ id, lineNumber, fromArea, toArea, sheets }).
+ */
+function buildPIDSheets(cfg, layout) {
+  const sortedAreas = layout.sortedAreas;
+  const bandIndexByTag = new Map();
+  sortedAreas.forEach((area, ai) => {
+    for (const eqObj of area.equipment || []) {
+      if (!bandIndexByTag.has(eqObj.tag)) bandIndexByTag.set(eqObj.tag, ai);
+    }
+  });
+  const lineEndsByNumber = new Map();
+  for (const ln of cfg.lines) {
+    if (!lineEndsByNumber.has(ln.lineNumber)) {
+      lineEndsByNumber.set(ln.lineNumber, {
+        from: ln.from && ln.from.tag,
+        to: ln.to && ln.to.tag
+      });
+    }
+  }
+
+  const crossArea = classifyLines(cfg, layout, bandIndexByTag);
+  const total = sortedAreas.length;
+  const sheets = [];
+  sortedAreas.forEach((area, ai) => {
+    const view = buildSheetView(layout, bandIndexByTag, area, ai, crossArea, lineEndsByNumber);
+    const svg = renderSheet(cfg, view, ai + 1, total);
+    sheets.push({
+      sheetNumber: ai + 1,
+      sheetTitle: `P&ID — ${cfg.project.name} — Sheet ${ai + 1} of ${total} — ${area.name || area.id || ''}`,
+      format: 'A0',
+      widthMm: SHEET_W,
+      heightMm: SHEET_H,
+      scale: '1:50',
+      areaId: area.id || '',
+      areaName: area.name || '',
+      offPageLinks: view.offPageLinks.map((op) => ({
+        id: op.id,
+        lineNumber: op.lineNumber,
+        fromArea: op.fromArea,
+        toArea: op.toArea,
+        direction: op.direction
+      })),
+      svg
+    });
+  });
+
+  const connectorRegistry = crossArea.map((c) => ({
+    id: c.id,
+    lineNumber: c.lineNumber,
+    fromArea: c.fromArea,
+    toArea: c.toArea,
+    sheets: [c.fromIndex + 1, c.toIndex + 1]
+  }));
+  return { sheets, connectorRegistry };
+}
+
+function renderSheet(cfg, layout, sheetNumber, sheetCount) {
   const parts = [];
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" font-family="${FONT}" font-size="3">`
@@ -3596,11 +3943,12 @@ function renderSheet(cfg, layout, sheetNumber) {
   parts.push(renderEquipment(layout));
   parts.push(renderInstruments(layout));
   parts.push(renderLoops(layout));
+  parts.push(renderOffPageConnectors(layout));
   parts.push(legendSvg(cfg));
   parts.push(lineClassTableSvg(cfg));
   parts.push(streamTableSvg(cfg));
   parts.push(notesSvg());
-  parts.push(titleBlockSvg(cfg.project, sheetNumber));
+  parts.push(titleBlockSvg(cfg.project, sheetNumber, sheetCount));
   parts.push('</svg>');
   return parts.join('\n');
 }
@@ -3670,27 +4018,24 @@ class PIDEngine {
       }
     }
 
-    const schedule = buildSchedule(cfg, layout);
-
     if (validation.errors.length > 0) {
+      // No drawing set is emitted while any validation error stands.
+      // Schedule rows must never be fabricated from raw template
+      // coordinates: when the single global layout pass succeeded the
+      // rows carry placed coordinates; when it did not, the schedule is
+      // emitted empty rather than from unplaced positions.
+      const schedule = layout
+        ? buildSchedule(cfg, layout)
+        : { equipment: [], lines: [], instruments: [], valves: [], controlLoops: [] };
       return { success: false, sheets: [], schedule, validation };
     }
 
-    const sheetCount = 1;
-    const sheets = [];
-    const sheetTitle = `P&ID — ${cfg.project.name} — Sheet 1 of ${sheetCount}`;
-    const svg = renderSheet(cfg, layout, 1);
-    sheets.push({
-      sheetNumber: 1,
-      sheetTitle,
-      format: 'A0',
-      widthMm: SHEET_W,
-      heightMm: SHEET_H,
-      scale: '1:50',
-      svg
-    });
+    // One global placed layout feeds both the schedule and every sheet,
+    // so schedule rows and drawn symbols share the same coordinates.
+    const schedule = buildSchedule(cfg, layout);
+    const { sheets, connectorRegistry } = buildPIDSheets(cfg, layout);
 
-    return { success: true, sheets, schedule, validation, layout };
+    return { success: true, sheets, connectorRegistry, schedule, validation, layout };
   }
 
   /**

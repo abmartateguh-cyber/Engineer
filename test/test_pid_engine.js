@@ -97,17 +97,24 @@ function runPIDEngineTests() {
   const result = engine.createPID(template);
   const schedule = result.schedule;
 
-  run('createPID(template) returns a single A0 SVG sheet with clean validation', () => {
+  run('createPID(template) emits one A0 sheet per area with clean validation', () => {
     assert.strictEqual(result.success, true);
     assert(Array.isArray(result.sheets));
-    assert.strictEqual(result.sheets.length, 1);
-    const sheet = result.sheets[0];
-    assert.strictEqual(sheet.sheetNumber, 1);
-    assert.strictEqual(typeof sheet.svg, 'string');
-    assert(sheet.svg.trimStart().startsWith('<svg'));
-    assert(sheet.svg.trimEnd().endsWith('</svg>'));
-    assert.strictEqual(sheet.widthMm, 1189);
-    assert.strictEqual(sheet.heightMm, 841);
+    assert.strictEqual(result.sheets.length, template.areas.length);
+    result.sheets.forEach((sheet, i) => {
+      assert.strictEqual(sheet.sheetNumber, i + 1, `sheet ${i} numbering must be 1-based sequential`);
+      assert.strictEqual(typeof sheet.svg, 'string');
+      assert(sheet.svg.trimStart().startsWith('<svg'));
+      assert(sheet.svg.trimEnd().endsWith('</svg>'));
+      assert.strictEqual(sheet.widthMm, 1189);
+      assert.strictEqual(sheet.heightMm, 841);
+      assert(Array.isArray(sheet.offPageLinks));
+    });
+    assert.deepStrictEqual(
+      result.sheets.map((s) => s.areaId).sort(),
+      template.areas.map((a) => a.id).sort(),
+      'the sheet set must carry exactly the template areas'
+    );
     assert(Array.isArray(result.validation.errors));
     assert.strictEqual(result.validation.errors.length, 0);
   });
@@ -258,16 +265,19 @@ function runPIDEngineTests() {
     assert(comp, 'oilgas schedule missing compressor');
     assert(pump.y >= 24 && pump.y <= 640, `pump ${pump.tag} y=${pump.y} is off sheet`);
     assert(comp.y >= 24 && comp.y <= 640, `compressor ${comp.tag} y=${comp.y} is off sheet`);
-    assert(result.sheets[0].svg.includes(pump.tag), `SVG missing pump tag ${pump.tag}`);
-    assert(result.sheets[0].svg.includes(comp.tag), `SVG missing compressor tag ${comp.tag}`);
+    const pSheet = result.sheets.find((s0) => s0.areaId === pump.area);
+    const cSheet = result.sheets.find((s0) => s0.areaId === comp.area);
+    assert(pSheet && pSheet.svg.includes(pump.tag), `sheet missing pump tag ${pump.tag}`);
+    assert(cSheet && cSheet.svg.includes(comp.tag), `sheet missing compressor tag ${comp.tag}`);
   });
 
   run('LNG plant template creates valid P&ID with visible pumps, compressors, and H&MB table', () => {
     const lngTemplate = PIDEngine.lngPlantTemplate();
     const lngResult = engine.createPID(lngTemplate);
     assert.strictEqual(lngResult.success, true);
-    assert.strictEqual(lngResult.sheets.length, 1);
-    assertSvgWellFormed(lngResult.sheets[0].svg);
+    assert.strictEqual(lngResult.sheets.length, lngTemplate.areas.length);
+    for (const sh of lngResult.sheets) assertSvgWellFormed(sh.svg);
+    const merged = lngResult.sheets.map((sh) => sh.svg).join('\n');
 
     // Verify all 32 equipment items stay within plot bounds
     for (const eq of lngResult.schedule.equipment) {
@@ -281,9 +291,9 @@ function runPIDEngineTests() {
     assert.strictEqual(comps.length, 4, `expected 4 compressors in LNG plant, got ${comps.length}`);
 
     // Verify H&MB table and stream diamonds in SVG
-    assert(lngResult.sheets[0].svg.includes('HEAT &amp; MATERIAL BALANCE'), 'SVG missing H&MB stream table');
-    assert(lngResult.sheets[0].svg.includes('ISO 10628 / PIP PIC001'), 'SVG missing ISO 10628 standard subtitle');
-    assert(lngResult.sheets[0].svg.includes('barg'), 'SVG missing operating pressure callouts');
+    assert(merged.includes('HEAT &amp; MATERIAL BALANCE'), 'SVG missing H&MB stream table');
+    assert(merged.includes('ISO 10628 / PIP PIC001'), 'SVG missing ISO 10628 standard subtitle');
+    assert(merged.includes('barg'), 'SVG missing operating pressure callouts');
   });
 
   run('ProcessFlowsheetSolver evaluates PUMP unit operation with thermodynamic work and temperature rise', () => {
