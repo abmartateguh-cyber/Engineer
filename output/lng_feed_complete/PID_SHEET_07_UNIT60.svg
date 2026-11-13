@@ -8,8 +8,6 @@
 <line x1="286.9" y1="24" x2="286.9" y2="640" stroke="#aaa" stroke-width="0.5" stroke-dasharray="1.5 2.5"/>
 <line x1="547.5" y1="24" x2="547.5" y2="640" stroke="#aaa" stroke-width="0.5" stroke-dasharray="1.5 2.5"/>
 <text x="156.6" y="32" font-size="4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Propane Precooling Cycle (3 Stages)</text>
-<text x="417.2" y="32" font-size="4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Main Cryogenic Heat Exchanger (MCHE)</text>
-<text x="677.7" y="32" font-size="4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Cryogenic Expansion &amp; Rundown</text>
 <polyline points="105,89 91,89 91,211 103,211" stroke="#111827" stroke-width="1.5" fill="none"/>
 <polygon points="88.9,145.8 91,152.2 93.1,145.8" fill="#111827"/>
 <text x="91" y="147.4" font-size="2.8" font-weight="normal" text-anchor="middle" fill="#1f2937" transform="rotate(90 91 147.4)">L-6001-24-SS-600-C</text>
@@ -28,26 +26,6 @@
 <polygon points="162,399.2 166.5,402.7 162,406.2 157.5,402.7" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
 <text x="162" y="403.6" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">603</text>
 <text x="162" y="397.2" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#006699" transform="rotate(90 162 397.2)">58 barg | -10 °C | 565 t/h</text>
-<polyline points="148,454 162,454 162,89 363,89" stroke="#111827" stroke-width="1.5" fill="none"/>
-<polygon points="164.1,181.2 162,174.8 159.9,181.2" fill="#111827"/>
-<text x="162" y="268.9" font-size="2.8" font-weight="normal" text-anchor="middle" fill="#1f2937" transform="rotate(90 162 268.9)">L-6004-24-SS-600-C</text>
-<polygon points="162,187.3 166.5,190.8 162,194.3 157.5,190.8" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
-<text x="162" y="191.7" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">604</text>
-<text x="162" y="275.7" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#006699" transform="rotate(90 162 275.7)">57.5 barg | -35 °C | 565 t/h</text>
-<polyline points="408,92 606,92" stroke="#111827" stroke-width="1.5" fill="none"/>
-<polygon points="503.8,91.1 510.2,89 503.8,86.9" fill="#111827"/>
-<text x="507" y="86.4" font-size="2.8" font-weight="normal" text-anchor="middle" fill="#1f2937">L-6005-24-SS-150-C</text>
-<polygon points="494.2,85.5 498.7,89 494.2,92.5 489.7,89" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
-<text x="494.2" y="89.9" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">605</text>
-<text x="507" y="93.2" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#006699">1.15 barg | -162 °C | 520.8 t/h</text>
-<polyline points="686,95 700,95 700,581 626,581" stroke="#111827" stroke-width="1.5" fill="none"/>
-<polygon points="697.9,358.8 700,365.2 702.1,358.8" fill="#111827"/>
-<text x="700" y="329.4" font-size="2.8" font-weight="normal" text-anchor="middle" fill="#1f2937" transform="rotate(90 700 329.4)">L-6006-24-SS-150-C</text>
-<polygon points="700,345.7 704.5,349.2 700,352.7 695.5,349.2" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
-<text x="700" y="350.1" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">606</text>
-<text x="700" y="336.2" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#006699" transform="rotate(90 700 336.2)">1.15 barg | -162 °C | 520.8 t/h</text>
-<circle cx="162" cy="211" r="1.2" fill="#1a1a1a"/>
-<circle cx="162" cy="332" r="1.2" fill="#1a1a1a"/>
 <g transform="translate(91,113.4) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
@@ -68,7 +46,7 @@
 </g>
 <text x="91" y="173.6" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-6001B</text>
 <text x="91" y="198.1" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; LO</text>
-<g transform="translate(162,454) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+<g transform="translate(256,454) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
   <path d="M-4.5 7 L4.5 7 L0 0 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M0 0 L7 -4.5 L7 4.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="0" y1="0" x2="0" y2="-4" stroke="#1a1a1a" stroke-width="1.0"/>
@@ -78,91 +56,8 @@
   <line x1="0" y1="0" x2="0" y2="-4" stroke-width="1.0"/>
   <path d="M0 -4 L-2.5 -6 L2.5 -8 L-2.5 -10 L2.5 -12 L0 -14" fill="none" stroke-width="1.1"/>
 </g>
-<text x="162" y="441" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">PSV-6001</text>
-<text x="162" y="465.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">8&quot; Set: 55 barg</text>
-<g transform="translate(437.7,89) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke="#1a1a1a" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke="#1a1a1a" stroke-width="1.8"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
-</g>
-<text x="437.7" y="76" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-6005A</text>
-<text x="437.7" y="100.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; LO</text>
-<g transform="translate(507,89) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <path d="M-5 -13 A5 5 0 0 1 5 -13 Z" fill="#ffffff" stroke-width="1.1"/>
-  <line x1="-5" y1="-13" x2="5" y2="-13" stroke-width="1.1"/>
-  <path d="M-2 -7 L2 -7 L0 -9.5 Z" fill="#1a1a1a"/>
-</g>
-<text x="507" y="76" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">JT-6001</text>
-<text x="507" y="100.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; FC</text>
-<g transform="translate(566.4,89) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke="#1a1a1a" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke="#1a1a1a" stroke-width="1.8"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
-</g>
-<text x="566.4" y="76" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-6005B</text>
-<text x="566.4" y="100.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; LO</text>
-<g transform="translate(590.2,89) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-9 -4 L-2 0 L-9 4 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.0"/>
-  <path d="M9 -4 L2 0 L9 4 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.0"/>
-  <line x1="0" y1="0" x2="0" y2="6" stroke="#1a1a1a" stroke-width="1.0"/>
-  <path d="M-3 6 L3 6 L0 9.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.9"/>
-  <line x1="-3" y1="11" x2="3" y2="11" stroke="#1a1a1a" stroke-width="1.2"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
-</g>
-<text x="590.2" y="76" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BSV-6005</text>
-<text x="590.2" y="100.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">2&quot; NC</text>
-<g transform="translate(700,161.9) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke="#1a1a1a" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke="#1a1a1a" stroke-width="1.8"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
-</g>
-<text x="700" y="148.9" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-6006A</text>
-<text x="700" y="173.4" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; LO</text>
-<g transform="translate(700,332) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <line x1="0" y1="0" x2="0" y2="-8" stroke="#1a1a1a" stroke-width="1.0"/>
-  <rect x="-4.5" y="-15" width="9" height="7" rx="1" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <text x="0" y="-10.2" font-size="3.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">S</text>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <path d="M-4 -14 L4 -14 L0 -7 Z" fill="#1a1a1a"/>
-</g>
-<text x="700" y="319" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">ESDV-6001</text>
-<text x="700" y="343.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; FC</text>
-<g transform="translate(700,477.8) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke="#1a1a1a" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke="#1a1a1a" stroke-width="1.8"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
-</g>
-<text x="700" y="464.8" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-6006B</text>
-<text x="700" y="489.3" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">24&quot; LO</text>
-<g transform="translate(700,536.1) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <path d="M-9 -4 L-2 0 L-9 4 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.0"/>
-  <path d="M9 -4 L2 0 L9 4 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.0"/>
-  <line x1="0" y1="0" x2="0" y2="6" stroke="#1a1a1a" stroke-width="1.0"/>
-  <path d="M-3 6 L3 6 L0 9.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.9"/>
-  <line x1="-3" y1="11" x2="3" y2="11" stroke="#1a1a1a" stroke-width="1.2"/>
-  <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
-  <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
-</g>
-<text x="700" y="523.1" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BSV-6006</text>
-<text x="700" y="547.6" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">2&quot; NC</text>
+<text x="256" y="441" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">PSV-6001</text>
+<text x="256" y="465.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">8&quot; Set: 55 barg</text>
 <g transform="translate(125.4,89)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
   <polygon points="-16,-12 8,-12 18,0 8,12 -16,12" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
   <line x1="-16" y1="-14" x2="-16" y2="14" stroke="#1a1a1a" stroke-width="2.6"/>
@@ -214,87 +109,16 @@
   <circle cx="104.4" cy="575" r="1.3"/>
   <circle cx="146.4" cy="575" r="1.3"/>
 </g>
-<g transform="translate(385.9,89)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <circle cx="0" cy="0" r="12"/>
-  <path d="M-12 0 L-6 0 L-6 -6 L-2 -6 L-2 0 L2 0 L2 6 L6 6 L6 0 L12 0" fill="none"/>
-</g>
-<text x="385.9" y="111" font-size="3.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a">E-6005</text>
-<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
-  <circle cx="363.4" cy="89" r="1.3"/>
-  <circle cx="408.4" cy="89" r="1.3"/>
-  <circle cx="385.9" cy="74" r="1.3"/>
-  <circle cx="385.9" cy="104" r="1.3"/>
-</g>
-<g transform="translate(385.9,575)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <circle cx="0" cy="0" r="15"/>
-  <path d="M-12 -9 L6 -9 L14 0 L6 9 L-12 9 Z"/>
-  <line x1="15" y1="-5" x2="21" y2="-5"/>
-  <line x1="15" y1="5" x2="21" y2="5"/>
-  <line x1="-21" y1="0" x2="-15" y2="0"/>
-</g>
-<text x="385.9" y="603" font-size="3.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a">K-6002</text>
-<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
-  <circle cx="364.9" cy="575" r="1.3"/>
-  <circle cx="406.9" cy="575" r="1.3"/>
-</g>
-<g transform="translate(646.5,89)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <ellipse cx="-40" cy="0" rx="8" ry="14"/>
-  <ellipse cx="40" cy="0" rx="8" ry="14"/>
-  <line x1="-40" y1="-14" x2="40" y2="-14"/>
-  <line x1="-40" y1="14" x2="40" y2="14"/>
-  <path d="M-24 14 L-18 20 L-30 20 Z"/>
-  <path d="M24 14 L30 20 L18 20 Z"/>
-</g>
-<text x="646.5" y="114" font-size="3.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a">V-6001</text>
-<text x="646.5" y="67" font-size="2.2" font-weight="normal" text-anchor="middle" fill="#666">horizontal vessel</text>
-<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
-  <circle cx="606.5" cy="89" r="1.3"/>
-  <circle cx="686.5" cy="89" r="1.3"/>
-  <circle cx="646.5" cy="71" r="1.3"/>
-</g>
-<g transform="translate(646.5,575)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
-  <polygon points="-16,-12 8,-12 18,0 8,12 -16,12" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
-  <line x1="-16" y1="-14" x2="-16" y2="14" stroke="#1a1a1a" stroke-width="2.6"/>
-  <line x1="8" y1="-12" x2="8" y2="12" stroke="#1a1a1a" stroke-width="0.8" stroke-dasharray="1 1.5"/>
-</g>
-<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
-  <circle cx="626.5" cy="575" r="1.3"/>
-</g>
-<text x="646.5" y="556" font-size="2.8" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BL-6001</text>
-<text x="644.5" y="573.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#0f172a">TO UNIT 70 STORAG</text>
-<text x="644.5" y="579.5" font-size="2" font-weight="bold" text-anchor="middle" fill="#2563eb">DWG: PID-U70-001</text>
-<text x="646.5" y="596" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">LNG Rundown to Unit 70 Storage Tanks</text>
-<g transform="translate(420.4,68)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
-  <circle cx="0" cy="0" r="4"/>
-  <line x1="-4" y1="0" x2="4" y2="0"/>
-  <text x="0" y="-1.0" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">TT</text>
-  <text x="0" y="3.4" font-size="2.2" text-anchor="middle" fill="#1a1a1a">6001</text>
-</g>
-<text x="425.9" y="68.9" font-size="2.2" font-weight="normal" text-anchor="start" fill="#333">TT-6001</text>
-<g transform="translate(430.4,81)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
-  <rect x="-4.5" y="-4.5" width="9" height="9"/>
-  <line x1="-4.5" y1="0" x2="4.5" y2="0"/>
-  <text x="0" y="-1.0" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">TIC</text>
-  <text x="0" y="3.4" font-size="2.2" text-anchor="middle" fill="#1a1a1a">6001</text>
-</g>
-<text x="435.9" y="81.9" font-size="2.2" font-weight="normal" text-anchor="start" fill="#333">TIC-6001</text>
-<g transform="translate(698.5,65)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
-  <circle cx="0" cy="0" r="4"/>
-  <line x1="-4" y1="0" x2="4" y2="0"/>
-  <text x="0" y="-1.0" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">FT</text>
-  <text x="0" y="3.4" font-size="2.2" text-anchor="middle" fill="#1a1a1a">6001</text>
-</g>
-<text x="704" y="65.9" font-size="2.2" font-weight="normal" text-anchor="start" fill="#333">FT-6001</text>
-<line x1="420.4" y1="68" x2="430.4" y2="81" stroke="#1a1a1a" stroke-width="0.7"/>
-<line x1="425.8" y1="72.2" x2="423.1" y2="74.3" stroke="#1a1a1a" stroke-width="0.7"/>
-<line x1="427.7" y1="74.7" x2="425" y2="76.8" stroke="#1a1a1a" stroke-width="0.7"/>
-<text x="425.4" y="65.6" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">PNEUMATIC SIGNAL</text>
-<line x1="430.4" y1="81" x2="507" y2="89" stroke="#1a1a1a" stroke-width="0.7"/>
-<line x1="467.3" y1="83.1" x2="466.9" y2="86.5" stroke="#1a1a1a" stroke-width="0.7"/>
-<line x1="470.5" y1="83.5" x2="470.1" y2="86.9" stroke="#1a1a1a" stroke-width="0.7"/>
+
+
+<line x1="283.9" y1="58" x2="315.9" y2="58" stroke="#1a1a1a" stroke-width="1.2"/>
+<polygon points="315.9,58 312.5,56 312.5,60" fill="#1a1a1a"/>
+<text x="311.9" y="53.8" font-size="2.8" font-weight="bold" text-anchor="start" fill="#1a1a1a">OPC-A-601-B-602-1</text>
+<text x="311.9" y="57.6" font-size="2.2" font-weight="normal" text-anchor="start" fill="#1a1a1a">TO A-602</text>
+<text x="311.9" y="61.2" font-size="2" font-weight="normal" text-anchor="start" fill="#1a1a1a">L-6004-24-SS-600-C</text>
 <rect x="20" y="650" width="380" height="170" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>
 <text x="30" y="659" font-size="3.2" font-weight="bold" text-anchor="start" fill="#1a1a1a">EQUIPMENT SYMBOLS</text>
-<line x1="210" y1="654" x2="210" y2="816" stroke="#cbd5e1" stroke-width="0.8"/>
+<line x1="210" y1="654" x2="210" y2="796" stroke="#cbd5e1" stroke-width="0.8"/>
 <text x="220" y="659" font-size="3.2" font-weight="bold" text-anchor="start" fill="#003366">VALVE &amp; PIPING SYMBOL KEY (ISA-5.1)</text>
 <g transform="translate(34,674.5) scale(0.20)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
   <polygon points="-16,-12 8,-12 18,0 8,12 -16,12" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
@@ -324,13 +148,13 @@
   <path d="M24 14 L30 20 L18 20 Z"/>
 </g>
 <text x="133" y="688.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1a1a1a">horizontal vessel</text>
-<g transform="translate(228,672) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<g transform="translate(228,672) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <circle cx="0" cy="0" r="2.6" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
 </g>
 <text x="248" y="673.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Ball Valve (Full Bore, ISA-5.1)</text>
-<g transform="translate(228,687.5) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<g transform="translate(228,685) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="0" y1="0" x2="0" y2="-7" stroke="#1a1a1a" stroke-width="1.0"/>
@@ -338,13 +162,13 @@
   <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
   <line x1="-5" y1="-7" x2="5" y2="-7" stroke-width="1.8"/>
 </g>
-<text x="248" y="688.7" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Manual Gate Valve (Handwheel, LO)</text>
-<g transform="translate(228,703) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="686.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Manual Gate Valve (Handwheel, LO)</text>
+<g transform="translate(228,698) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="0" y1="-5.5" x2="0" y2="5.5" stroke="#1a1a1a" stroke-width="1.6"/>
 </g>
-<text x="248" y="704.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Check Valve (Non-Return Swing)</text>
-<g transform="translate(228,718.5) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="699.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Check Valve (Non-Return Swing)</text>
+<g transform="translate(228,711) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-4.5 7 L4.5 7 L0 0 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M0 0 L7 -4.5 L7 4.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="0" y1="0" x2="0" y2="-4" stroke="#1a1a1a" stroke-width="1.0"/>
@@ -354,16 +178,16 @@
   <line x1="0" y1="0" x2="0" y2="-4" stroke-width="1.0"/>
   <path d="M0 -4 L-2.5 -6 L2.5 -8 L-2.5 -10 L2.5 -12 L0 -14" fill="none" stroke-width="1.1"/>
 </g>
-<text x="248" y="719.7" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Pressure Safety Relief Valve (API 520)</text>
-<g transform="translate(228,734) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="712.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Pressure Safety Relief Valve (API 520)</text>
+<g transform="translate(228,724) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-9 -4 L-2 0 L-9 4 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.0"/>
   <path d="M9 -4 L2 0 L9 4 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.0"/>
   <line x1="0" y1="0" x2="0" y2="6" stroke="#1a1a1a" stroke-width="1.0"/>
   <path d="M-3 6 L3 6 L0 9.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.9"/>
   <line x1="-3" y1="11" x2="3" y2="11" stroke="#1a1a1a" stroke-width="1.2"/>
 </g>
-<text x="248" y="735.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Bleed Safety Valve / DBB Station</text>
-<g transform="translate(228,749.5) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="725.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Bleed Safety Valve / DBB Station</text>
+<g transform="translate(228,737) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="0" y1="0" x2="0" y2="-7" stroke-width="1.0"/>
@@ -371,21 +195,21 @@
   <line x1="-5" y1="-13" x2="5" y2="-13" stroke-width="1.1"/>
   <path d="M-2 -7 L2 -7 L0 -9.5 Z" fill="#1a1a1a"/>
 </g>
-<text x="248" y="750.7" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Control Valve (Pneumatic Fail-Close)</text>
-<g transform="translate(228,765) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="738.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Control Valve (Pneumatic Fail-Close)</text>
+<g transform="translate(228,750) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="-3" y1="4" x2="3" y2="-4" stroke="#1a1a1a" stroke-width="1.8"/>
 </g>
-<text x="248" y="766.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Butterfly Throttle Valve</text>
-<g transform="translate(228,780.5) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="751.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Butterfly Throttle Valve</text>
+<g transform="translate(228,763) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <circle cx="-4" cy="0" r="3.2" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <circle cx="4" cy="0" r="3.2" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="-4" y1="-3.2" x2="4" y2="-3.2" stroke="#1a1a1a" stroke-width="1.0"/>
   <line x1="-4" y1="3.2" x2="4" y2="3.2" stroke="#1a1a1a" stroke-width="1.0"/>
 </g>
-<text x="248" y="781.7" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Spectacle Blind (Open / Blind)</text>
-<g transform="translate(228,796) scale(0.7)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+<text x="248" y="764.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Spectacle Blind (Open / Blind)</text>
+<g transform="translate(228,776) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
   <path d="M-8 -5 L0 0 L-8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <path d="M8 -5 L0 0 L8 5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
   <line x1="0" y1="0" x2="0" y2="-8" stroke="#1a1a1a" stroke-width="1.0"/>
@@ -395,13 +219,26 @@
   <rect x="-4" y="-14" width="8" height="6" fill="#ffffff" stroke-width="1.1"/>
   <text x="0" y="-9.8" font-size="3.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">S</text>
 </g>
-<text x="248" y="797.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Emergency Shutdown Valve (ESV / Solenoid)</text>
-<g transform="translate(228,811.5) scale(0.5)" stroke="#1a1a1a" stroke-width="1.4" fill="none">
+<text x="248" y="777.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Emergency Shutdown Valve (ESV / Solenoid)</text>
+<g transform="translate(228,789) scale(0.5)" stroke="#1a1a1a" stroke-width="1.4" fill="none">
   <polygon points="-16,-12 8,-12 18,0 8,12 -16,12" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3"/>
   <line x1="-16" y1="-14" x2="-16" y2="14" stroke="#1a1a1a" stroke-width="2.6"/>
   <line x1="8" y1="-12" x2="8" y2="12" stroke="#1a1a1a" stroke-width="0.8" stroke-dasharray="1 1.5"/>
 </g>
-<text x="248" y="812.7" font-size="2.3" font-weight="bold" text-anchor="start" fill="#1f2937">Off-Page Continuation Chevron (ISO 10628)</text>
+<text x="248" y="790.2" font-size="2.3" font-weight="bold" text-anchor="start" fill="#1f2937">Off-Page Continuation Chevron (ISO 10628)</text>
+<line x1="24" y1="796" x2="396" y2="796" stroke="#1a1a1a" stroke-width="0.5"/>
+<text x="30" y="802.5" font-size="3.2" font-weight="bold" text-anchor="start" fill="#003366">SIGNAL FAMILIES (ISA-5.1)</text>
+<line x1="36" y1="809.5" x2="52" y2="809.5" stroke="#1a1a1a" stroke-width="0.7"/>
+<line x1="42.4" y1="807.8" x2="42.4" y2="811.2" stroke="#1a1a1a" stroke-width="0.7"/>
+<line x1="45.6" y1="807.8" x2="45.6" y2="811.2" stroke="#1a1a1a" stroke-width="0.7"/>
+<text x="44" y="807.1" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">PNEUMATIC SIGNAL</text>
+<line x1="162" y1="809.5" x2="178" y2="809.5" stroke="#1a1a1a" stroke-width="0.7" stroke-dasharray="2.2 1.6"/>
+<text x="170" y="807.1" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">ELECTRIC SIGNAL</text>
+<line x1="288" y1="809.5" x2="304" y2="809.5" stroke="#1a1a1a" stroke-width="0.7"/>
+<circle cx="292" cy="809.5" r="1.5" fill="none"/>
+<circle cx="296" cy="809.5" r="1.5" fill="none"/>
+<circle cx="300" cy="809.5" r="1.5" fill="none"/>
+<text x="296" y="807.1" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">DATA LINK</text>
 <rect x="410" y="650" width="398" height="60" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>
 <text x="420" y="659" font-size="3.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">LINE CLASSES</text>
 <line x1="418" y1="668" x2="800" y2="668" stroke="#1a1a1a" stroke-width="0.5"/>
@@ -488,64 +325,78 @@
 <text x="1148" y="116.8" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">0.00</text>
 <text x="820" y="504" font-size="2" font-weight="normal" text-anchor="start" fill="#64748b">Notes: Operating conditions at 100% design throughput (MCR). Thermo calculated via Peng-Robinson PR-78.</text>
 <rect x="810" y="518" width="359" height="158" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>
-<text x="820" y="527" font-size="3.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">NOTES</text>
-<circle cx="822" cy="538.5" r="1.2" fill="#1a1a1a"/>
-<text x="830" y="540" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">SYMBOLOGY PER ISA-5.1 / ISO 14617</text>
-<circle cx="822" cy="552.5" r="1.2" fill="#1a1a1a"/>
-<text x="830" y="554" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">NOMINAL SIZES IN INCHES</text>
-<circle cx="822" cy="566.5" r="1.2" fill="#1a1a1a"/>
-<text x="830" y="568" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">INSTRUMENT LOCATIONS: FIELD/LOCAL/PANEL/DCS</text>
-<circle cx="822" cy="580.5" r="1.2" fill="#1a1a1a"/>
-<text x="830" y="582" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">All PSV set pressures are design basis values; verification required before fabrication</text>
+<text x="820" y="527" font-size="3.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">STANDARD NOTES</text>
+<text x="821" y="540" font-size="2.6" font-weight="bold" text-anchor="start" fill="#003366">1.</text>
+<text x="832" y="540" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">SYMBOLOGY PER ISA-5.1 / ISO 14617</text>
+<text x="821" y="554" font-size="2.6" font-weight="bold" text-anchor="start" fill="#003366">2.</text>
+<text x="832" y="554" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">NOMINAL SIZES IN INCHES</text>
+<text x="821" y="568" font-size="2.6" font-weight="bold" text-anchor="start" fill="#003366">3.</text>
+<text x="832" y="568" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">INSTRUMENT LOCATIONS: FIELD/LOCAL/PANEL/DCS</text>
+<text x="821" y="582" font-size="2.6" font-weight="bold" text-anchor="start" fill="#003366">4.</text>
+<text x="832" y="582" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">All PSV set pressures are design basis values; verification required before fabrication</text>
 <rect x="810" y="680" width="359" height="141" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="1.0"/>
 <text x="989.5" y="688" font-size="3.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">OmniEng P&amp;ID</text>
 <line x1="810" y1="696" x2="1169" y2="696" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="701.9" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Project Name</text>
-<line x1="915" y1="696" x2="915" y2="706.3" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="701.9" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">Unit 60 - C3MR Liquefaction &amp; Refrigeration</text>
-<line x1="810" y1="706.3" x2="1169" y2="706.3" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="712.2" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Project Number</text>
-<line x1="915" y1="706.3" x2="915" y2="716.5" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="712.2" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">LNG-FEED-U60</text>
-<line x1="810" y1="716.5" x2="1169" y2="716.5" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="722.4" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Client</text>
-<line x1="915" y1="716.5" x2="915" y2="726.8" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="722.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
-<line x1="810" y1="726.8" x2="1169" y2="726.8" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="732.7" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Location</text>
-<line x1="915" y1="726.8" x2="915" y2="737" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="732.7" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
-<line x1="810" y1="737" x2="1169" y2="737" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="742.9" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Document Number</text>
-<line x1="915" y1="737" x2="915" y2="747.3" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="742.9" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">LNG-FEED-U60-PID-1</text>
-<line x1="810" y1="747.3" x2="1169" y2="747.3" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="753.2" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Revision</text>
-<line x1="915" y1="747.3" x2="915" y2="757.5" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="753.2" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">0</text>
-<line x1="810" y1="757.5" x2="1169" y2="757.5" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="763.4" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Date</text>
-<line x1="915" y1="757.5" x2="915" y2="767.8" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="763.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">2026-11-06</text>
-<line x1="810" y1="767.8" x2="1169" y2="767.8" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="773.7" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Drawn</text>
-<line x1="915" y1="767.8" x2="915" y2="778" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="773.7" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
-<line x1="810" y1="778" x2="1169" y2="778" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="783.9" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Checked</text>
-<line x1="915" y1="778" x2="915" y2="788.3" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="783.9" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
-<line x1="810" y1="788.3" x2="1169" y2="788.3" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="794.2" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Approved</text>
-<line x1="915" y1="788.3" x2="915" y2="798.5" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="794.2" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
-<line x1="810" y1="798.5" x2="1169" y2="798.5" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="804.4" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Scale</text>
-<line x1="915" y1="798.5" x2="915" y2="808.8" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="804.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">1:50</text>
-<line x1="810" y1="808.8" x2="1169" y2="808.8" stroke="#bbb" stroke-width="0.3"/>
-<text x="816" y="814.7" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Sheet</text>
-<line x1="915" y1="808.8" x2="915" y2="819" stroke="#bbb" stroke-width="0.3"/>
-<text x="921" y="814.7" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">Sheet 1 of 1</text>
+<text x="816" y="701" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Project Name</text>
+<line x1="915" y1="696" x2="915" y2="704.4" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="701" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">Unit 60 - C3MR Liquefaction &amp; Refrigeration</text>
+<line x1="810" y1="704.4" x2="1169" y2="704.4" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="709.4" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Project Number</text>
+<line x1="915" y1="704.4" x2="915" y2="712.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="709.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">LNG-FEED-U60</text>
+<line x1="810" y1="712.8" x2="1169" y2="712.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="717.8" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Client</text>
+<line x1="915" y1="712.8" x2="915" y2="721.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="717.8" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="721.2" x2="1169" y2="721.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="726.1" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Location</text>
+<line x1="915" y1="721.2" x2="915" y2="729.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="726.1" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="729.5" x2="1169" y2="729.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="734.5" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Document Number</text>
+<line x1="915" y1="729.5" x2="915" y2="737.9" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="734.5" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">LNG-FEED-U60-PID-1</text>
+<line x1="810" y1="737.9" x2="1169" y2="737.9" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="742.9" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Revision</text>
+<line x1="915" y1="737.9" x2="915" y2="746.3" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="742.9" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">0</text>
+<line x1="810" y1="746.3" x2="1169" y2="746.3" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="751.3" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Date</text>
+<line x1="915" y1="746.3" x2="915" y2="754.7" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="751.3" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">2026-11-06</text>
+<line x1="810" y1="754.7" x2="1169" y2="754.7" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="759.7" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Drawn</text>
+<line x1="915" y1="754.7" x2="915" y2="763.1" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="759.7" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="763.1" x2="1169" y2="763.1" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="768.1" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Checked</text>
+<line x1="915" y1="763.1" x2="915" y2="771.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="768.1" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="771.5" x2="1169" y2="771.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="776.5" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Approved</text>
+<line x1="915" y1="771.5" x2="915" y2="779.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="776.5" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="779.8" x2="1169" y2="779.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="784.8" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Size</text>
+<line x1="915" y1="779.8" x2="915" y2="788.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="784.8" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">A0</text>
+<line x1="810" y1="788.2" x2="1169" y2="788.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="793.2" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Scale</text>
+<line x1="915" y1="788.2" x2="915" y2="796.6" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="793.2" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">1:50</text>
+<line x1="810" y1="796.6" x2="1169" y2="796.6" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="801.6" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Sheet</text>
+<line x1="915" y1="796.6" x2="915" y2="805" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="801.6" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">Sheet 1 of 3</text>
+<line x1="810" y1="807" x2="1169" y2="807" stroke="#1a1a1a" stroke-width="0.5"/>
+<line x1="836" y1="807" x2="836" y2="821" stroke="#bbb" stroke-width="0.3"/>
+<line x1="912" y1="807" x2="912" y2="821" stroke="#bbb" stroke-width="0.3"/>
+<line x1="810" y1="814" x2="1169" y2="814" stroke="#bbb" stroke-width="0.3"/>
+<text x="823" y="812.4" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">REV</text>
+<text x="874" y="812.4" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">DATE</text>
+<text x="917" y="812.4" font-size="2.2" font-weight="bold" text-anchor="start" fill="#1a1a1a">DESCRIPTION</text>
+<text x="823" y="818.4" font-size="2.6" font-weight="normal" text-anchor="middle" fill="#1a1a1a">0</text>
+<text x="874" y="818.4" font-size="2.6" font-weight="normal" text-anchor="middle" fill="#1a1a1a">2026-11-06</text>
+<text x="917" y="818.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">INITIAL ISSUE</text>
 <line x1="810" y1="821" x2="1169" y2="821" stroke="#1a1a1a" stroke-width="0.6"/>
 </svg>
