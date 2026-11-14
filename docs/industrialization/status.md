@@ -778,3 +778,7 @@ The renderer event-binding comparison found **51 baseline and 31 current literal
 No industrial readiness, certification, signoff, released parity, or competitor-equivalence claim is supported by the current evidence. R1–R6 implementation work exists, but R0 remains open and no release train is complete.
 
 - Historical pre-upgrade checkpoint, superseded by the current 2026-10-29 checkpoint at the top of this file: this snapshot recorded Electron 34.5.8, macOS minimum 12.0.0, non-blocking V&V, and an older 14 PASS / 1 FAIL / 0 UNAVAILABLE summary. Those settings and results are retained here only as historical worktree state; current CI is blocking, Electron 45.1.0 requires macOS 13+, the matrix has 13 PASS / 1 UNAVAILABLE / 1 FAIL, and the root suite has one NASA TMR failure. The five-runner hosted matrix and packaged-app launch/update evidence remain unavailable.
+
+## Packaged-app launch verification — 2026-11-14
+
+`npx electron-builder --dir --mac` exit 0 (ad-hoc signed, notarization skipped — no identity on host). `dist/mac/OmniEng.app` launched with `--test-ui`: **UI smoke passed** (all 10 checks green, exit 0) — renderer loaded from `app.asar`, IPC/preload bridges verified inside the package. This closes the prior "packaged launch unverified" record. Remaining open gates unchanged: notarization, hosted CI matrix, independent validation, license sign-off.
