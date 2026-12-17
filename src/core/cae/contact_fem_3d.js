@@ -126,7 +126,7 @@ class SparseDirectSolver {
 
   solve(rhs) {
     if (!this._solver) this.factorize();
-    return this._solver.solve(rhs).solution;
+    return this._solver.solveVector(rhs);
   }
 }
 
@@ -338,6 +338,24 @@ const HEX8_TET_SPLIT = [
 
 const HEX8_GAUSS = 1 / Math.sqrt(3);
 const HEX8_GAUSS_PTS = [-HEX8_GAUSS, HEX8_GAUSS];
+const HEX8_GAUSS_DN = [];
+for (let gx = 0; gx < 2; gx++) {
+  const xi = HEX8_GAUSS_PTS[gx];
+  for (let gy = 0; gy < 2; gy++) {
+    const eta = HEX8_GAUSS_PTS[gy];
+    for (let gz = 0; gz < 2; gz++) {
+      const zeta = HEX8_GAUSS_PTS[gz];
+      const dN = new Float64Array(24);
+      for (let i = 0; i < 8; i++) {
+        const [xiI, etaI, zetaI] = HEX8_CORNERS[i];
+        dN[i * 3 + 0] = 0.125 * xiI * (1 + eta * etaI) * (1 + zeta * zetaI);
+        dN[i * 3 + 1] = 0.125 * etaI * (1 + xi * xiI) * (1 + zeta * zetaI);
+        dN[i * 3 + 2] = 0.125 * zetaI * (1 + xi * xiI) * (1 + eta * etaI);
+      }
+      HEX8_GAUSS_DN.push(dN);
+    }
+  }
+}
 
 function hex8Shape(xi, eta, zeta) {
   const N = new Float64Array(8);
@@ -396,8 +414,23 @@ class ContactFEM3D {
     this._fix = [];
     this._prescribed = [];
     this._pairs = [];
+    this._pairsVersion = 0; // bumped whenever _pairs changes; keys compliance-cache staleness
     this._factorCache = null;
     this._lastSolve = null;
+    const dFactor = this.E / ((1 + this.nu) * (1 - 2 * this.nu));
+    this._elastic = {
+      c11: dFactor * (1 - this.nu),
+      c12: dFactor * this.nu,
+      c44: dFactor * (0.5 - this.nu)
+    };
+    this._hexScratch = {
+      coords: new Float64Array(24),
+      grads: new Float64Array(8 * 24),
+      detJs: new Float64Array(8),
+      divBar: new Float64Array(8),
+      B: new Float64Array(6 * 24),
+      DB: new Float64Array(6 * 24)
+    };
   }
 
   addNode(x, y, z) {
@@ -405,6 +438,7 @@ class ContactFEM3D {
     this.nodes.push({ x, y, z });
     this._fix.push([false, false, false]);
     this._prescribed.push([0, 0, 0]);
+    this._factorCache = null;
     return id;
   }
 
@@ -414,17 +448,28 @@ class ContactFEM3D {
     }
     const id = this.elements.length;
     this.elements.push(nodeIds.slice());
+    this._factorCache = null;
     return id;
   }
 
   fixNode(nodeId, fixX, fixY, fixZ) {
-    this._fix[nodeId] = [!!fixX, !!fixY, !!fixZ];
+    const nx = !!fixX;
+    const ny = !!fixY;
+    const nz = !!fixZ;
+    const prev = this._fix[nodeId];
+    if (!prev || prev[0] !== nx || prev[1] !== ny || prev[2] !== nz) {
+      this._factorCache = null;
+    }
+    this._fix[nodeId] = [nx, ny, nz];
   }
 
   prescribeDisplacement(nodeId, axis, value) {
     this._prescribed[nodeId][axis] = value;
     const fix = this._fix[nodeId];
-    fix[axis] = true;
+    if (!fix[axis]) {
+      fix[axis] = true;
+      this._factorCache = null;
+    }
   }
 
   applyNodalLoad(nodeId, fx, fy, fz) {
@@ -454,6 +499,7 @@ class ContactFEM3D {
     };
     if (pair.rho !== undefined) entry.rho = pair.rho;
     this._pairs.push(entry);
+    this._pairsVersion += 1;
   }
 
   _stiffnessMatrix(E, nu) {
@@ -493,125 +539,156 @@ class ContactFEM3D {
    *    (patch test preserved); for non-uniform strain the volumetric response
    *    is softened toward its element mean.
    */
-  _computeHex8Stiffness(nodeIds) {
-    const coords = nodeIds.map((id) => this.nodes[id]);
-    const D = this._stiffnessMatrix(this.E, this.nu);
-    const Ke = new Float64Array(24 * 24);
-    const nG = HEX8_GAUSS_PTS.length;
+  _computeHex8Stiffness(nodeIds, outKe = null) {
+    const { c11, c12, c44 } = this._elastic;
+    const { coords, grads, detJs, divBar, B, DB } = this._hexScratch;
+    const Ke = outKe || new Float64Array(24 * 24);
+    if (outKe) Ke.fill(0);
+
+    for (let i = 0; i < 8; i++) {
+      const node = this.nodes[nodeIds[i]];
+      const base = i * 3;
+      coords[base] = node.x;
+      coords[base + 1] = node.y;
+      coords[base + 2] = node.z;
+    }
+
     const useBbar = this.elementFormulation !== 'trilinear';
+    let vol = 0;
+    if (useBbar) divBar.fill(0);
 
-    const gauss = [];
-    for (let gx = 0; gx < nG; gx++) {
-      const xi = HEX8_GAUSS_PTS[gx];
-      for (let gy = 0; gy < nG; gy++) {
-        const eta = HEX8_GAUSS_PTS[gy];
-        for (let gz = 0; gz < nG; gz++) {
-          const zeta = HEX8_GAUSS_PTS[gz];
-          const dN = new Float64Array(24);
-          for (let i = 0; i < 8; i++) {
-            const [xiI, etaI, zetaI] = HEX8_CORNERS[i];
-            dN[i * 3 + 0] = 0.125 * xiI * (1 + eta * etaI) * (1 + zeta * zetaI);
-            dN[i * 3 + 1] = 0.125 * etaI * (1 + xi * xiI) * (1 + zeta * zetaI);
-            dN[i * 3 + 2] = 0.125 * zetaI * (1 + xi * xiI) * (1 + eta * etaI);
-          }
-          const J = [
-            [0, 0, 0],
-            [0, 0, 0],
-            [0, 0, 0]
-          ];
-          for (let i = 0; i < 8; i++) {
-            for (let a = 0; a < 3; a++) {
-              for (let b = 0; b < 3; b++) {
-                J[a][b] += dN[i * 3 + a] * coords[i][b === 0 ? 'x' : b === 1 ? 'y' : 'z'];
-              }
-            }
-          }
-          const detJ =
-            J[0][0] * (J[1][1] * J[2][2] - J[1][2] * J[2][1]) -
-            J[0][1] * (J[1][0] * J[2][2] - J[1][2] * J[2][0]) +
-            J[0][2] * (J[1][0] * J[2][1] - J[1][1] * J[2][0]);
-          if (!Number.isFinite(detJ) || Math.abs(detJ) <= 1e-30) {
-            throw new Error('HEX8 element has a degenerate Jacobian (zero volume).');
-          }
-          const invJ = [
-            [
-              (J[1][1] * J[2][2] - J[1][2] * J[2][1]) / detJ,
-              (J[0][2] * J[2][1] - J[0][1] * J[2][2]) / detJ,
-              (J[0][1] * J[1][2] - J[0][2] * J[1][1]) / detJ
-            ],
-            [
-              (J[1][2] * J[2][0] - J[1][0] * J[2][2]) / detJ,
-              (J[0][0] * J[2][2] - J[0][2] * J[2][0]) / detJ,
-              (J[0][2] * J[1][0] - J[0][0] * J[1][2]) / detJ
-            ],
-            [
-              (J[1][0] * J[2][1] - J[1][1] * J[2][0]) / detJ,
-              (J[0][1] * J[2][0] - J[0][0] * J[2][1]) / detJ,
-              (J[0][0] * J[1][1] - J[0][1] * J[1][0]) / detJ
-            ]
-          ];
-          const grad = new Float64Array(24);
-          for (let i = 0; i < 8; i++) {
-            grad[i * 3 + 0] = invJ[0][0] * dN[i * 3 + 0] + invJ[0][1] * dN[i * 3 + 1] + invJ[0][2] * dN[i * 3 + 2];
-            grad[i * 3 + 1] = invJ[1][0] * dN[i * 3 + 0] + invJ[1][1] * dN[i * 3 + 1] + invJ[1][2] * dN[i * 3 + 2];
-            grad[i * 3 + 2] = invJ[2][0] * dN[i * 3 + 0] + invJ[2][1] * dN[i * 3 + 1] + invJ[2][2] * dN[i * 3 + 2];
-          }
-          gauss.push({ detJ: Math.abs(detJ), grad });
-        }
+    for (let gp = 0; gp < 8; gp++) {
+      const dN = HEX8_GAUSS_DN[gp];
+      let j00 = 0;
+      let j01 = 0;
+      let j02 = 0;
+      let j10 = 0;
+      let j11 = 0;
+      let j12 = 0;
+      let j20 = 0;
+      let j21 = 0;
+      let j22 = 0;
+      for (let i = 0; i < 8; i++) {
+        const b = i * 3;
+        const dn0 = dN[b];
+        const dn1 = dN[b + 1];
+        const dn2 = dN[b + 2];
+        const cx = coords[b];
+        const cy = coords[b + 1];
+        const cz = coords[b + 2];
+        j00 += dn0 * cx;
+        j01 += dn0 * cy;
+        j02 += dn0 * cz;
+        j10 += dn1 * cx;
+        j11 += dn1 * cy;
+        j12 += dn1 * cz;
+        j20 += dn2 * cx;
+        j21 += dn2 * cy;
+        j22 += dn2 * cz;
       }
+
+      const detJ =
+        j00 * (j11 * j22 - j12 * j21) -
+        j01 * (j10 * j22 - j12 * j20) +
+        j02 * (j10 * j21 - j11 * j20);
+      if (!Number.isFinite(detJ) || Math.abs(detJ) <= 1e-30) {
+        throw new Error('HEX8 element has a degenerate Jacobian (zero volume).');
+      }
+      const invDet = 1 / detJ;
+      const inv00 = (j11 * j22 - j12 * j21) * invDet;
+      const inv01 = (j02 * j21 - j01 * j22) * invDet;
+      const inv02 = (j01 * j12 - j02 * j11) * invDet;
+      const inv10 = (j12 * j20 - j10 * j22) * invDet;
+      const inv11 = (j00 * j22 - j02 * j20) * invDet;
+      const inv12 = (j02 * j10 - j00 * j12) * invDet;
+      const inv20 = (j10 * j21 - j11 * j20) * invDet;
+      const inv21 = (j01 * j20 - j00 * j21) * invDet;
+      const inv22 = (j00 * j11 - j01 * j10) * invDet;
+
+      const absDet = Math.abs(detJ);
+      detJs[gp] = absDet;
+      const gOff = gp * 24;
+      for (let i = 0; i < 8; i++) {
+        const b = i * 3;
+        const dn0 = dN[b];
+        const dn1 = dN[b + 1];
+        const dn2 = dN[b + 2];
+        const gxVal = inv00 * dn0 + inv01 * dn1 + inv02 * dn2;
+        const gyVal = inv10 * dn0 + inv11 * dn1 + inv12 * dn2;
+        const gzVal = inv20 * dn0 + inv21 * dn1 + inv22 * dn2;
+        grads[gOff + b] = gxVal;
+        grads[gOff + b + 1] = gyVal;
+        grads[gOff + b + 2] = gzVal;
+        if (useBbar) divBar[i] += absDet * (gxVal + gyVal + gzVal);
+      }
+      if (useBbar) vol += absDet;
     }
 
-    const vol = useBbar ? gauss.reduce((acc, g) => acc + g.detJ, 0) : 0;
-    const divBar = useBbar ? new Float64Array(8) : null;
     if (useBbar) {
-      for (const g of gauss) {
-        for (let i = 0; i < 8; i++) {
-          divBar[i] += g.detJ * (g.grad[i * 3] + g.grad[i * 3 + 1] + g.grad[i * 3 + 2]);
-        }
-      }
-      for (let i = 0; i < 8; i++) divBar[i] /= 3 * vol;
+      const inv3Vol = 1 / (3 * vol);
+      for (let i = 0; i < 8; i++) divBar[i] *= inv3Vol;
     }
 
-    for (const g of gauss) {
-      const B = Array.from({ length: 6 }, () => new Float64Array(24));
+    for (let gp = 0; gp < 8; gp++) {
+      B.fill(0);
+      const gOff = gp * 24;
       for (let i = 0; i < 8; i++) {
         const cIdx = i * 3;
-        const gxx = g.grad[cIdx];
-        const gyy = g.grad[cIdx + 1];
-        const gzz = g.grad[cIdx + 2];
+        const gxx = grads[gOff + cIdx];
+        const gyy = grads[gOff + cIdx + 1];
+        const gzz = grads[gOff + cIdx + 2];
         if (useBbar) {
           const div = (gxx + gyy + gzz) / 3;
           const divB = divBar[i];
-          B[0][cIdx] = gxx - div + divB;
-          B[1][cIdx + 1] = gyy - div + divB;
-          B[2][cIdx + 2] = gzz - div + divB;
+          B[cIdx] = gxx - div + divB;
+          B[24 + cIdx + 1] = gyy - div + divB;
+          B[48 + cIdx + 2] = gzz - div + divB;
         } else {
-          B[0][cIdx] = gxx;
-          B[1][cIdx + 1] = gyy;
-          B[2][cIdx + 2] = gzz;
+          B[cIdx] = gxx;
+          B[24 + cIdx + 1] = gyy;
+          B[48 + cIdx + 2] = gzz;
         }
-        B[3][cIdx] = gyy;
-        B[3][cIdx + 1] = gxx;
-        B[4][cIdx + 1] = gzz;
-        B[4][cIdx + 2] = gyy;
-        B[5][cIdx] = gzz;
-        B[5][cIdx + 2] = gxx;
+        B[72 + cIdx] = gyy;
+        B[72 + cIdx + 1] = gxx;
+        B[96 + cIdx + 1] = gzz;
+        B[96 + cIdx + 2] = gyy;
+        B[120 + cIdx] = gzz;
+        B[120 + cIdx + 2] = gxx;
       }
-      const DB = Array.from({ length: 6 }, () => new Float64Array(24));
-      for (let i = 0; i < 6; i++) {
-        for (let j = 0; j < 24; j++) {
-          let sum = 0;
-          for (let k = 0; k < 6; k++) sum += D[i][k] * B[k][j];
-          DB[i][j] = sum;
-        }
+
+      const wgt = detJs[gp];
+      for (let j = 0; j < 24; j++) {
+        const b0 = B[j];
+        const b1 = B[24 + j];
+        const b2 = B[48 + j];
+        const b3 = B[72 + j];
+        const b4 = B[96 + j];
+        const b5 = B[120 + j];
+        DB[j] = (c11 * b0 + c12 * (b1 + b2)) * wgt;
+        DB[24 + j] = (c12 * (b0 + b2) + c11 * b1) * wgt;
+        DB[48 + j] = (c12 * (b0 + b1) + c11 * b2) * wgt;
+        DB[72 + j] = c44 * b3 * wgt;
+        DB[96 + j] = c44 * b4 * wgt;
+        DB[120 + j] = c44 * b5 * wgt;
       }
-      const wgt = g.detJ;
+
       for (let i = 0; i < 24; i++) {
+        const b0 = B[i];
+        const b1 = B[24 + i];
+        const b2 = B[48 + i];
+        const b3 = B[72 + i];
+        const b4 = B[96 + i];
+        const b5 = B[120 + i];
+        const keRow = i * 24;
         for (let j = i; j < 24; j++) {
-          let sum = 0;
-          for (let k = 0; k < 6; k++) sum += B[k][i] * DB[k][j];
-          const val = sum * wgt;
-          Ke[i * 24 + j] += val;
+          const val =
+            b0 * DB[j] +
+            b1 * DB[24 + j] +
+            b2 * DB[48 + j] +
+            b3 * DB[72 + j] +
+            b4 * DB[96 + j] +
+            b5 * DB[120 + j];
+          Ke[keRow + j] += val;
           if (i !== j) Ke[j * 24 + i] += val;
         }
       }
@@ -631,18 +708,26 @@ class ContactFEM3D {
     }
 
     const { type, matrix: A } = this._newSystemMatrix(totalDOF);
+    const edofs = new Int32Array(24);
+    const keScratch = new Float64Array(24 * 24);
 
-    for (const elem of this.elements) {
-      const Ke = this._computeHex8Stiffness(elem);
-      const edofs = [];
-      for (const nid of elem) {
-        edofs.push(3 * nid, 3 * nid + 1, 3 * nid + 2);
+    for (let eIdx = 0; eIdx < this.elements.length; eIdx++) {
+      const elem = this.elements[eIdx];
+      this._computeHex8Stiffness(elem, keScratch);
+      for (let i = 0; i < 8; i++) {
+        const base = 3 * elem[i];
+        const idx = i * 3;
+        edofs[idx] = base;
+        edofs[idx + 1] = base + 1;
+        edofs[idx + 2] = base + 2;
       }
       for (let i = 0; i < 24; i++) {
-        for (let j = i; j < 24; j++) {
-          const row = Math.min(edofs[i], edofs[j]);
-          const col = Math.max(edofs[i], edofs[j]);
-          A.add(row, col, Ke[i * 24 + j]);
+        const ri = edofs[i];
+        const keRow = i * 24;
+        A.add(ri, ri, keScratch[keRow + i]);
+        for (let j = i + 1; j < 24; j++) {
+          const val = keScratch[keRow + j];
+          if (val !== 0) A.add(ri, edofs[j], val);
         }
       }
     }
@@ -665,12 +750,21 @@ class ContactFEM3D {
       }
     }
 
+    const fixedSet = new Set(fixedDofs);
     const origRows = new Map();
     for (const dof of fixedDofs) {
-      origRows.set(dof, { row: A.rowEntries(dof), type });
+      origRows.set(dof, { row: [[dof, A._diag[dof]]], type });
+    }
+    for (let hi = 0; hi < totalDOF; hi++) {
+      const r = A._rows[hi];
+      if (!r) continue;
+      const hiFixed = fixedSet.has(hi) ? origRows.get(hi).row : null;
+      for (const [lo, v] of r) {
+        if (hiFixed) hiFixed.push([lo, v]);
+        if (fixedSet.has(lo)) origRows.get(lo).row.push([hi, v]);
+      }
     }
 
-    const fixedSet = new Set(fixedDofs);
     for (const dof of fixedDofs) {
       for (const [j, v] of origRows.get(dof).row) {
         if (j === dof) continue;
@@ -909,12 +1003,12 @@ class ContactFEM3D {
     const totalDOF = this.nodes.length * 3;
     const F = this._buildRHS(cache);
     const pairs = this._pairs;
+    const P = pairs.length;
 
     const kp = pairs.map((p) => this.penalty * p.area);
-    const lambda = new Float64Array(pairs.length);
-    const active = new Uint8Array(pairs.length);
-    let u = new Float64Array(totalDOF);
-    let rhs = Float64Array.from(F);
+    const lambda = new Float64Array(P);
+    const active = new Uint8Array(P);
+    const u = new Float64Array(totalDOF);
 
     let converged = false;
     let iterations = 0;
@@ -922,69 +1016,282 @@ class ContactFEM3D {
     let maxLambdaChange = Infinity;
     let maxUChange = Infinity;
 
-    for (let iter = 0; iter < this.maxAugmentedIterations; iter++) {
-      iterations = iter + 1;
-
-      rhs = Float64Array.from(F);
-
-      for (let p = 0; p < pairs.length; p++) {
+    const useSchur = P > 0 && P <= 2000 && totalDOF >= 300;
+    if (useSchur) {
+      const sDofs = new Int32Array(P);
+      const mDofs = new Int32Array(P);
+      const g0 = new Float64Array(P);
+      for (let p = 0; p < P; p++) {
         const pair = pairs[p];
-        if (!active[p]) continue;
-        const gap = this._gap(pair, u);
-        const pen = gap < 0 ? -gap : 0;
-        const t = lambda[p] + kp[p] * pen;
-        if (t > 0) {
-          const sDof = 3 * pair.slave + pair.normalAxis;
-          const mDof = 3 * pair.master + pair.normalAxis;
-          rhs[sDof] += t;
-          rhs[mDof] -= t;
+        const a = pair.normalAxis;
+        sDofs[p] = 3 * pair.slave + a;
+        mDofs[p] = 3 * pair.master + a;
+        g0[p] = this._gap(pair, u);
+      }
+
+      // Invalidate the compliance cache on pair-set CONTENTS, not only on
+      // _pairsVersion: cached vDiff rows are indexed by the full pair roster,
+      // so replacing one pair at constant size (or mutating a pair entry in
+      // place) with the same P would otherwise reuse vDiff rows computed
+      // against the old roster. The version check in getCompliance (bumped by
+      // addContactPair) remains as a second guard on each entry.
+      const pairsHash = Array.from(sDofs, (d, p) => `${d}:${mDofs[p]}`).join('|');
+      if (!cache._complianceMap || cache._compliancePairsHash !== pairsHash) {
+        cache._complianceMap = new Map();
+        cache._compliancePairsHash = pairsHash;
+      }
+      const complianceMap = cache._complianceMap;
+
+      const u0 = cache.A.solve(F);
+      let u0Inf = 0;
+      for (let i = 0; i < totalDOF; i++) {
+        const av = Math.abs(u0[i]);
+        if (av > u0Inf) u0Inf = av;
+      }
+      const du0 = new Float64Array(P);
+      for (let p = 0; p < P; p++) {
+        du0[p] = u0[sDofs[p]] - u0[mDofs[p]];
+      }
+
+      // Compliance responses depend on both the factorized matrix A and the
+      // active pair set. The cache object is discarded when the mesh/constraints
+      // change, but a new contact pair (or a re-created pair of the same dofs)
+      // would otherwise reuse entries derived from stale sDofs/mDofs, so every
+      // entry carries the current _pairsVersion and a stale version is a miss.
+      const pairsVersion = this._pairsVersion;
+
+      let rhsScratch = null;
+      const pairComp = new Array(P);
+      const getCompliance = (p) => {
+        const sDof = sDofs[p];
+        const mDof = mDofs[p];
+        const key = `${sDof}:${mDof}`;
+        let entry = complianceMap.get(key);
+        if (!entry || entry.version !== pairsVersion) {
+          if (!rhsScratch) rhsScratch = new Float64Array(totalDOF);
+          rhsScratch[sDof] += 1;
+          rhsScratch[mDof] -= 1;
+          const v = cache.A.solve(rhsScratch);
+          rhsScratch[sDof] = 0;
+          rhsScratch[mDof] = 0;
+          let vInf = 0;
+          for (let i = 0; i < totalDOF; i++) {
+            const av = Math.abs(v[i]);
+            if (av > vInf) vInf = av;
+          }
+          entry = { v, vInf, vDiff: null, vDiffLen: -1, version: pairsVersion };
+          complianceMap.set(key, entry);
+        }
+        if (!entry.vDiff || entry.vDiffLen !== P) {
+          const vDiff = new Float64Array(P);
+          const vec = entry.v;
+          for (let q = 0; q < P; q++) {
+            vDiff[q] = vec[sDofs[q]] - vec[mDofs[q]];
+          }
+          entry.vDiff = vDiff;
+          entry.vDiffLen = P;
+        }
+        return entry;
+      };
+
+      const wP = new Float64Array(P);
+      const dWP = new Float64Array(P);
+      const tEff = new Float64Array(P);
+      const duCur = new Float64Array(P);
+      const duNext = new Float64Array(P);
+      const usedPairs = [];
+      const inUsed = new Uint8Array(P);
+      let w0 = 0;
+      let dUScratch = null;
+      let uBuilt = false;
+
+      const relax = this.relaxation;
+      const oneMinusR = 1 - relax;
+
+      for (let iter = 0; iter < this.maxAugmentedIterations; iter++) {
+        iterations = iter + 1;
+        let hasActiveTraction = false;
+
+        for (let p = 0; p < P; p++) {
+          if (!active[p]) {
+            tEff[p] = 0;
+            continue;
+          }
+          const gap = g0[p] + duCur[p];
+          const pen = gap < 0 ? -gap : 0;
+          const t = lambda[p] + kp[p] * pen;
+          if (t > 0) {
+            tEff[p] = t;
+            hasActiveTraction = true;
+            if (!pairComp[p]) pairComp[p] = getCompliance(p);
+            if (!inUsed[p]) {
+              inUsed[p] = 1;
+              usedPairs.push(p);
+            }
+          } else {
+            tEff[p] = 0;
+          }
+        }
+
+        duNext.set(du0);
+        if (hasActiveTraction) {
+          for (let ui = 0; ui < usedPairs.length; ui++) {
+            const p = usedPairs[ui];
+            const tp = tEff[p];
+            if (tp === 0) continue;
+            const vDiff = pairComp[p].vDiff;
+            for (let q = 0; q < P; q++) {
+              duNext[q] += tp * vDiff[q];
+            }
+          }
+        }
+
+        for (let q = 0; q < P; q++) {
+          duCur[q] = relax * duNext[q] + oneMinusR * duCur[q];
+        }
+
+        const dW0 = relax * (1 - w0);
+        w0 += dW0;
+        let duInfBound = Math.abs(dW0) * u0Inf;
+        for (let ui = 0; ui < usedPairs.length; ui++) {
+          const p = usedPairs[ui];
+          const dWp = relax * (tEff[p] - wP[p]);
+          dWP[p] = dWp;
+          wP[p] += dWp;
+          duInfBound += Math.abs(dWp) * pairComp[p].vInf;
+        }
+
+        maxGap = 0;
+        maxLambdaChange = 0;
+        let lambdaSum = 0;
+        for (let p = 0; p < P; p++) {
+          const g = g0[p] + duCur[p];
+          const pen = g < 0 ? -g : 0;
+          if (pen > maxGap) maxGap = pen;
+          const lamNew = Math.max(0, lambda[p] + kp[p] * pen);
+          const dLam = Math.abs(lamNew - lambda[p]);
+          if (dLam > maxLambdaChange) maxLambdaChange = dLam;
+          lambda[p] = lamNew;
+          lambdaSum += Math.abs(lamNew);
+          active[p] = g < this.gapTolerance || lamNew > 0 ? 1 : 0;
+        }
+        const relChange = maxLambdaChange / (1 + lambdaSum);
+
+        if (!isFiniteNumber(maxGap) || !isFiniteNumber(relChange) || !isFiniteNumber(duInfBound)) {
+          throw new Error('ContactFEM3D: iteration produced non-finite gap or multipliers or displacements.');
+        }
+
+        if (maxGap <= this.gapTolerance && relChange <= this.tolerance) {
+          if (duInfBound <= this.uTolerance) {
+            maxUChange = duInfBound;
+            converged = true;
+            break;
+          }
+          if (!dUScratch) dUScratch = new Float64Array(totalDOF);
+          for (let i = 0; i < totalDOF; i++) {
+            u[i] = w0 * u0[i];
+            dUScratch[i] = dW0 * u0[i];
+          }
+          for (let ui = 0; ui < usedPairs.length; ui++) {
+            const p = usedPairs[ui];
+            const vp = pairComp[p].v;
+            const wp = wP[p];
+            const dWp = dWP[p];
+            for (let i = 0; i < totalDOF; i++) {
+              const vi = vp[i];
+              u[i] += wp * vi;
+              dUScratch[i] += dWp * vi;
+            }
+          }
+          maxUChange = 0;
+          let uNorm = 0;
+          for (let i = 0; i < totalDOF; i++) {
+            const adu = Math.abs(dUScratch[i]);
+            const au = Math.abs(u[i]);
+            if (adu > maxUChange) maxUChange = adu;
+            if (au > uNorm) uNorm = au;
+          }
+          const relUChange = maxUChange / (1 + uNorm);
+          if (relUChange <= this.uTolerance) {
+            uBuilt = true;
+            converged = true;
+            break;
+          }
         }
       }
 
-      // Direct sparse factorization of the full (constrained) system is reused
-      // every iteration: the factorized matrix already encodes the fixed-dof
-      // constraints (diagonal scaling + RHS elimination in `_buildRHS`), so a
-      // sparse triangular solve returns the complete solution vector including
-      // prescribed/fixed dofs. This avoids the O(m^3) dense Cholesky build of
-      // the reduced system, which was prohibitively expensive for the
-      // 3D Hertz contact check (minutes per run).
-      const uNext = cache.A.solve(rhs);
+      if (!uBuilt) {
+        for (let i = 0; i < totalDOF; i++) {
+          u[i] = w0 * u0[i];
+        }
+        for (let ui = 0; ui < usedPairs.length; ui++) {
+          const p = usedPairs[ui];
+          const wp = wP[p];
+          if (wp === 0) continue;
+          const vp = pairComp[p].v;
+          for (let i = 0; i < totalDOF; i++) {
+            u[i] += wp * vp[i];
+          }
+        }
+      }
+    } else {
+      for (let iter = 0; iter < this.maxAugmentedIterations; iter++) {
+        iterations = iter + 1;
 
-      maxUChange = 0;
-      let uNorm = 0;
-      for (let i = 0; i < totalDOF; i++) {
-        const uNew = this.relaxation * uNext[i] + (1 - this.relaxation) * u[i];
-        maxUChange = Math.max(maxUChange, Math.abs(uNew - u[i]));
-        uNorm = Math.max(uNorm, Math.abs(uNew));
-        u[i] = uNew;
-      }
-      const relUChange = maxUChange / (1 + uNorm);
+        const rhs = Float64Array.from(F);
 
-      maxGap = 0;
-      maxLambdaChange = 0;
-      for (let p = 0; p < pairs.length; p++) {
-        const g = this._gap(pairs[p], u);
-        const pen = g < 0 ? -g : 0;
-        maxGap = Math.max(maxGap, pen);
-        const lamNew = Math.max(0, lambda[p] + kp[p] * pen);
-        maxLambdaChange = Math.max(maxLambdaChange, Math.abs(lamNew - lambda[p]));
-        lambda[p] = lamNew;
-        active[p] = g < this.gapTolerance || lambda[p] > 0 ? 1 : 0;
-      }
+        for (let p = 0; p < P; p++) {
+          const pair = pairs[p];
+          if (!active[p]) continue;
+          const gap = this._gap(pair, u);
+          const pen = gap < 0 ? -gap : 0;
+          const t = lambda[p] + kp[p] * pen;
+          if (t > 0) {
+            const sDof = 3 * pair.slave + pair.normalAxis;
+            const mDof = 3 * pair.master + pair.normalAxis;
+            rhs[sDof] += t;
+            rhs[mDof] -= t;
+          }
+        }
 
-      const lambdaNorm = 1 + lambda.reduce((a, b) => a + Math.abs(b), 0);
-      const relChange = maxLambdaChange / lambdaNorm;
-      if (process.env.CONTACT_DEBUG && iter % 5 === 0) {
-        console.error(
-          `[contact-it] ${iter} gap=${maxGap.toExponential(3)} relChange=${relChange.toExponential(3)} relU=${relUChange.toExponential(3)} |u|=${Math.sqrt(u.reduce((a, b) => a + b * b, 0)).toExponential(3)}`
-        );
-      }
-      if (maxGap <= this.gapTolerance && relChange <= this.tolerance && relUChange <= this.uTolerance) {
-        converged = true;
-        break;
-      }
-      if (!isFiniteNumber(maxGap) || !isFiniteNumber(relChange) || !isFiniteNumber(relUChange)) {
-        throw new Error('ContactFEM3D: iteration produced non-finite gap or multipliers or displacements.');
+        const uNext = cache.A.solve(rhs);
+
+        maxUChange = 0;
+        let uNorm = 0;
+        for (let i = 0; i < totalDOF; i++) {
+          const uNew = this.relaxation * uNext[i] + (1 - this.relaxation) * u[i];
+          maxUChange = Math.max(maxUChange, Math.abs(uNew - u[i]));
+          uNorm = Math.max(uNorm, Math.abs(uNew));
+          u[i] = uNew;
+        }
+        const relUChange = maxUChange / (1 + uNorm);
+
+        maxGap = 0;
+        maxLambdaChange = 0;
+        for (let p = 0; p < P; p++) {
+          const g = this._gap(pairs[p], u);
+          const pen = g < 0 ? -g : 0;
+          maxGap = Math.max(maxGap, pen);
+          const lamNew = Math.max(0, lambda[p] + kp[p] * pen);
+          maxLambdaChange = Math.max(maxLambdaChange, Math.abs(lamNew - lambda[p]));
+          lambda[p] = lamNew;
+          active[p] = g < this.gapTolerance || lambda[p] > 0 ? 1 : 0;
+        }
+
+        const lambdaNorm = 1 + lambda.reduce((a, b) => a + Math.abs(b), 0);
+        const relChange = maxLambdaChange / lambdaNorm;
+        if (process.env.CONTACT_DEBUG && iter % 5 === 0) {
+          console.error(
+            `[contact-it] ${iter} gap=${maxGap.toExponential(3)} relChange=${relChange.toExponential(3)} relU=${relUChange.toExponential(3)} |u|=${Math.sqrt(u.reduce((a, b) => a + b * b, 0)).toExponential(3)}`
+          );
+        }
+        if (maxGap <= this.gapTolerance && relChange <= this.tolerance && relUChange <= this.uTolerance) {
+          converged = true;
+          break;
+        }
+        if (!isFiniteNumber(maxGap) || !isFiniteNumber(relChange) || !isFiniteNumber(relUChange)) {
+          throw new Error('ContactFEM3D: iteration produced non-finite gap or multipliers or displacements.');
+        }
       }
     }
 
@@ -993,7 +1300,7 @@ class ContactFEM3D {
     const pressures = [];
     let maxPressure = 0;
     let totalContactForce = 0;
-    for (let p = 0; p < pairs.length; p++) {
+    for (let p = 0; p < P; p++) {
       const pair = pairs[p];
       const g = this._gap(pair, uFinal);
       const pen = g < 0 ? -g : 0;

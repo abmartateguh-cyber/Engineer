@@ -601,6 +601,8 @@ class ProcessFlowsheetSolver {
       balances,
       overallMassBalanceClosure: balances.massBalance.relError,
       overallEnergyBalanceClosure: balances.energyBalance.relError,
+      enthalpyExcludedStreamCount: balances.energyBalance.excludedStreamCount,
+      warnings: balances.warnings,
       streams: Array.from(this.streams.values()).map((s) => ({
         id: s.id,
         name: s.name,
@@ -1039,10 +1041,11 @@ class ProcessFlowsheetSolver {
    * Verifies total and per-component mass conservation and total energy (enthalpy + unit duties) conservation.
    * @returns {{
    *   massBalance: { totalInflowKmolH: number, totalOutflowKmolH: number, absErrorKmolH: number, relError: number, perComponentRelError: Record<string, number> },
-   *   energyBalance: { totalInflowEnergyKJH: number, totalOutflowEnergyKJH: number, totalDutyAddedKJperH: number, totalDutyRemovedKJperH: number, totalEnergyInKJH: number, totalEnergyOutKJH: number, absErrorKJH: number, relError: number },
-   *   boundaryInletStreams: string[],
-   *   boundaryOutletStreams: string[],
-   *   isConserved: boolean
+ *   energyBalance: { totalInflowEnergyKJH: number, totalOutflowEnergyKJH: number, totalDutyAddedKJperH: number, totalDutyRemovedKJperH: number, totalEnergyInKJH: number, totalEnergyOutKJH: number, absErrorKJH: number, relError: number, excludedStreams: Array<{ id: string, name: string|undefined, error: string }>, excludedStreamCount: number, warnings: string[] },
+ *   boundaryInletStreams: string[],
+ *   boundaryOutletStreams: string[],
+ *   warnings: string[],
+ *   isConserved: boolean
    * }}
    */
   calculateBalances() {
@@ -1116,6 +1119,9 @@ class ProcessFlowsheetSolver {
     const compOut = {};
     let totalInEnthalpyKJH = 0;
     let totalOutEnthalpyKJH = 0;
+    // Streams whose enthalpy evaluation failed (FIP-19): tracked and reported
+    // on the energy balance instead of silently dropped from the closure sums.
+    const excludedEnthalpyStreams = [];
 
     const dippr = ProcessFlowsheetSolver.getDipprCatalogSafe();
     for (const s of boundaryInletStreams) {
@@ -1124,10 +1130,17 @@ class ProcessFlowsheetSolver {
         compIn[c] = (compIn[c] || 0) + s.molarFlowKmolH * frac;
       }
       if (s.enthalpyKjKmol === undefined && dippr) {
-        s.enthalpyKjKmol = ProcessFlowsheetSolver.evalStreamEnthalpyDippr(s, dippr);
+        try {
+          s.enthalpyKjKmol = ProcessFlowsheetSolver.evalStreamEnthalpyDippr(s, dippr);
+          if (s.enthalpyError) delete s.enthalpyError;
+        } catch (err) {
+          s.enthalpyError = err && err.message ? err.message : String(err);
+        }
       }
-      if (s.enthalpyKjKmol !== undefined) {
+      if (s.enthalpyKjKmol !== undefined && !s.enthalpyError) {
         totalInEnthalpyKJH += s.molarFlowKmolH * s.enthalpyKjKmol;
+      } else if (s.enthalpyError) {
+        excludedEnthalpyStreams.push({ id: s.id, name: s.name, error: s.enthalpyError });
       }
     }
 
@@ -1137,10 +1150,17 @@ class ProcessFlowsheetSolver {
         compOut[c] = (compOut[c] || 0) + s.molarFlowKmolH * frac;
       }
       if (s.enthalpyKjKmol === undefined && dippr) {
-        s.enthalpyKjKmol = ProcessFlowsheetSolver.evalStreamEnthalpyDippr(s, dippr);
+        try {
+          s.enthalpyKjKmol = ProcessFlowsheetSolver.evalStreamEnthalpyDippr(s, dippr);
+          if (s.enthalpyError) delete s.enthalpyError;
+        } catch (err) {
+          s.enthalpyError = err && err.message ? err.message : String(err);
+        }
       }
-      if (s.enthalpyKjKmol !== undefined) {
+      if (s.enthalpyKjKmol !== undefined && !s.enthalpyError) {
         totalOutEnthalpyKJH += s.molarFlowKmolH * s.enthalpyKjKmol;
+      } else if (s.enthalpyError) {
+        excludedEnthalpyStreams.push({ id: s.id, name: s.name, error: s.enthalpyError });
       }
     }
 
@@ -1159,6 +1179,14 @@ class ProcessFlowsheetSolver {
     const energyAbsErrorKJH = Math.abs(totalEnergyInKJH - totalEnergyOutKJH);
     const energyRelError = totalEnergyInKJH !== 0 ? energyAbsErrorKJH / Math.abs(totalEnergyInKJH) : 0;
 
+    // FIP-19: surface excluded streams as warnings (never silently dropped).
+    // Fail-closed: any exclusion means the energy balance did not cover the
+    // whole boundary, so isConserved must be false even if the remaining
+    // streams happen to close numerically (e.g. symmetric exclusions).
+    const enthalpyWarnings = excludedEnthalpyStreams.map(
+      (x) => `Stream enthalpy evaluation failed for ${x.id} (${x.error}); stream excluded from energy balance`
+    );
+
     return {
       massBalance: {
         totalInflowKmolH,
@@ -1175,11 +1203,15 @@ class ProcessFlowsheetSolver {
         totalEnergyInKJH,
         totalEnergyOutKJH,
         absErrorKJH: energyAbsErrorKJH,
-        relError: energyRelError
+        relError: energyRelError,
+        excludedStreams: excludedEnthalpyStreams,
+        excludedStreamCount: excludedEnthalpyStreams.length,
+        warnings: enthalpyWarnings
       },
       boundaryInletStreams: boundaryInletStreams.map((s) => s.id),
       boundaryOutletStreams: boundaryOutletStreams.map((s) => s.id),
-      isConserved: massRelError < 1e-4 && energyRelError < 1e-4
+      warnings: enthalpyWarnings,
+      isConserved: massRelError < 1e-4 && energyRelError < 1e-4 && excludedEnthalpyStreams.length === 0
     };
   }
 

@@ -122,8 +122,8 @@ function wrapDipprSpecies(sp, dipprCatalog) {
   const Pc = sp.Pc;
   const omega = sp.omega;
   const mw = sp.mw || 18.015;
-  const Tb = sp.Tb || (Tc * 0.65);
-  const Tm = sp.Tm || sp.Tmin || (Tb * 0.6);
+  const Tb = sp.Tb || Tc * 0.65;
+  const Tm = sp.Tm || sp.Tmin || Tb * 0.6;
   const hvapJmol = dipprCatalog.evalHeatOfVaporization(sp, Math.min(Tb, Tc * 0.95));
 
   return {
@@ -179,7 +179,12 @@ function buildProblem(spec) {
   const dipprCatalog = getDipprCatalog();
   const props = components.map((name) => {
     let comp = null;
-    if (!spec.useDippr && spec.kValueModel !== 'dippr' && spec.kValueModel !== 'peng-robinson' && spec.kValueModel !== 'pr') {
+    if (
+      !spec.useDippr &&
+      spec.kValueModel !== 'dippr' &&
+      spec.kValueModel !== 'peng-robinson' &&
+      spec.kValueModel !== 'pr'
+    ) {
       comp = catalog.get(String(name));
     }
     if (!comp) {
@@ -518,13 +523,13 @@ function materialResiduals(problem, state, i) {
     r[j] =
       state.L[j - 1] * state.x[j - 1][i] +
       state.V[j + 1] * state.y[j + 1][i] +
-      state.F[j] * problem.z[i] -
+      (state.F[j] + state.Fvap[j]) * problem.z[i] -
       state.L[j] * state.x[j][i] -
       state.V[j] * state.y[j][i];
   }
   r[N] =
     state.L[N - 1] * state.x[N - 1][i] +
-    state.F[N] * problem.z[i] -
+    (state.F[N] + state.Fvap[N]) * problem.z[i] -
     state.L[N] * state.x[N][i] -
     state.V[N] * state.y[N][i];
   return r;
@@ -581,13 +586,13 @@ function solveMesh(problem) {
         row[j - 1] = -(state.L[j] + state.V[j] * state.kVals[j][i]);
         row[j] = state.V[j + 1] * state.kVals[j + 1][i];
         A.push(row);
-        rhs.push(-state.F[j] * problem.z[i]);
+        rhs.push(-(state.F[j] + state.Fvap[j]) * problem.z[i]);
       }
       row = new Array(N).fill(0);
       row[N - 2] = state.L[N - 1];
       row[N - 1] = -(state.L[N] + state.V[N] * state.kVals[N][i]);
       A.push(row);
-      rhs.push(-state.F[N] * problem.z[i]);
+      rhs.push(-(state.F[N] + state.Fvap[N]) * problem.z[i]);
       const xs = solveLinearSystem(A, rhs);
       for (let j = 1; j <= N; j++) {
         const v = Math.max(1e-12, xs[j - 1]);
@@ -885,6 +890,8 @@ module.exports = {
     cmoFlows,
     materialResiduals,
     bubbleTemperature,
-    kValue
+    kValue,
+    idealGasEnthalpy,
+    latentHeatJmol
   }
 };

@@ -744,7 +744,7 @@ class PersistentWorkerPool {
     });
     this.taskQueue = [];
 
-    const termPromises = this.workers.map((slot) => {
+    const termPromises = this.workers.filter(Boolean).map((slot) => {
       if (slot.timer) clearTimeout(slot.timer);
       slot.timer = null;
       if (slot.currentTask) {

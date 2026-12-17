@@ -1,7 +1,11 @@
 /**
  * Experimental mesh edge-blend and planar chamfer helpers. Output topology,
  * geometric continuity, and behavior on general B-rep solids have not been
- * independently validated.
+ * independently validated. Blend/chamfer surgery ends with a
+ * degenerate/duplicate/collapsed-face sweep and a 2-manifold audit
+ * (suspect #9, FIP-33); both are reported on the operation result
+ * (`degenerateFacesRemoved`, `duplicateFacesRemoved`, `manifoldAudit`)
+ * rather than silently assumed.
  */
 
 const { Vector3 } = require('../math/linear_algebra');
@@ -268,17 +272,18 @@ class EdgeBlender {
       const vF1 = ptF1.clone().sub(pSpine).normalize();
       const vF2 = ptF2.clone().sub(pSpine).normalize();
       const arcAngle = Math.acos(Math.max(-1, Math.min(1, vF1.dot(vF2))));
+      const crossArc = vF1.cross(vF2);
+      const arcAxis = crossArc.length() > 1e-8 ? crossArc.normalize() : tHat;
 
       const arcVerts = [];
       for (let k = 0; k <= subdivisions; k++) {
         const frac = k / subdivisions;
         const currentAngle = frac * arcAngle;
-        // Slerp or Rodrigues rotation of vF1 towards vF2 around tHat
         const ptArc = pSpine.clone().add(
           vF1
             .clone()
             .scale(Math.cos(currentAngle))
-            .add(tHat.cross(vF1).scale(Math.sin(currentAngle)))
+            .add(arcAxis.cross(vF1).scale(Math.sin(currentAngle)))
             .scale(radius)
         );
         const vert = new Vertex(ptArc.x, ptArc.y, ptArc.z);
@@ -288,16 +293,24 @@ class EdgeBlender {
       blendVertices.push(arcVerts);
     }
 
-    // Build quad/tri faces connecting the arc profiles across the edge
+    // Orient fillet blend triangles outward using bisector hint
+    const outwardHint = bisector.length() > 1e-6 ? bisector : n1.clone().add(n2);
     for (let k = 0; k < subdivisions; k++) {
       const v00 = blendVertices[0][k];
       const v01 = blendVertices[0][k + 1];
       const v10 = blendVertices[1][k];
       const v11 = blendVertices[1][k + 1];
 
-      // Two triangles per quad
       const fA = new Face([v00, v10, v11]);
+      if (outwardHint.length() > 1e-6 && fA.computeNormal().dot(outwardHint) < 0) {
+        fA.vertices.reverse();
+      }
+      fA.normal = fA.computeNormal();
       const fB = new Face([v00, v11, v01]);
+      if (outwardHint.length() > 1e-6 && fB.computeNormal().dot(outwardHint) < 0) {
+        fB.vertices.reverse();
+      }
+      fB.normal = fB.computeNormal();
       fA.material = { color: '#38bdf8', fillet: true };
       fB.material = { color: '#38bdf8', fillet: true };
 
@@ -306,12 +319,31 @@ class EdgeBlender {
       blendFaces.push(fA, fB);
     }
 
+    const sweepReport =
+      EdgeBlender._trimFacesForEdgeBlend(
+        solid,
+        pStart,
+        pEnd,
+        f1,
+        f2,
+        d1,
+        d2,
+        blendVertices[0],
+        blendVertices[1]
+      ) || { removedFaces: 0, duplicateFacesRemoved: 0, collapsedFacesRemoved: 0 };
+    const remainingBlendFaces = blendFaces.filter((f) => solid.faces.includes(f));
+
     return {
       solid,
       radius,
       setback,
-      blendFacesCount: blendFaces.length,
-      filletSurfaceArea: blendFaces.reduce((sum, f) => sum + f.area(), 0)
+      blendFacesCount: remainingBlendFaces.length,
+      filletSurfaceArea: remainingBlendFaces.reduce((sum, f) => sum + f.area(), 0),
+      // Suspect #9 sweep/audit reporting (counts are for THIS operation):
+      degenerateFacesRemoved: sweepReport.removedFaces,
+      duplicateFacesRemoved: sweepReport.duplicateFacesRemoved,
+      collapsedFacesRemoved: sweepReport.collapsedFacesRemoved,
+      manifoldAudit: EdgeBlender._auditManifoldness(solid)
     };
   }
 
@@ -412,16 +444,46 @@ class EdgeBlender {
 
     solid.vertices.push(v1_s, v2_s, v1_e, v2_e);
 
-    // Create the planar bevel face bridging the two setback rails
+    // Create the planar bevel face bridging the two setback rails with outward winding
+    const outwardHint = n1.clone().add(n2);
     const chamferFace1 = new Face([v1_s, v1_e, v2_e]);
+    if (outwardHint.length() > 1e-6 && chamferFace1.computeNormal().dot(outwardHint) < 0) {
+      chamferFace1.vertices.reverse();
+    }
+    chamferFace1.normal = chamferFace1.computeNormal();
+
     const chamferFace2 = new Face([v1_s, v2_e, v2_s]);
+    if (outwardHint.length() > 1e-6 && chamferFace2.computeNormal().dot(outwardHint) < 0) {
+      chamferFace2.vertices.reverse();
+    }
+    chamferFace2.normal = chamferFace2.computeNormal();
+
     chamferFace1.material = { color: '#93c5fd', chamfer: true };
     chamferFace2.material = { color: '#93c5fd', chamfer: true };
 
     solid.faces.push(chamferFace1, chamferFace2);
 
-    const bevelArea = chamferFace1.area() + chamferFace2.area();
-    const bevelNormal = chamferFace1.normal instanceof Vector3 ? chamferFace1.normal : chamferFace1.computeNormal();
+    const sweepReport =
+      EdgeBlender._trimFacesForEdgeBlend(
+        solid,
+        pStart,
+        pEnd,
+        f1,
+        f2,
+        d1,
+        d2,
+        [v1_s, v2_s],
+        [v1_e, v2_e]
+      ) || { removedFaces: 0, duplicateFacesRemoved: 0, collapsedFacesRemoved: 0 };
+    const remainingChamferFaces = [chamferFace1, chamferFace2].filter((f) => solid.faces.includes(f));
+
+    const bevelArea = remainingChamferFaces.reduce((sum, f) => sum + f.area(), 0);
+    const bevelNormal =
+      remainingChamferFaces[0]?.normal instanceof Vector3
+        ? remainingChamferFaces[0].normal
+        : chamferFace1.normal instanceof Vector3
+          ? chamferFace1.normal
+          : chamferFace1.computeNormal();
 
     return {
       solid,
@@ -429,8 +491,237 @@ class EdgeBlender {
       distance2: d2Dist,
       bevelArea,
       bevelNormal,
-      chamferFaces: [chamferFace1, chamferFace2]
+      chamferFaces: remainingChamferFaces,
+      // Suspect #9 sweep/audit reporting (counts are for THIS operation):
+      degenerateFacesRemoved: sweepReport.removedFaces,
+      duplicateFacesRemoved: sweepReport.duplicateFacesRemoved,
+      collapsedFacesRemoved: sweepReport.collapsedFacesRemoved,
+      manifoldAudit: EdgeBlender._auditManifoldness(solid)
     };
+  }
+
+  static _dist(p1, p2) {
+    return Math.hypot((p1?.x || 0) - (p2?.x || 0), (p1?.y || 0) - (p2?.y || 0), (p1?.z || 0) - (p2?.z || 0));
+  }
+
+  static _trimFacesForEdgeBlend(solid, pStart, pEnd, f1, f2, d1, d2, startChain, endChain) {
+    if (!solid || !Array.isArray(solid.faces) || startChain.length < 2 || endChain.length < 2) return;
+    const v1Start = startChain[0];
+    const v2Start = startChain[startChain.length - 1];
+    const v1End = endChain[0];
+    const v2End = endChain[endChain.length - 1];
+
+    const markCorner = (vert, pt) => {
+      if (vert && !vert._sourceCorner) {
+        vert._sourceCorner = pt.clone();
+      }
+    };
+    startChain.forEach((v) => markCorner(v, pStart));
+    endChain.forEach((v) => markCorner(v, pEnd));
+
+    const replaceOnAdjacent = (face, from1, to1, from2, to2) => {
+      if (!face || !Array.isArray(face.vertices)) return;
+      let changed = false;
+      face.vertices = face.vertices.map((v) => {
+        if (v?.point && EdgeBlender._dist(v.point, from1) < 1e-4) {
+          changed = true;
+          return to1;
+        }
+        if (v?.point && EdgeBlender._dist(v.point, from2) < 1e-4) {
+          changed = true;
+          return to2;
+        }
+        return v;
+      });
+      if (changed && typeof face.computeNormal === 'function' && face.vertices.length >= 3) {
+        const updatedNormal = face.computeNormal();
+        if (updatedNormal.length() > 1e-6) face.normal = updatedNormal;
+      }
+    };
+
+    replaceOnAdjacent(f1, pStart, v1Start, pEnd, v1End);
+    replaceOnAdjacent(f2, pStart, v2Start, pEnd, v2End);
+
+    const replaceCapCorner = (face, cornerPt, chain) => {
+      const verts = face.vertices;
+      const idx = verts.findIndex((v) => v?.point && EdgeBlender._dist(v.point, cornerPt) < 1e-4);
+      if (idx === -1 || verts.length < 3) return;
+      const prevVert = verts[(idx - 1 + verts.length) % verts.length];
+      const nextVert = verts[(idx + 1) % verts.length];
+      const toPrev = prevVert.point.clone().sub(cornerPt);
+      const toNext = nextVert.point.clone().sub(cornerPt);
+      const prevScoreF1 = toPrev.dot(d1) - toPrev.dot(d2);
+      const nextScoreF1 = toNext.dot(d1) - toNext.dot(d2);
+      const inserted = prevScoreF1 >= nextScoreF1 ? [...chain] : [...chain].reverse();
+      face.vertices = [...verts.slice(0, idx), ...inserted, ...verts.slice(idx + 1)];
+      if (typeof face.computeNormal === 'function' && face.vertices.length >= 3) {
+        const updatedNormal = face.computeNormal();
+        if (updatedNormal.length() > 1e-6) face.normal = updatedNormal;
+      }
+    };
+
+    for (const face of solid.faces) {
+      if (face === f1 || face === f2 || !Array.isArray(face.vertices)) continue;
+      const hasStart = face.vertices.some((v) => v?.point && EdgeBlender._dist(v.point, pStart) < 1e-4);
+      const hasEnd = face.vertices.some((v) => v?.point && EdgeBlender._dist(v.point, pEnd) < 1e-4);
+      if (hasStart && !hasEnd) {
+        replaceCapCorner(face, pStart, startChain);
+      } else if (hasEnd && !hasStart) {
+        replaceCapCorner(face, pEnd, endChain);
+      }
+    }
+
+    return EdgeBlender._dropDegenerateFaces(solid);
+  }
+
+  /**
+   * Degenerate-face sweep after blend/chamfer surgery (suspect #9,
+   * FIP-33). Removes, and counts by reason:
+   *  - degenerate: fewer than 3 vertices, or a repeated vertex position
+   *    (same Vertex object, or coincident within 1e-9 — any pair, which
+   *    subsumes the previous consecutive/wraparound check);
+   *  - collapsed: zero area (< 1e-18), or every vertex within
+   *    `options.tolerance` (default 1e-4, the surgery match tolerance) of
+   *    every other — the face fits inside the match ball and is
+   *    indistinguishable from a collapsed sliver;
+   *  - duplicate: same vertex-position set as an earlier kept face
+   *    (either winding) — coincident duplicate faces from cap-corner
+   *    insertion at the 1e-4 match tolerance (kept-first wins).
+   * @param {SolidBody} solid
+   * @param {Object} [options]
+   * @param {number} [options.tolerance=1e-4]
+   * @returns {{removedFaces:number, duplicateFacesRemoved:number,
+   *   degenerateFacesRemoved:number, collapsedFacesRemoved:number,
+   *   facesBefore:number, facesAfter:number}}
+   */
+  static _dropDegenerateFaces(solid, options = {}) {
+    const report = {
+      removedFaces: 0,
+      duplicateFacesRemoved: 0,
+      degenerateFacesRemoved: 0,
+      collapsedFacesRemoved: 0,
+      facesBefore: 0,
+      facesAfter: 0
+    };
+    if (!solid || !Array.isArray(solid.faces)) return report;
+    const tolerance =
+      Number.isFinite(options.tolerance) && options.tolerance > 0 ? options.tolerance : 1e-4;
+    report.facesBefore = solid.faces.length;
+    const isCoincident = (a, b) =>
+      Boolean(a && b && (a === b || (a.point && b.point && EdgeBlender._dist(a.point, b.point) <= 1e-9)));
+    const positionKey = (p) =>
+      `${Math.round(p.x * 1e6)},${Math.round(p.y * 1e6)},${Math.round(p.z * 1e6)}`;
+    const seenFaceKeys = new Set();
+    solid.faces = solid.faces.filter((face) => {
+      const verts = face?.vertices;
+      if (!Array.isArray(verts)) return true;
+      if (verts.length < 3) {
+        report.degenerateFacesRemoved++;
+        return false;
+      }
+      let repeated = false;
+      for (let i = 0; i < verts.length && !repeated; i++) {
+        for (let j = i + 1; j < verts.length; j++) {
+          if (isCoincident(verts[i], verts[j])) {
+            repeated = true;
+            break;
+          }
+        }
+      }
+      if (repeated) {
+        report.degenerateFacesRemoved++;
+        return false;
+      }
+      if (verts.every((v) => v && v.point)) {
+        let maxPairwise = 0;
+        for (let i = 0; i < verts.length; i++) {
+          for (let j = i + 1; j < verts.length; j++) {
+            maxPairwise = Math.max(maxPairwise, EdgeBlender._dist(verts[i].point, verts[j].point));
+          }
+        }
+        if (maxPairwise <= tolerance) {
+          report.collapsedFacesRemoved++;
+          return false;
+        }
+        if (typeof face.area === 'function' && Math.abs(face.area()) < 1e-18) {
+          report.collapsedFacesRemoved++;
+          return false;
+        }
+        const faceKey = verts
+          .map((v) => positionKey(v.point))
+          .sort()
+          .join('|');
+        if (seenFaceKeys.has(faceKey)) {
+          report.duplicateFacesRemoved++;
+          return false;
+        }
+        seenFaceKeys.add(faceKey);
+      }
+      return true;
+    });
+    report.facesAfter = solid.faces.length;
+    report.removedFaces = report.facesBefore - report.facesAfter;
+    return report;
+  }
+
+  /**
+   * Lightweight 2-manifold audit of a (post-sweep) SolidBody, using the
+   * same 1e-4 surgery match scale for vertex coincidence. Reports counts
+   * instead of throwing: sequential blends through a stale edge list can
+   * legitimately leave boundary edges, and callers must see that honestly.
+   * @param {SolidBody} solid
+   * @returns {{faceCount:number, edgeCount:number, boundaryEdgeCount:number,
+   *   nonManifoldEdgeCount:number, duplicateFaceCount:number,
+   *   degenerateFaceCount:number, isClosed:boolean, isManifold:boolean,
+   *   isValid:boolean}}
+   */
+  static _auditManifoldness(solid) {
+    const audit = {
+      faceCount: 0,
+      edgeCount: 0,
+      boundaryEdgeCount: 0,
+      nonManifoldEdgeCount: 0,
+      duplicateFaceCount: 0,
+      degenerateFaceCount: 0,
+      isClosed: false,
+      isManifold: false,
+      isValid: false
+    };
+    if (!solid || !Array.isArray(solid.faces)) return audit;
+    audit.faceCount = solid.faces.length;
+    const positionKey = (p) => `${Math.round(p.x * 1e6)},${Math.round(p.y * 1e6)},${Math.round(p.z * 1e6)}`;
+    const edgeUse = new Map();
+    const seenFaceKeys = new Set();
+    for (const face of solid.faces) {
+      const verts = face?.vertices;
+      if (!Array.isArray(verts) || verts.length < 3 || !verts.every((v) => v && v.point)) {
+        audit.degenerateFaceCount++;
+        continue;
+      }
+      const faceKey = verts
+        .map((v) => positionKey(v.point))
+        .sort()
+        .join('|');
+      if (seenFaceKeys.has(faceKey)) audit.duplicateFaceCount++;
+      else seenFaceKeys.add(faceKey);
+      for (let i = 0; i < verts.length; i++) {
+        const a = positionKey(verts[i].point);
+        const b = positionKey(verts[(i + 1) % verts.length].point);
+        if (a === b) continue;
+        const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+        edgeUse.set(key, (edgeUse.get(key) || 0) + 1);
+      }
+    }
+    audit.edgeCount = edgeUse.size;
+    for (const uses of edgeUse.values()) {
+      if (uses === 1) audit.boundaryEdgeCount++;
+      else if (uses > 2) audit.nonManifoldEdgeCount++;
+    }
+    audit.isClosed = audit.faceCount > 0 && audit.boundaryEdgeCount === 0;
+    audit.isManifold = audit.nonManifoldEdgeCount === 0;
+    audit.isValid =
+      audit.isClosed && audit.isManifold && audit.duplicateFaceCount === 0 && audit.degenerateFaceCount === 0;
+    return audit;
   }
 
   static _findAdjacentFaces(solid, edge) {
@@ -439,15 +730,19 @@ class EdgeBlender {
     const pEnd = edge.end?.point;
     if (!pStart || !pEnd) return adj;
 
-    const dist = (p1, p2) =>
-      Math.hypot((p1.x || 0) - (p2.x || 0), (p1.y || 0) - (p2.y || 0), (p1.z || 0) - (p2.z || 0));
+    const matchVertex = (v, target) =>
+      Boolean(
+        v &&
+          ((v.point && EdgeBlender._dist(v.point, target) < 1e-4) ||
+            (v._sourceCorner && EdgeBlender._dist(v._sourceCorner, target) < 1e-4))
+      );
 
     for (const face of solid.faces || []) {
       let hasStart = false;
       let hasEnd = false;
       for (const v of face.vertices || []) {
-        if (v.point && dist(v.point, pStart) < 1e-4) hasStart = true;
-        if (v.point && dist(v.point, pEnd) < 1e-4) hasEnd = true;
+        if (matchVertex(v, pStart)) hasStart = true;
+        if (matchVertex(v, pEnd)) hasEnd = true;
       }
       if (hasStart && hasEnd) {
         adj.push(face);

@@ -164,10 +164,10 @@ Object.assign(ActivityModelsUNIFACNRTL.prototype, {
     let lBar = 0;
     for (let i = 0; i < N; i++) lBar += x[i] * l[i];
 
-    const lnGC = x.map((xi, i) => {
-      const tx = Math.max(xi, 1e-300);
-      const tphi = Math.max(phi[i], 1e-300);
-      return Math.log(phi[i] / tx) + (z / 2) * q[i] * Math.log(theta[i] / tphi) + l[i] - (phi[i] / tx) * lBar;
+    const lnGC = x.map((_, i) => {
+      const phiOverX = r[i] / rSum;
+      const thetaOverPhi = (q[i] * rSum) / (r[i] * qSum);
+      return Math.log(phiOverX) + (z / 2) * q[i] * Math.log(thetaOverPhi) + l[i] - phiOverX * lBar;
     });
 
     const lnGR = x.map((_, i) => {
@@ -741,14 +741,15 @@ Object.assign(ActivityModelsUNIFACNRTL.prototype, {
     const Xsum = XQ.reduce((a, b) => a + b, 0);
     const theta = XQ.map((v) => (Xsum > 0 ? v / Xsum : 0));
     // residual activity: ln gamma^R_i = sum_k nu_i,k ( ln Gamma_k - ln Gamma_k^(i) )
+    const mainGroup = (g) => (g === 'CH3' || g === 'CH' ? 'CH2' : g === 'CH2CO' ? 'CH3CO' : g);
     const tauTable = groups.map((_, k) =>
-      groups.map((_, m) => Math.exp(-(UNIFAC_INTERACTIONS[groups[k]]?.[groups[m]] ?? 0) / T))
+      groups.map((_, m) => Math.exp(-(UNIFAC_INTERACTIONS[mainGroup(groups[k])]?.[mainGroup(groups[m])] ?? 0) / T))
     );
     const groupResidual = (thetaIn) =>
       groups.map((_, k) => {
         const S = groups.map((_, m) => thetaIn.reduce((s, t, n) => s + t * tauTable[n][m], 0));
         const sumOverM = thetaIn.reduce((s, t, m) => s + t * tauTable[m][k], 0);
-        const second = thetaIn.reduce((s, t, m) => s + (t * tauTable[m][k]) / Math.max(S[m], 1e-12), 0);
+        const second = thetaIn.reduce((s, t, m) => s + (t * tauTable[k][m]) / Math.max(S[m], 1e-12), 0);
         return Q[k] * (1 - Math.log(Math.max(sumOverM, 1e-12)) - second);
       });
     const lnGamma = groupResidual(theta);
@@ -767,18 +768,18 @@ Object.assign(ActivityModelsUNIFACNRTL.prototype, {
     });
 
     // Combinatorial part: Staverman-Guggenheim
-    const phi = comps.map((_, i) => (r[i] * x[i]) / r.reduce((s, v, j) => s + v * x[j], 0));
-    const qsum = q.reduce((s, v) => s + v, 0);
-    const thetaC = comps.map((_, i) => (q[i] * x[i]) / q.reduce((s, v, j) => s + v * x[j], 0));
+    const rMix = r.reduce((s, v, j) => s + v * x[j], 0);
+    const qMix = q.reduce((s, v, j) => s + v * x[j], 0);
+    if (rMix <= 0 || qMix <= 0) {
+      return comps.map(() => 1.0);
+    }
     const L = comps.map((_, i) => (r[i] - q[i]) * 5 - (r[i] - 1));
+    const lMix = comps.reduce((s, _v, j) => s + x[j] * L[j], 0);
     const lnGammaC = comps.map((_, i) => {
       const z = 10;
-      return (
-        Math.log(phi[i] / x[i]) +
-        (z / 2) * q[i] * Math.log(thetaC[i] / phi[i]) +
-        L[i] -
-        (phi[i] / x[i]) * comps.reduce((s, v, j) => s + x[j] * L[j], 0)
-      );
+      const phiOverX = r[i] / rMix;
+      const thetaOverPhi = (q[i] * rMix) / (r[i] * qMix);
+      return Math.log(phiOverX) + (z / 2) * q[i] * Math.log(thetaOverPhi) + L[i] - phiOverX * lMix;
     });
 
     return comps.map((_, i) => Math.exp(lnGammaC[i] + lnGammaR[i]));

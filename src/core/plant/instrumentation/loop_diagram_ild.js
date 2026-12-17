@@ -194,6 +194,11 @@ class InstrumentLoopDiagram {
         ? 'Signal Type: 24VDC Discrete Output (SIS De-energize)'
         : 'Signal Type: 4-20mA HART Direct Input';
 
+    const fitIld = (str, maxChars) => {
+      const s = String(str || '').trim();
+      return s.length > maxChars ? `${s.slice(0, maxChars - 1)}…` : s;
+    };
+
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
   <defs>
@@ -257,11 +262,11 @@ class InstrumentLoopDiagram {
   <g id="zone1_field">
     <!-- Transmitter Enclosure / Bubble -->
     <rect x="${z1x + 10}" y="120" width="${z1w - 20}" height="320" class="box-highlight" />
-    <text x="${z1x + 25}" y="145" class="text-heading">${escapeXml(this.field.deviceType)}</text>
-    <text x="${z1x + 25}" y="162" class="text-meta">Tag: ${escapeXml(this.field.deviceTag)}</text>
-    <text x="${z1x + 25}" y="177" class="text-meta">Model: ${escapeXml(this.field.manufacturer)} ${escapeXml(this.field.model)}</text>
-    <text x="${z1x + 25}" y="192" class="text-meta">Rating: ${escapeXml(this.field.hazardousRating)}</text>
-    <text x="${z1x + 25}" y="207" class="text-meta">Range: ${escapeXml(this.field.calibrationRange)}</text>
+    <text x="${z1x + 22}" y="145" class="text-heading"><title>${escapeXml(this.field.deviceType)}</title>${escapeXml(fitIld(this.field.deviceType, 33))}</text>
+    <text x="${z1x + 22}" y="162" class="text-meta">Tag: ${escapeXml(this.field.deviceTag)}</text>
+    <text x="${z1x + 22}" y="177" class="text-meta"><title>${escapeXml(this.field.manufacturer)} ${escapeXml(this.field.model)}</title>Model: ${escapeXml(fitIld(`${this.field.manufacturer} ${this.field.model}`, 31))}</text>
+    <text x="${z1x + 22}" y="192" class="text-meta">Rating: ${escapeXml(fitIld(this.field.hazardousRating, 30))}</text>
+    <text x="${z1x + 22}" y="207" class="text-meta"><title>${escapeXml(this.field.calibrationRange)}</title>Range: ${escapeXml(fitIld(this.field.calibrationRange, 31))}</text>
 
     <!-- Instrument Bubble Circle -->
     <circle cx="${z1x + 75}" cy="275" r="32" class="bubble" />
@@ -280,9 +285,9 @@ class InstrumentLoopDiagram {
     <text x="${z1x + 179}" y="337" class="terminal-text">SH</text>
 
     <!-- Field Cable Gland & Label -->
-    <text x="${z1x + 25}" y="390" class="text-heading">Field Cable Details:</text>
-    <text x="${z1x + 25}" y="406" class="text-meta">${escapeXml(this.field.fieldCable)}</text>
-    <text x="${z1x + 25}" y="420" class="text-meta">Gland: ${escapeXml(this.field.cableGland)}</text>
+    <text x="${z1x + 22}" y="390" class="text-heading">Field Cable Details:</text>
+    <text x="${z1x + 22}" y="406" class="text-meta"><title>${escapeXml(this.field.fieldCable)}</title>${escapeXml(fitIld(this.field.fieldCable, 38))}</text>
+    <text x="${z1x + 22}" y="420" class="text-meta">Gland: ${escapeXml(fitIld(this.field.cableGland, 30))}</text>
   </g>
 
   <!-- ===================================================================== -->
@@ -290,9 +295,9 @@ class InstrumentLoopDiagram {
   <!-- ===================================================================== -->
   <g id="zone2_jb">
     <rect x="${z2x + 10}" y="120" width="${z2w - 20}" height="320" class="box" />
-    <text x="${z2x + 25}" y="145" class="text-heading">${escapeXml(this.junctionBox.tag)}</text>
-    <text x="${z2x + 25}" y="162" class="text-meta">Enclosure: ${escapeXml(this.junctionBox.type)}</text>
-    <text x="${z2x + 25}" y="177" class="text-meta">Terminal Strip: ${escapeXml(this.junctionBox.terminalStrip)}</text>
+    <text x="${z2x + 22}" y="145" class="text-heading">${escapeXml(this.junctionBox.tag)}</text>
+    <text x="${z2x + 22}" y="162" class="text-meta">Enclosure: ${escapeXml(fitIld(this.junctionBox.type, 26))}</text>
+    <text x="${z2x + 22}" y="177" class="text-meta">Terminal Strip: ${escapeXml(this.junctionBox.terminalStrip)}</text>
 
     <!-- JB Terminal Strip -->
     <rect x="${z2x + 85}" y="235" width="35" height="24" class="terminal" />
@@ -307,8 +312,8 @@ class InstrumentLoopDiagram {
     <rect x="${z2x + 85}" y="370" width="35" height="24" class="terminal" fill="#1e293b" />
     <text x="${z2x + 102}" y="382" class="terminal-text">SP</text>
 
-    <text x="${z2x + 25}" y="415" class="text-meta">Trunk: ${escapeXml(this.junctionBox.trunkCableTag)}</text>
-    <text x="${z2x + 25}" y="428" class="text-meta">Tray: ${escapeXml(this.junctionBox.cableTrayTag)}</text>
+    <text x="${z2x + 22}" y="415" class="text-meta">Trunk: ${escapeXml(this.junctionBox.trunkCableTag)}</text>
+    <text x="${z2x + 22}" y="428" class="text-meta">Tray: ${escapeXml(this.junctionBox.cableTrayTag)}</text>
   </g>
 
   <!-- ===================================================================== -->
@@ -316,8 +321,8 @@ class InstrumentLoopDiagram {
   <!-- ===================================================================== -->
   <g id="zone3_marsh">
     <rect x="${z3x + 10}" y="120" width="${z3w - 20}" height="320" class="box" />
-    <text x="${z3x + 25}" y="145" class="text-heading">${escapeXml(this.marshalling.cabinetTag)}</text>
-    <text x="${z3x + 25}" y="162" class="text-meta">Location: ${escapeXml(this.marshalling.location)}</text>
+    <text x="${z3x + 22}" y="145" class="text-heading">${escapeXml(this.marshalling.cabinetTag)}</text>
+    <text x="${z3x + 22}" y="162" class="text-meta"><title>${escapeXml(this.marshalling.location)}</title>Loc: ${escapeXml(fitIld(this.marshalling.location, 36))}</text>
 
     <!-- Incomer Terminals -->
     <rect x="${z3x + 25}" y="235" width="30" height="24" class="terminal" />
@@ -330,7 +335,7 @@ class InstrumentLoopDiagram {
     <rect x="${z3x + 80}" y="215" width="105" height="110" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" rx="3" />
     <text x="${z3x + 132}" y="235" font-size="10" font-weight="bold" fill="#38bdf8" text-anchor="middle">IS BARRIER</text>
     <text x="${z3x + 132}" y="250" font-size="9" fill="#94a3b8" text-anchor="middle">${escapeXml(this.marshalling.barrierTag)}</text>
-    <text x="${z3x + 132}" y="265" font-size="8" fill="#cbd5e1" text-anchor="middle">${escapeXml(this.marshalling.barrierRating)}</text>
+    <text x="${z3x + 132}" y="265" font-size="8" fill="#cbd5e1" text-anchor="middle">${escapeXml(fitIld(this.marshalling.barrierRating, 21))}</text>
     <text x="${z3x + 132}" y="280" font-size="8" fill="#10b981" text-anchor="middle">${escapeXml(barrierFunction)}</text>
 
     <!-- Outgoing System Terminals -->
@@ -340,8 +345,8 @@ class InstrumentLoopDiagram {
     <rect x="${z3x + 215}" y="280" width="30" height="24" class="terminal" />
     <text x="${z3x + 230}" y="292" class="terminal-text">202</text>
 
-    <text x="${z3x + 25}" y="380" class="text-meta">Model: ${escapeXml(this.marshalling.barrierModel)}</text>
-    <text x="${z3x + 25}" y="395" class="text-meta">Cross Wire: ${escapeXml(this.marshalling.crossWireTag)}</text>
+    <text x="${z3x + 22}" y="380" class="text-meta"><title>${escapeXml(this.marshalling.barrierModel)}</title>Model: ${escapeXml(fitIld(this.marshalling.barrierModel, 34))}</text>
+    <text x="${z3x + 22}" y="395" class="text-meta">Cross Wire: ${escapeXml(this.marshalling.crossWireTag)}</text>
   </g>
 
   <!-- ===================================================================== -->
@@ -349,27 +354,28 @@ class InstrumentLoopDiagram {
   <!-- ===================================================================== -->
   <g id="zone4_sys">
     <rect x="${z4x + 10}" y="120" width="${z4w - 20}" height="320" class="box-highlight" />
-    <text x="${z4x + 25}" y="145" class="text-heading">${escapeXml(this.systemCabinet.cabinetTag)} (${escapeXml(this.system)})</text>
-    <text x="${z4x + 25}" y="162" class="text-meta">Card: ${escapeXml(this.systemCabinet.ioCardModel)}</text>
-    <text x="${z4x + 25}" y="177" class="text-meta">Location: ${escapeXml(this.systemCabinet.rackNumber)} / ${escapeXml(this.systemCabinet.slotNumber)}</text>
-    <text x="${z4x + 25}" y="192" font-size="11" font-weight="bold" fill="#00e5ff">Allocated: ${escapeXml(this.systemCabinet.channelNumber)}</text>
+    <text x="${z4x + 22}" y="145" class="text-heading">${escapeXml(this.systemCabinet.cabinetTag)} (${escapeXml(this.system)})</text>
+    <text x="${z4x + 22}" y="162" class="text-meta"><title>${escapeXml(this.systemCabinet.ioCardModel)}</title>Card: ${escapeXml(fitIld(this.systemCabinet.ioCardModel, 39))}</text>
+    <text x="${z4x + 22}" y="177" class="text-meta">Location: ${escapeXml(this.systemCabinet.rackNumber)} / ${escapeXml(this.systemCabinet.slotNumber)}</text>
+    <text x="${z4x + 22}" y="192" font-size="11" font-weight="bold" fill="#00e5ff">Allocated: ${escapeXml(this.systemCabinet.channelNumber)}</text>
 
     <!-- System Card Input Terminals -->
-    <rect x="${z4x + 35}" y="235" width="28" height="24" class="terminal" />
-    <text x="${z4x + 49}" y="247" class="terminal-text">CH+</text>
+    <rect x="${z4x + 30}" y="235" width="28" height="24" class="terminal" />
+    <text x="${z4x + 44}" y="247" class="terminal-text">CH+</text>
 
-    <rect x="${z4x + 35}" y="280" width="28" height="24" class="terminal" />
-    <text x="${z4x + 49}" y="292" class="terminal-text">CH-</text>
+    <rect x="${z4x + 30}" y="280" width="28" height="24" class="terminal" />
+    <text x="${z4x + 44}" y="292" class="terminal-text">CH-</text>
 
     <!-- 24VDC Loop Power Supply Block -->
-    <rect x="${z4x + 105}" y="225" width="145" height="90" fill="#1e293b" stroke="#eab308" stroke-width="1.5" rx="3" />
-    <text x="${z4x + 177}" y="245" font-size="10" font-weight="bold" fill="#eab308" text-anchor="middle">${escapeXml(pwrHeader)}</text>
-    <text x="${z4x + 177}" y="262" font-size="9" fill="#94a3b8" text-anchor="middle">${escapeXml(this.systemCabinet.powerDistribution)}</text>
-    <text x="${z4x + 177}" y="278" font-size="9" fill="#cbd5e1" text-anchor="middle">Fuse: ${escapeXml(this.systemCabinet.fuseRating)}</text>
-    <text x="${z4x + 177}" y="295" font-size="9" font-weight="bold" fill="#00e5ff" text-anchor="middle">${escapeXml(this.systemCabinet.controllerTag)} (${escapeXml(this.systemCabinet.controllerBlock)})</text>
+    <rect x="${z4x + 92}" y="220" width="182" height="104" fill="#1e293b" stroke="#eab308" stroke-width="1.5" rx="3" />
+    <text x="${z4x + 183}" y="239" font-size="10" font-weight="bold" fill="#eab308" text-anchor="middle">${escapeXml(pwrHeader)}</text>
+    <text x="${z4x + 183}" y="255" font-size="9" fill="#94a3b8" text-anchor="middle">${escapeXml(fitIld(this.systemCabinet.powerDistribution, 31))}</text>
+    <text x="${z4x + 183}" y="271" font-size="9" fill="#cbd5e1" text-anchor="middle">Fuse: ${escapeXml(this.systemCabinet.fuseRating)}</text>
+    <text x="${z4x + 183}" y="290" font-size="9" font-weight="bold" fill="#00e5ff" text-anchor="middle">${escapeXml(this.systemCabinet.controllerTag)}</text>
+    <text x="${z4x + 183}" y="305" font-size="8.5" fill="#7dd3fc" text-anchor="middle"><title>${escapeXml(this.systemCabinet.controllerBlock)}</title>${escapeXml(fitIld(this.systemCabinet.controllerBlock, 30))}</text>
 
-    <text x="${z4x + 25}" y="380" class="text-meta">DCS Display Graphic: ${escapeXml(this.systemCabinet.graphicsDisplay)}</text>
-    <text x="${z4x + 25}" y="395" class="text-meta">${escapeXml(signalLabel)}</text>
+    <text x="${z4x + 22}" y="380" class="text-meta">DCS Display: ${escapeXml(fitIld(this.systemCabinet.graphicsDisplay, 32))}</text>
+    <text x="${z4x + 22}" y="395" class="text-meta">${escapeXml(signalLabel)}</text>
   </g>
 
   <!-- ===================================================================== -->
@@ -419,19 +425,19 @@ class InstrumentLoopDiagram {
     <path d="M ${z3x + 185} 292 L ${z3x + 215} 292" class="wire-neg" />
 
     <!-- Marshalling to System Cabinet Pre-fab Cable -->
-    <path d="M ${z3x + 245} 247 L ${z4x + 35} 247" class="wire-pos" />
+    <path d="M ${z3x + 245} 247 L ${z4x + 30} 247" class="wire-pos" />
     <circle cx="${z3x + 245}" cy="247" r="3" fill="#ef4444" />
-    <circle cx="${z4x + 35}" cy="247" r="3" fill="#ef4444" />
-    <text x="${(z3x + 245 + z4x + 35) / 2}" y="240" class="wire-label" text-anchor="middle">PRE-FAB (+)</text>
+    <circle cx="${z4x + 30}" cy="247" r="3" fill="#ef4444" />
+    <text x="${(z3x + 245 + z4x + 30) / 2}" y="240" class="wire-label" text-anchor="middle">PRE-FAB (+)</text>
 
-    <path d="M ${z3x + 245} 292 L ${z4x + 35} 292" class="wire-neg" />
+    <path d="M ${z3x + 245} 292 L ${z4x + 30} 292" class="wire-neg" />
     <circle cx="${z3x + 245}" cy="292" r="3" fill="#3b82f6" />
-    <circle cx="${z4x + 35}" cy="292" r="3" fill="#3b82f6" />
-    <text x="${(z3x + 245 + z4x + 35) / 2}" y="285" class="wire-label" text-anchor="middle">PRE-FAB (-)</text>
+    <circle cx="${z4x + 30}" cy="292" r="3" fill="#3b82f6" />
+    <text x="${(z3x + 245 + z4x + 30) / 2}" y="285" class="wire-label" text-anchor="middle">PRE-FAB (-)</text>
 
     <!-- Card Terminals to Power / Controller Internal Loop -->
-    <path d="M ${z4x + 63} 247 L ${z4x + 105} 247" class="wire-pos" />
-    <path d="M ${z4x + 63} 292 L ${z4x + 105} 292" class="wire-neg" />
+    <path d="M ${z4x + 58} 247 L ${z4x + 92} 247" class="wire-pos" />
+    <path d="M ${z4x + 58} 292 L ${z4x + 92} 292" class="wire-neg" />
   </g>
 
   <!-- ===================================================================== -->

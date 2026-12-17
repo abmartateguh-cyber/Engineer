@@ -362,17 +362,17 @@ class CauseEffectMatrix {
    * @returns {string} SVG xml text
    */
   toSvg(options = {}) {
-    const cellW = options.cellWidth || 65;
+    const cellW = options.cellWidth || 68;
     const cellH = options.cellHeight || 28;
-    const causeHeaderW = 340; // Cause info columns
-    const effectHeaderH = 140; // Effect header rows
+    const causeHeaderW = options.causeHeaderW || 430; // Cause info columns
+    const effectHeaderH = options.effectHeaderH || 155; // Effect header rows
     const margin = 40;
 
     const numCauses = this.causes.length;
     const numEffects = this.effects.length;
 
-    const width = margin * 2 + causeHeaderW + numEffects * cellW;
-    const height = margin * 2 + effectHeaderH + numCauses * cellH + 80;
+    const width = Math.max(margin * 2 + causeHeaderW + numEffects * cellW, 740);
+    const height = margin * 2 + effectHeaderH + numCauses * cellH + 95;
 
     let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
     svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Arial, sans-serif" font-size="11">\n`;
@@ -413,11 +413,11 @@ class CauseEffectMatrix {
       const x = startX + j * cellW;
       const esdClass = e.esdLevel === 0 ? 'esd-0' : e.esdLevel === 1 ? 'esd-1' : e.esdLevel === 2 ? 'esd-2' : 'esd-3';
 
-      svg += `  <rect x="${x}" y="${margin + 40}" width="${cellW}" height="${effectHeaderH - 40}" class="${esdClass}" stroke="#cbd5e0" />\n`;
+      svg += `  <rect x="${x}" y="${margin + 36}" width="${cellW}" height="${effectHeaderH - 36}" class="${esdClass}" stroke="#cbd5e0" />\n`;
       // Rotated text for tag and description
-      svg += `  <g transform="translate(${x + cellW / 2 + 3}, ${startY - 10}) rotate(-90)">\n`;
+      svg += `  <g transform="translate(${x + cellW / 2 - 2}, ${startY - 10}) rotate(-90)">\n`;
       svg += `    <text font-size="10" font-weight="bold" fill="#1a202c">${escapeXml(e.tag)}</text>\n`;
-      svg += `    <text font-size="8" fill="#4a5568" dx="0" dy="11">${escapeXml(e.action)} (L${e.esdLevel})</text>\n`;
+      svg += `    <text font-size="8.5" fill="#4a5568" x="0" y="12">${escapeXml(e.action)} (L${e.esdLevel})</text>\n`;
       svg += `  </g>\n`;
     }
 
@@ -429,11 +429,14 @@ class CauseEffectMatrix {
 
       svg += `  <rect x="${margin}" y="${y}" width="${causeHeaderW + numEffects * cellW}" height="${cellH}" fill="${rowBg}" class="grid" />\n`;
 
-      // Cause Label
-      const setpointText = c.setpoint !== null ? `(${c.setpoint} ${c.unit})` : '';
+      // Cause Label fitted cleanly inside causeHeaderW
+      const setpointText = c.setpoint !== null ? ` (${c.setpoint} ${c.unit})` : '';
+      const rawDesc = `${c.description}${setpointText}`;
+      const maxDescChars = Math.max(24, Math.floor((causeHeaderW - 140) / 5.4));
+      const fittedDesc = rawDesc.length > maxDescChars ? `${rawDesc.slice(0, maxDescChars - 1)}…` : rawDesc;
       svg += `  <text x="${margin + 6}" y="${y + cellH / 2 + 4}" class="text-label" font-weight="bold">${escapeXml(c.tag)}</text>\n`;
-      svg += `  <text x="${margin + 85}" y="${y + cellH / 2 + 4}" class="text-label">${escapeXml(c.voting)}</text>\n`;
-      svg += `  <text x="${margin + 120}" y="${y + cellH / 2 + 4}" class="text-label" fill="#4a5568">${escapeXml(c.description.slice(0, 26))} ${escapeXml(setpointText)}</text>\n`;
+      svg += `  <text x="${margin + 90}" y="${y + cellH / 2 + 4}" class="text-label">${escapeXml(c.voting)}</text>\n`;
+      svg += `  <text x="${margin + 128}" y="${y + cellH / 2 + 4}" class="text-label" fill="#4a5568"><title>${escapeXml(rawDesc)}</title>${escapeXml(fittedDesc)}</text>\n`;
 
       // Intersections
       for (let j = 0; j < numEffects; j++) {
@@ -453,15 +456,15 @@ class CauseEffectMatrix {
       }
     }
 
-    // Legend
-    const legendY = startY + numCauses * cellH + 20;
+    // Legend (two tidy lines so it fits any column count without clipping)
+    const legendY = startY + numCauses * cellH + 22;
     svg += `  <g transform="translate(${margin}, ${legendY})">\n`;
     svg += `    <text font-weight="bold" font-size="11" fill="#2d3748">Action Legend:</text>\n`;
     svg += `    <circle cx="95" cy="-4" r="7" fill="#e53e3e" /><text x="108" y="0" font-size="10">X: Immediate Trip</text>\n`;
     svg += `    <circle cx="225" cy="-4" r="7" fill="#dd6b20" /><text x="238" y="0" font-size="10">T: Timed Delay Trip</text>\n`;
     svg += `    <circle cx="365" cy="-4" r="7" fill="#3182ce" /><text x="378" y="0" font-size="10">R: Restart Inhibit</text>\n`;
     svg += `    <circle cx="495" cy="-4" r="7" fill="#d69e2e" /><text x="508" y="0" font-size="10">A: Alarm Only</text>\n`;
-    svg += `    <text x="630" y="0" font-size="10" font-weight="bold" fill="#4a5568">ESD Levels: L0 (Abandonment), L1 (Train Trip), L2 (Unit Safe Hold), L3 (Equipment Trip)</text>\n`;
+    svg += `    <text x="0" y="20" font-size="10" font-weight="bold" fill="#4a5568">ESD Levels: L0 (Abandonment), L1 (Train Trip), L2 (Unit Safe Hold), L3 (Equipment Trip)</text>\n`;
     svg += `  </g>\n`;
 
     svg += `</svg>\n`;

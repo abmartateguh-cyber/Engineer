@@ -32,8 +32,11 @@ class LngRegasVaporizers {
    * @returns {Object} Mass flow, enthalpy difference, and total thermal duty
    */
   static calculateRegasDuty(sendOutRateTonnesPerH, inletTempC = -160, outletTempC = 5, sendOutPressureBarg = 85) {
-    if (!sendOutRateTonnesPerH || sendOutRateTonnesPerH <= 0) {
-      throw new Error('sendOutRateTonnesPerH must be positive');
+    if (!Number.isFinite(sendOutRateTonnesPerH) || sendOutRateTonnesPerH <= 0) {
+      throw new RangeError('sendOutRateTonnesPerH must be a positive finite number');
+    }
+    if (!Number.isFinite(inletTempC) || !Number.isFinite(outletTempC) || !Number.isFinite(sendOutPressureBarg)) {
+      throw new RangeError('inletTempC, outletTempC, and sendOutPressureBarg must be finite numbers');
     }
 
     // Mass flow in kg/s
@@ -66,16 +69,34 @@ class LngRegasVaporizers {
    * @param {number} params.sendOutRateTonnesPerH - LNG flow (t/h)
    * @param {number} params.seawaterInletTempC - Seawater temperature (C)
    * @param {number} [params.maxSeawaterDeltaTC=5.0] - Permissible seawater Delta T (C)
+   * @param {number} [params.inletTempC=-160.0] - LNG suction temperature (C)
+   * @param {number} [params.outletTempC=5.0] - Delivery send-out temperature (C)
+   * @param {number} [params.sendOutPressureBarg=85.0] - Pipeline transmission pressure (barg)
    * @returns {Object} ORV engineering rating and seawater requirements
    */
   static sizeOpenRackVaporizer(params) {
+    if (!params || typeof params !== 'object') {
+      throw new TypeError('sizeOpenRackVaporizer requires a params object');
+    }
     const {
       sendOutRateTonnesPerH,
       seawaterInletTempC,
-      maxSeawaterDeltaTC = 5.0
+      maxSeawaterDeltaTC = 5.0,
+      // FIP-30a: forward the real LNG-side conditions into the duty evaluation instead of
+      // silently assuming the calculateRegasDuty defaults (-160 C / 5 C / 85 barg).
+      inletTempC = -160.0,
+      outletTempC = 5.0,
+      sendOutPressureBarg = 85.0
     } = params;
 
-    const duty = this.calculateRegasDuty(sendOutRateTonnesPerH);
+    if (!Number.isFinite(seawaterInletTempC)) {
+      throw new RangeError('seawaterInletTempC must be a finite number');
+    }
+    if (!Number.isFinite(maxSeawaterDeltaTC) || maxSeawaterDeltaTC <= 0) {
+      throw new RangeError('maxSeawaterDeltaTC must be a positive finite number');
+    }
+
+    const duty = this.calculateRegasDuty(sendOutRateTonnesPerH, inletTempC, outletTempC, sendOutPressureBarg);
 
     // Seawater freezing protection: ORV requires seawater >= 5C to prevent icing
     const isSeawaterTempFeasible = seawaterInletTempC >= 5.0;
@@ -128,16 +149,33 @@ class LngRegasVaporizers {
    * @param {number} params.sendOutRateTonnesPerH - LNG flow (t/h)
    * @param {number} [params.fuelGasLhvMJNm3=36.5] - Fuel gas lower heating value (MJ/Nm3)
    * @param {number} [params.scvThermalEfficiencyPercent=98.0] - Thermal efficiency (LHV based)
+   * @param {number} [params.inletTempC=-160.0] - LNG suction temperature (C)
+   * @param {number} [params.outletTempC=5.0] - Delivery send-out temperature (C)
+   * @param {number} [params.sendOutPressureBarg=85.0] - Pipeline transmission pressure (barg)
    * @returns {Object} SCV engineering sizing and fuel gas consumption
    */
   static sizeSubmergedCombustionVaporizer(params) {
+    if (!params || typeof params !== 'object') {
+      throw new TypeError('sizeSubmergedCombustionVaporizer requires a params object');
+    }
     const {
       sendOutRateTonnesPerH,
       fuelGasLhvMJNm3 = 36.5,
-      scvThermalEfficiencyPercent = 98.0
+      scvThermalEfficiencyPercent = 98.0,
+      // FIP-30a: forward LNG-side conditions instead of falling back to defaults.
+      inletTempC = -160.0,
+      outletTempC = 5.0,
+      sendOutPressureBarg = 85.0
     } = params;
 
-    const duty = this.calculateRegasDuty(sendOutRateTonnesPerH);
+    if (!Number.isFinite(fuelGasLhvMJNm3) || fuelGasLhvMJNm3 <= 0) {
+      throw new RangeError('fuelGasLhvMJNm3 must be a positive finite number');
+    }
+    if (!Number.isFinite(scvThermalEfficiencyPercent) || scvThermalEfficiencyPercent <= 0) {
+      throw new RangeError('scvThermalEfficiencyPercent must be a positive finite number');
+    }
+
+    const duty = this.calculateRegasDuty(sendOutRateTonnesPerH, inletTempC, outletTempC, sendOutPressureBarg);
 
     // Fuel gas heat input required: Q_fuel = Q_duty / eta_thermal
     const eta = scvThermalEfficiencyPercent / 100.0;
@@ -192,15 +230,28 @@ class LngRegasVaporizers {
    * @param {Object} params
    * @param {number} params.sendOutRateTonnesPerH - LNG flow (t/h)
    * @param {number} params.seawaterInletTempC - Seawater temperature (C)
+   * @param {number} [params.inletTempC=-160.0] - LNG suction temperature (C)
+   * @param {number} [params.outletTempC=5.0] - Delivery send-out temperature (C)
+   * @param {number} [params.sendOutPressureBarg=85.0] - Pipeline transmission pressure (barg)
    * @returns {Object} IFV two-stage rating and intermediate loop parameters
    */
   static sizeIntermediateFluidVaporizer(params) {
+    if (!params || typeof params !== 'object') {
+      throw new TypeError('sizeIntermediateFluidVaporizer requires a params object');
+    }
     const {
       sendOutRateTonnesPerH,
-      seawaterInletTempC
+      seawaterInletTempC,
+      inletTempC = -160.0,
+      outletTempC = 5.0,
+      sendOutPressureBarg = 85.0
     } = params;
 
-    const duty = this.calculateRegasDuty(sendOutRateTonnesPerH);
+    if (!Number.isFinite(seawaterInletTempC)) {
+      throw new RangeError('seawaterInletTempC must be a finite number');
+    }
+
+    const duty = this.calculateRegasDuty(sendOutRateTonnesPerH, inletTempC, outletTempC, sendOutPressureBarg);
 
     // Two stages:
     // Stage 1 (E-01): Seawater warms & evaporates propane at 0 C (latent heat ~ 375 kJ/kg)

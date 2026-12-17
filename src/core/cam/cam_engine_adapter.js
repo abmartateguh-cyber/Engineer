@@ -104,11 +104,17 @@ class CAMEngineAdapter extends EngineAdapter {
       }
     } else if (jobRequest.operation === 'plan_trochoidal_toolpath') {
       if (!Array.isArray(params.startPoint) || !Array.isArray(params.endPoint)) {
-        throw new OmniError(OmniErrorCode.INVALID_INPUT, 'plan_trochoidal_toolpath requires startPoint and endPoint arrays');
+        throw new OmniError(
+          OmniErrorCode.INVALID_INPUT,
+          'plan_trochoidal_toolpath requires startPoint and endPoint arrays'
+        );
       }
     } else if (jobRequest.operation === 'calculate_constant_scallop') {
       if (!Number.isFinite(params.toolRadiusMm) || !Number.isFinite(params.scallopHeightMm)) {
-        throw new OmniError(OmniErrorCode.INVALID_INPUT, 'calculate_constant_scallop requires finite toolRadiusMm and scallopHeightMm');
+        throw new OmniError(
+          OmniErrorCode.INVALID_INPUT,
+          'calculate_constant_scallop requires finite toolRadiusMm and scallopHeightMm'
+        );
       }
     }
     return true;

@@ -96,13 +96,25 @@ class MCMMStaticTimingEngine {
 
       // Setup path arrival time: T_arrival = T_cq + T_logic
       const arrivalSetup = tCq + tLogic;
+      // CLOCK-SKEW CONVENTION (FIP-28) — DOCUMENT-ONLY, no behavior change here;
+      // owner decision on aligning the two STA engines is still pending:
+      //   HERE (mcmm_sta_engine): setup required = T − setup − skew (below), so a
+      //     positive clockSkewNs PENALIZES setup (required time shrinks) and also
+      //     penalizes hold (hold required = hold + skew, below).
+      //   liberty_sta_signoff (src/core/eda/liberty_sta_signoff.js, "Required time
+      //     for setup: T_period + skew - T_setup"): setup required = T + skew − setup,
+      //     so a positive clockSkewNs RELIEVES setup there (required time grows)
+      //     while still penalizing hold (hold required = skew + hold there too).
+      // The same numeric clockSkewNs therefore has the OPPOSITE setup effect in
+      // the two engines; setup slacks from the two panels must not be compared
+      // (or averaged) without negating skew to a common convention first.
       // Setup required time: T_required = T_period - T_setup - T_skew
       const requiredSetup = clockPeriodNs - tSetup - clockSkewNs;
       const setupSlack = requiredSetup - arrivalSetup;
 
       // Hold arrival time: T_arrival = T_cq + T_logic
       const arrivalHold = tCq + tLogic;
-      // Hold required time: T_required = T_hold + T_skew
+      // Hold required time: T_required = T_hold + T_skew (same sign as signoff)
       const requiredHold = tHold + clockSkewNs;
       const holdSlack = arrivalHold - requiredHold;
 

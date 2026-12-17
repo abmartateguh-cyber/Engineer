@@ -157,9 +157,9 @@ class VLEPhaseEnvelopeEngine {
         };
       }
       if (Math.sign(residual) === Math.sign(lowResidual)) {
-        tHigh = tMid;
-      } else {
         tLow = tMid;
+      } else {
+        tHigh = tMid;
       }
     }
     return {

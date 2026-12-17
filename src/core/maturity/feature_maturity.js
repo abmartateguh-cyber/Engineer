@@ -69,10 +69,12 @@ const DOMAIN_MATURITY = Object.freeze({
       'Caller-Input Rocket Ascent-Trajectory Estimate',
       'Hohmann and Bi-Elliptic Orbital-Transfer Delta-V Estimate',
       'Experimental Regenerative-Cooling, Turbopump, and Isogrid Helpers',
-      'Experimental Supersonic Shock-Expansion Estimate'
+      'Experimental Supersonic Shock-Expansion Estimate',
+      'Parametric Multi-Stage Spacecraft Sizing, Materials BOM, TPS Ablation, and ECLSS Audit',
+      'Experimental Coupled 3D ECI Earth-to-Moon Launch and Cislunar Trajectory Simulation'
     ]),
     summary:
-      'Experimental adapter operations cover rocket propulsion, caller-input ascent trajectory, two-impulse orbital transfer, cooling/turbopump, isogrid, and shock-expansion estimates. No 6-DOF RK45 flight-dynamics, VLM, flutter, J2, or Lambert solver is exposed.'
+      'Experimental aerospace adapter and direct IPC routes cover NASA CEA combustion, multiphysics regen cooling, hypersonic TPS ablation, SP-8007 tank buckling, ECLSS/TMR, parametric spacecraft architecture sizing, and coupled 3D ECI Earth-to-Moon launch/cislunar simulation with Earth rotation, wind shear, staging, and lunar third-body dynamics.'
   }),
   controls: Object.freeze({
     state: MATURITY_STATES.EXPERIMENTAL,

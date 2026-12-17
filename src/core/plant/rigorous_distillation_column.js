@@ -615,9 +615,6 @@ function residual(u, problem, hScale) {
   const feedH = feedEnthalpies(problem);
 
   const put = (j, row, value) => {
-    if (!Number.isFinite(value) && process.env.DBG_NS) {
-      console.error('DBG NaN put j', j, 'row', row, 'val', value);
-    }
     F[state.lay.rowStart[j] + row] = value;
   };
 
@@ -642,17 +639,7 @@ function residual(u, problem, hScale) {
     // enthalpy balance is not solved (duties are recovered afterwards).
     // Rows for stages 2..N: M_i (C-1), E_i (C), Sx, Sy = 2C+1 equations.
     for (let j = 2; j <= N; j++) {
-      if (process.env.DBG_NS && j === 2) {
-        console.error('DBG inres V3', state.V[3], 'y3', state.y[3]);
-      }
-      const vIn = j < N ? state.V[j + 1] : 0;
-      const vTerm = j < N ? state.V[j + 1] * state.y[j + 1] : new Array(NC).fill(0);
-      if (process.env.DBG_NS && j === 2) {
-        console.error('DBG V', JSON.stringify(state.V.slice(1)));
-        console.error('DBG y3', JSON.stringify(state.y[3]));
-        console.error('DBG keyof y3', Object.keys(state.y[3]));
-        console.error('DBG y3[0]', state.y[3][0], 'y3[1]', state.y[3][1]);
-      }
+      const vTerm = j < N ? state.y[j + 1].map((yv) => state.V[j + 1] * yv) : new Array(NC).fill(0);
       for (let i = 0; i < NC - 1; i++) {
         const M =
           state.L[j - 1] * state.x[j - 1][i] +
@@ -661,32 +648,6 @@ function residual(u, problem, hScale) {
           feedV[j] * problem.z[i] -
           state.L[j] * state.x[j][i] -
           state.V[j] * state.y[j][i];
-        if (!Number.isFinite(M) && process.env.DBG_NS) {
-          console.error(
-            'DBG M j',
-            j,
-            'i',
-            i,
-            'Ljm1',
-            state.L[j - 1],
-            'xjm1',
-            state.x[j - 1],
-            'vTerm',
-            vTerm,
-            'feedL',
-            feedL[j],
-            'z',
-            problem.z[i],
-            'Lj',
-            state.L[j],
-            'xj',
-            state.x[j],
-            'Vj',
-            state.V[j],
-            'yj',
-            state.y[j]
-          );
-        }
         put(j, i, M);
       }
       for (let i = 0; i < NC; i++) {

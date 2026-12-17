@@ -223,18 +223,23 @@ const PIPE_SCHEDULE_DATABASE = [
   }
 ];
 
+const KSI_TO_PA = 6.894757e6;
+
 // ASME B31.3 Table A-1 Allowable Stresses (Pa) at -29 to 93 deg C
 const MATERIAL_ALLOWABLE_STRESS = {
   'A106-B': 137.9e6, // Carbon steel seamless (20.0 ksi = 137.9 MPa)
   'A53-B': 137.9e6, // Carbon steel ERW (with E factor)
   'A312-TP304': 137.9e6, // Stainless 304
   'A312-TP316': 137.9e6, // Stainless 316
+  'A312-TP316L': 16.7 * KSI_TO_PA, // Stainless 316L (16.7 ksi = 115.14 MPa per Table A-1)
   'A333-6': 137.9e6 // Low temp carbon steel
 };
 
 // ASME B31.3-2020, Appendix A, Table A-1 (Basic Allowable Stresses).
 // Published values are in ksi at temperatures in deg F; linear interpolation between
 // adjacent temperatures is permitted by the Code. 1 ksi = 6.894757 MPa.
+// Note: A312-TP304, A312-TP316, and A333-6 remain ambient-only until verified Table A-1
+// temperature-derating curves are added (test_pipe_wall_thickness.js pins A312-TP304 failing closed).
 const MATERIAL_ALLOWABLE_STRESS_VS_TEMP = {
   'A106-B': [
     [-20, 20.0],
@@ -285,8 +290,6 @@ const MATERIAL_ALLOWABLE_STRESS_VS_TEMP = {
   ]
 };
 
-const KSI_TO_PA = 6.894757e6;
-
 function interpolateAllowableStress(breakpoints, temperatureC) {
   const tempF = (temperatureC * 9.0) / 5.0 + 32.0;
   const first = breakpoints[0];
@@ -332,7 +335,10 @@ class PipeSizingEngine {
    * @returns {number} Darcy-Weisbach friction factor f
    */
   calculateFrictionFactor(Re, eps, D) {
-    if (Re <= 0 || !Number.isFinite(Re)) return 0.02;
+    if (!Number.isFinite(Re) || Re < 0) {
+      throw new RangeError(`Reynolds number must be a finite non-negative number (got ${Re}).`);
+    }
+    if (Re === 0) return 0;
     // Laminar regime (Re <= 2000)
     if (Re <= 2000) {
       return 64.0 / Re;
@@ -390,6 +396,28 @@ class PipeSizingEngine {
     roughnessM = this.defaultRoughness,
     elevationChangeM = 0
   }) {
+    if (!Number.isFinite(massFlowKgS) || massFlowKgS < 0) {
+      throw new RangeError(`massFlowKgS must be a finite non-negative number, got ${massFlowKgS}`);
+    }
+    if (!Number.isFinite(densityKgM3) || densityKgM3 <= 0) {
+      throw new RangeError(`densityKgM3 must be a positive finite number, got ${densityKgM3}`);
+    }
+    if (!Number.isFinite(viscosityPaS) || viscosityPaS <= 0) {
+      throw new RangeError(`viscosityPaS must be a positive finite number, got ${viscosityPaS}`);
+    }
+    if (!Number.isFinite(innerDiameterM) || innerDiameterM <= 0) {
+      throw new RangeError(`innerDiameterM must be a positive finite number, got ${innerDiameterM}`);
+    }
+    if (!Number.isFinite(lengthM) || lengthM <= 0) {
+      throw new RangeError(`lengthM must be a positive finite number, got ${lengthM}`);
+    }
+    if (!Number.isFinite(roughnessM) || roughnessM < 0) {
+      throw new RangeError(`roughnessM must be a finite non-negative number, got ${roughnessM}`);
+    }
+    if (!Number.isFinite(elevationChangeM)) {
+      throw new RangeError(`elevationChangeM must be a finite number, got ${elevationChangeM}`);
+    }
+
     const D = innerDiameterM;
     const area = 0.25 * Math.PI * D * D;
     const volFlowM3S = massFlowKgS / densityKgM3;
@@ -432,7 +460,12 @@ class PipeSizingEngine {
    * @returns {number} Erosional velocity limit (m/s)
    */
   calculateErosionalVelocity(mixtureDensityKgM3, C = 122) {
-    if (mixtureDensityKgM3 <= 0) return 30.0;
+    if (!Number.isFinite(mixtureDensityKgM3) || mixtureDensityKgM3 <= 0) {
+      throw new RangeError(`mixtureDensityKgM3 must be a positive finite number, got ${mixtureDensityKgM3}`);
+    }
+    if (!Number.isFinite(C) || C <= 0) {
+      throw new RangeError(`Erosional constant C must be a positive finite number, got ${C}`);
+    }
     // In SI units: v_e = C_si / sqrt(rho) where C_si ~ 122 * 1.22 ~ 122
     return C / Math.sqrt(mixtureDensityKgM3);
   }
@@ -465,6 +498,25 @@ class PipeSizingEngine {
     lengthM,
     inclinationAngleRad = 0
   }) {
+    if (!Number.isFinite(innerDiameterM) || innerDiameterM <= 0) {
+      throw new RangeError(`innerDiameterM must be a positive finite number, got ${innerDiameterM}`);
+    }
+    if (!Number.isFinite(lengthM) || lengthM <= 0) {
+      throw new RangeError(`lengthM must be a positive finite number, got ${lengthM}`);
+    }
+    if (!Number.isFinite(liquidDensityKgM3) || liquidDensityKgM3 <= 0) {
+      throw new RangeError(`liquidDensityKgM3 must be a positive finite number, got ${liquidDensityKgM3}`);
+    }
+    if (!Number.isFinite(gasDensityKgM3) || gasDensityKgM3 <= 0) {
+      throw new RangeError(`gasDensityKgM3 must be a positive finite number, got ${gasDensityKgM3}`);
+    }
+    if (!Number.isFinite(liquidMassFlowKgS) || liquidMassFlowKgS < 0) {
+      throw new RangeError(`liquidMassFlowKgS must be a finite non-negative number, got ${liquidMassFlowKgS}`);
+    }
+    if (!Number.isFinite(gasMassFlowKgS) || gasMassFlowKgS < 0) {
+      throw new RangeError(`gasMassFlowKgS must be a finite non-negative number, got ${gasMassFlowKgS}`);
+    }
+
     const D = innerDiameterM;
     const A = 0.25 * Math.PI * D * D;
     const qL = liquidMassFlowKgS / liquidDensityKgM3;
@@ -720,6 +772,10 @@ class PipeSizingEngine {
    * @returns {Object} Sizing recommendation with full engineering dossier
    */
   sizeLine(options) {
+    if (!options || typeof options !== 'object') {
+      throw new TypeError('sizeLine requires an options object');
+    }
+
     const {
       service = 'general_liquid',
       massFlowKgS,
@@ -732,8 +788,37 @@ class PipeSizingEngine {
       corrosionAllowanceMm = 1.5
     } = options;
 
+    if (!Number.isFinite(massFlowKgS) || massFlowKgS < 0) {
+      throw new RangeError('sizeLine requires finite non-negative massFlowKgS');
+    }
+    if (!Number.isFinite(densityKgM3) || densityKgM3 <= 0) {
+      throw new RangeError('sizeLine requires finite positive densityKgM3');
+    }
+    if (!Number.isFinite(viscosityPaS) || viscosityPaS <= 0) {
+      throw new RangeError('sizeLine requires finite positive viscosityPaS');
+    }
+    if (!Number.isFinite(designPressureBar) || designPressureBar < 0) {
+      throw new RangeError('sizeLine requires finite non-negative designPressureBar');
+    }
+    if (!Number.isFinite(lengthM) || lengthM <= 0) {
+      throw new RangeError('sizeLine requires finite positive lengthM');
+    }
+    if (!Number.isFinite(corrosionAllowanceMm) || corrosionAllowanceMm < 0) {
+      throw new RangeError('sizeLine requires finite non-negative corrosionAllowanceMm');
+    }
+    if (
+      maxPressureDropBarPer100m !== undefined &&
+      maxPressureDropBarPer100m !== null &&
+      (!Number.isFinite(maxPressureDropBarPer100m) || maxPressureDropBarPer100m <= 0)
+    ) {
+      throw new RangeError('sizeLine requires finite positive maxPressureDropBarPer100m');
+    }
+
     const bounds = SERVICE_VELOCITY_BOUNDS[service] || SERVICE_VELOCITY_BOUNDS.general_liquid;
-    const maxDP = maxPressureDropBarPer100m || bounds.defaultMaxDPBarPer100m;
+    const maxDP =
+      maxPressureDropBarPer100m !== undefined && maxPressureDropBarPer100m !== null
+        ? maxPressureDropBarPer100m
+        : bounds.defaultMaxDPBarPer100m;
     const erosionalLimit = this.calculateErosionalVelocity(densityKgM3);
     const vMaxAllowed = Math.min(bounds.max, erosionalLimit);
 
@@ -755,9 +840,10 @@ class PipeSizingEngine {
         const Di_m = schData.id / 1000;
         const tn_m = schData.wall / 1000;
 
-        // Mechanical check: nominal wall must meet or exceed required nominal thickness
-        const mechPass = schData.wall >= mech.requiredNominalThicknessMm;
-        const mawpPa = mech.calculateMAWP(tn_m);
+        // Mechanical check: net wall after mill tolerance & corrosion allowance must be positive and meet required thickness
+        const effectiveWallM = tn_m * (1.0 - 0.125) - c_a_m;
+        const mawpPa = effectiveWallM > 0 ? mech.calculateMAWP(tn_m) : 0;
+        const mechPass = effectiveWallM > 0 && schData.wall >= mech.requiredNominalThicknessMm && mawpPa >= P_Pa;
 
         // Hydraulic check
         const hydro = this.calculateHydraulics({
@@ -795,23 +881,46 @@ class PipeSizingEngine {
       }
     }
 
+    const designLimits = {
+      velocityMinMS: bounds.min,
+      velocityMaxMS: bounds.max,
+      erosionalVelocityLimitMS: erosionalLimit,
+      effectiveVelocityMaxMS: vMaxAllowed,
+      maxAllowableDPBarPer100m: maxDP,
+      corrosionAllowanceMm
+    };
+
     // Sort compliant candidates by smallest weight / nominal inch
     const compliant = evaluatedOptions.filter((o) => o.compliant);
     compliant.sort((a, b) => a.score - b.score);
 
-    const selected = compliant.length > 0 ? compliant[0] : evaluatedOptions.sort((a, b) => a.score - b.score)[0];
+    if (compliant.length === 0) {
+      const rankedFallback = [...evaluatedOptions].sort((a, b) => a.score - b.score);
+      return {
+        success: false,
+        status: 'failed',
+        compliant: false,
+        service,
+        recommended: null,
+        bestNonCompliantCandidate: rankedFallback[0] || null,
+        error: {
+          code: 'NO_COMPLIANT_CANDIDATE',
+          message: `No compliant pipe schedule found for service "${service}" among ${evaluatedOptions.length} candidates`
+        },
+        designLimits,
+        candidatesEvaluatedCount: evaluatedOptions.length,
+        compliantCandidatesCount: 0,
+        allCompliantCandidates: []
+      };
+    }
 
     return {
+      success: true,
+      status: 'compliant',
+      compliant: true,
       service,
-      recommended: selected,
-      designLimits: {
-        velocityMinMS: bounds.min,
-        velocityMaxMS: bounds.max,
-        erosionalVelocityLimitMS: erosionalLimit,
-        effectiveVelocityMaxMS: vMaxAllowed,
-        maxAllowableDPBarPer100m: maxDP,
-        corrosionAllowanceMm
-      },
+      recommended: compliant[0],
+      designLimits,
       candidatesEvaluatedCount: evaluatedOptions.length,
       compliantCandidatesCount: compliant.length,
       allCompliantCandidates: compliant.slice(0, 5)

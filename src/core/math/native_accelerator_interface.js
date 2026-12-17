@@ -20,16 +20,7 @@ class NativeAcceleratorInterface {
   }
 
   _initializeBackend() {
-    // Attempt Tier 1: Native C++ Addon
-    try {
-      this.nativeModule = require('../../../build/Release/omnieng_native.node');
-      this.activeTier = 'native_napi';
-      return;
-    } catch (e) {
-      // Native addon not compiled; gracefully continue to Tier 2
-    }
-
-    // Attempt Tier 2: Real Bare-Metal WebAssembly Kernels with SIMD128
+    // Tier 1: Built-in WebAssembly Kernels with SIMD128 (or scalar WASM fallback)
     try {
       this.wasmEngine = new WasmKernelEngine();
       this.wasmEngine.initSync();
@@ -38,7 +29,6 @@ class NativeAcceleratorInterface {
     } catch (e) {
       this.activeTier = 'js_typedarrays_optimized';
     }
-
   }
 
   /**
@@ -55,10 +45,6 @@ class NativeAcceleratorInterface {
    * @returns {Float64Array} Result matrix C
    */
   gemm(M, N, K, alpha, A, B, beta, C) {
-    if (this.activeTier === 'native_napi' && this.nativeModule.gemm) {
-      return this.nativeModule.gemm(M, N, K, alpha, A, B, beta, C);
-    }
-
     // Cache-friendly blocked matrix multiplication (Tier 2 / Tier 3)
     const BLOCK = 32;
 

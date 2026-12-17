@@ -1,0 +1,222 @@
+{
+  "project": {
+    "name": "33.0 MWe LNG Regasification & Combined Cycle Power Plant (CCPP)",
+    "packageCode": "LNG-CCPP-33MW-FEED-001",
+    "facilityType": "Small-Scale LNG Receiving, Cryogenic Storage, High-Pressure Regasification & 1x1x1 Combined Cycle Power Plant",
+    "grossElectricalOutputMWe": 33,
+    "gasTurbineGrossOutputMWe": 24.2,
+    "steamTurbineGrossOutputMWe": 8.8,
+    "auxiliaryParasiticLoadMWe": 1.35,
+    "netExportElectricalOutputMWe": 31.65,
+    "fuelThermalInputLhvMWth": 71.44,
+    "fuelThermalInputHhvMWth": 79.11,
+    "grossCombinedCycleEfficiencyLhvPct": 46.19,
+    "netCombinedCycleEfficiencyLhvPct": 44.3,
+    "grossHeatRateLhvKJkWh": 7793.5,
+    "netHeatRateLhvKJkWh": 8125.9,
+    "designOperatingHoursPerYear": 8400,
+    "lngSendoutMassFlowKgH": 5220,
+    "lngSendoutVolumetricFlowM3H": 11.6,
+    "regasifiedGasCapacityMMSCFD": 5.98,
+    "regasifiedGasCapacitySm3H": 7053,
+    "regasifiedGasCapacityNm3H": 6686,
+    "annualLngConsumptionMTPA": 0.04385,
+    "designCodes": [
+      "ISO 16903 (Characteristics of LNG influencing design and material selection)",
+      "NFPA 59A / EN 1473 (Production, Storage, and Handling of Liquefied Natural Gas)",
+      "ISO 2314 (Gas Turbines - Acceptance Tests)",
+      "API 612 8th Edition (Special-Purpose Steam Turbines)",
+      "ASME B31.3 (Process Piping - Cryogenic LNG & Regasified Fuel Gas)",
+      "ASME B31.1 (Power Piping - HRSG High-Pressure Steam & Boiler Feedwater)",
+      "ASME Boiler & Pressure Vessel Code Section I & Section VIII Div 1/2",
+      "API 610 12th Edition / ISO 13709 (Centrifugal & Submerged Cryogenic VS6 Pumps)",
+      "API 617 / API 618 (BOG & Fuel Gas Compressors)",
+      "API 520 / API 521 / API 2000 (Pressure-Relieving and Depressuring Systems)",
+      "ISA-5.1 / ISO 10628 (Instrumentation and P&ID Symbols and Identification)",
+      "ISA-75.01 / IEC 60534 (Industrial-Process Control Valve Sizing & Noise)",
+      "IEC 61511 (Functional Safety - Safety Instrumented Systems SIL-2 / SIL-3)",
+      "IEC 60909 / IEEE 1547 (Short-Circuit Currents & Grid Interconnection)"
+    ]
+  },
+  "siteConditions": {
+    "location": "Coastal Energy & Power Terminal",
+    "elevationM": 5,
+    "barometricPressureKPa": 101.265,
+    "ambientTemperatureC": {
+      "isoReference": 15,
+      "design": 32,
+      "maxSummer": 42,
+      "minWinter": 12
+    },
+    "relativeHumidityPercent": 70,
+    "seawaterTemperatureC": {
+      "design": 25,
+      "max": 31,
+      "min": 18,
+      "maxPermissibleDeltaTC": 5
+    },
+    "seismicZone": "UBC Zone 2B / PGA 0.20g (OBE) / 0.35g (SSE)",
+    "prevailingWindDirectionDeg": 225,
+    "designWindSpeedMS": 45
+  },
+  "lngFeedAndStorage": {
+    "deliveryMode": "Small-Scale LNG Carrier (10,000 m3 SSLNG) & ISO Cryogenic Tanker Bay",
+    "storageConfiguration": "2 x 5,000 m3 Full-Containment / Pressurized Cryogenic Storage Tanks (10,000 m3 total)",
+    "storageAutonomyDaysAtFullLoad": 35.9,
+    "storagePressureBarg": 0.25,
+    "storageDesignPressureBarg": 3.5,
+    "storageTemperatureC": -162,
+    "liquidDensityKgM3": 450,
+    "molecularWeightKgKmol": 17.5,
+    "bogDesignRatePctPerDay": 0.15,
+    "bogHoldingFlowKgH": 281.25,
+    "bogNormalFlowKgH": 468.75,
+    "compositionMolPercent": {
+      "methane": 92.4,
+      "ethane": 5.1,
+      "propane": 1.5,
+      "isobutane": 0.3,
+      "n_butane": 0.3,
+      "pentane_plus": 0.05,
+      "nitrogen": 0.35,
+      "carbon_dioxide": 0,
+      "hydrogen_sulfide": 0,
+      "water": 0
+    },
+    "traceImpurityLimits": {
+      "carbonDioxideMaxPpmv": 50,
+      "hydrogenSulfideMaxPpmv": 4,
+      "totalSulfurMaxMgNm3": 15,
+      "waterMaxPpmv": 0.1,
+      "mercuryMaxUgNm3": 0.01
+    },
+    "thermodynamicProperties": {
+      "lowerHeatingValueMJKg": 49.27,
+      "higherHeatingValueMJKg": 54.56,
+      "lowerHeatingValueMJNm3": 36.47,
+      "higherHeatingValueMJNm3": 40.38,
+      "wobbeIndexMJNm3": 51.95,
+      "modifiedWobbeIndexAt55C": 43.96,
+      "latentAndSuperheatEnthalpyDeltaKJkg": 835
+    }
+  },
+  "regasificationAndFuelConditioning": {
+    "primaryInTankPumps": "2 x 100% Submerged Cryogenic Pumps (P-1001A/B, API 610 VS6, 8.5 barg discharge)",
+    "hpBoosterPumps": "2 x 100% Cryogenic HP Booster Pumps (P-2001A/B, API 610 VS6, 38.0 barg discharge)",
+    "primaryVaporizers": "2 x 100% Seawater Open Rack Vaporizers (E-2001A/B, 1.24 MWth duty each, Extruded Al A3003)",
+    "backupVaporizer": "1 x 100% Water-Glycol / Submerged Combustion Vaporizer (E-2002, 1.24 MWth duty, SS316L coils)",
+    "vaporizerOutletTemperatureC": 20,
+    "minimumVaporizerOutletTripTempC": -10,
+    "odorizationSystem": {
+      "odorant": "Tetrahydrothiophene (THT)",
+      "injectionRateMgNm3": 15.3,
+      "massDosingRateKgH": 0.108,
+      "standard": "ISO 13734"
+    },
+    "fuelGasConditioning": {
+      "coalescingFiltration": "2 x 100% Coalescing Filter Separators (F-3001A/B, 99.98% >= 0.3 um liquid/solid removal)",
+      "performanceSuperheater": "1 x 100% Indirect LP-Steam/Electric Fuel Gas Superheater (E-3001, 160.1 kWth)",
+      "inletPressureBarg": 36.5,
+      "gtgDeliveryPressureBarg": 32,
+      "gtgDeliveryTemperatureC": 55,
+      "estimatedHydrocarbonDewPointC": -7.4,
+      "achievedSuperheatMarginC": 62.4,
+      "minRequiredSuperheatMarginC": 28
+    }
+  },
+  "ccppPowerBlock": {
+    "configuration": "1 x 1 x 1 Multi-Shaft Combined Cycle Block (1 GTG + 1 Dual-Pressure HRSG + 1 Condensing STG)",
+    "gasTurbine": {
+      "tag": "GT-4001",
+      "model": "Aeroderivative High-Efficiency Gas Turbine (GE LM2500+G4 DLE Class, 79.3% Site Dispatch)",
+      "isoBaseRatingMWe": 35.3,
+      "siteGrossOutputMWe": 24.2,
+      "siteSimpleCycleEfficiencyLhvPct": 33.87,
+      "siteHeatRateLhvKJkWh": 10627.6,
+      "combustorType": "Dry Low Emissions (DLE) Triple-Annular Premixer",
+      "fuelMassFlowKgH": 5220.108,
+      "airIntakeMassFlowKgH": 256860,
+      "exhaustMassFlowKgH": 262080.108,
+      "exhaustTemperatureC": 542.1,
+      "generatorVoltageKV": 11,
+      "frequencyHz": 50,
+      "powerFactor": 0.85,
+      "siteDispatchFactor": 0.793,
+      "siteDispatchFactorSource": "siteGrossOutputMWe 24.20 (2 dp) = 30.52 MWe site capability x 0.793 = 24.20236 MWe rounded. Capability from DriverGasTurbine.evaluateGasTurbineDriver (LM2500+G4, 32 C ambient, 5 m elevation, 10+25 mbar inlet/exhaust losses, 49,270 kJ/kg LHV). Factor applied in exactly one place: engine powerBlockPerformance derivation (FIP-14)."
+    },
+    "hrsg": {
+      "tag": "HRSG-4001",
+      "type": "Horizontal Natural-Circulation Dual-Pressure Unfired HRSG with Integrated SCR & CO Catalyst",
+      "totalHeatRecoveryDutyMWth": 33.68,
+      "hpSteamPressureBarg": 45,
+      "hpSteamTemperatureC": 400,
+      "hpSteamGenerationKgH": 35487,
+      "lpSteamPressureBarg": 4.5,
+      "lpSteamTemperatureC": 165,
+      "lpSteamGenerationKgH": 6500,
+      "continuousBlowdownPct": 2,
+      "continuousBlowdownFlowKgH": 839.7,
+      "stackExitTemperatureC": 118,
+      "emissionsControl": {
+        "scrCatalyst": "V2O5-WO3/TiO2 Honeycomb at 340 C (19 wt% Aqueous NH3 injection 42.0 kg/h)",
+        "noxStackLimitPpmvdAt15O2": 9,
+        "coStackLimitPpmvdAt15O2": 10,
+        "so2StackLimitPpmvdAt15O2": 1
+      }
+    },
+    "steamTurbine": {
+      "tag": "ST-5001",
+      "standard": "API 612 8th Edition Special-Purpose Condensing Steam Turbine",
+      "grossElectricalOutputMWe": 8.8,
+      "throttleSteamPressureBarg": 45,
+      "throttleSteamTemperatureC": 400,
+      "throttleSteamFlowKgH": 35487,
+      "isentropicEfficiencyPct": 82.5,
+      "mechanicalGeneratorEfficiencyPct": 97.5,
+      "actualSteamRateKgKWh": 4.03,
+      "condenserPressureBara": 0.08,
+      "condenserSaturationTempC": 41.5,
+      "exhaustMoisturePct": 12,
+      "api612MaxMoistureLimitPct": 12,
+      "surfaceCondenserHeatDutyMWth": 20.8,
+      "generatorVoltageKV": 11,
+      "exhaustMoistureMarginPct": 0,
+      "stgFigureSource": "Single-sourced from DriverSteamTurbine.evaluateSteamTurbine (API 612 condensing, 45 barg / 400 C throttle, 0.08 bara condenser, 8,800 kW shaft, eta_int 82.5%, eta_mech 97.5%): throttleSteamFlowKgH 35,487; actualSteamRateKgKWh 4.03; surfaceCondenserHeatDutyMWth 20.8; exhaust moisture 12.0% (FIP-14)."
+    }
+  },
+  "utilitiesAndElectrical": {
+    "gridExportVoltageKV": 110,
+    "mainStepUpTransformerMVA": 45,
+    "mainStepUpTransformerUkPct": 10,
+    "mainStepUpTransformerSource": "Specified GSU rating single-sourced here (ONAN 45 MVA, uk 10%): the FEED compiler applies it as an explicit override of the generic TransformerGeneratorSizing auto-size, which would otherwise select the next standard 50 MVA / 12.5% unit for 38.82 MVA x 15% margin at 42 C ambient; the IEC 60909 short-circuit study and the SLD TR-MAIN transformer use this same specified rating (FIP-30 GSU).",
+    "mvSwitchgearVoltageKV": 6.6,
+    "lvSwitchgearVoltageV": 400,
+    "dcUpsVoltageV": 110,
+    "emergencyDieselGeneratorKWe": 1500,
+    "seawaterCoolingSystem": {
+      "totalFlowM3H": 4808.1,
+      "condenserFlowM3H": 4560,
+      "orvHeatingFlowM3H": 248.1,
+      "supplyTempC": 25,
+      "condenserReturnTempC": 29.1,
+      "orvReturnTempC": 20.6,
+      "blendedOutfallDeltaTC": 3.7,
+      "orvHeatingFlowSource": "Single-sourced from LngRegasVaporizers.sizeOpenRackVaporizer at real regas train conditions (5.22 t/h, -159.5 C inlet, 20 C outlet, 38 barg) = regas duty 1.24 MWth (FIP-30a); seawater x 3600 / (Cp 3.99 x dT 4.4 K x 1025 kg/m3) = 248.1 m3/h.",
+      "totalFlowSource": "orvHeatingFlowM3H 248.1 + condenserFlowM3H 4560.0 = 4808.1 m3/h (FIP-30a single-source of the regas duty; blended outfall dT = (248.1 x 20.6 + 4560 x 29.1) / 4808.1 - 25.0 = 3.66 C, <= 5.0 C limit)."
+    },
+    "deminWaterSystem": {
+      "roAndMixedBedCapacityM3H": 5,
+      "normalMakeupDemandKgH": 860,
+      "conductivityMaxUsCm": 0.1,
+      "silicaMaxPpb": 10
+    },
+    "instrumentAirAndNitrogen": {
+      "instrumentAirPressureBarg": 7.5,
+      "instrumentAirDewPointC": -40,
+      "instrumentAirCapacityNm3H": 600,
+      "nitrogenPurityPct": 99.99,
+      "nitrogenPressureBarg": 8,
+      "nitrogenCapacityNm3H": 350
+    }
+  }
+}

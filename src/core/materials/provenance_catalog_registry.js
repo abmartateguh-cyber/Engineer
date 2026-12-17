@@ -28,7 +28,7 @@ const CATALOG_DEFINITIONS = Object.freeze({
     name: 'SCHOTT Optical Glass Master Catalog',
     citation: 'SCHOTT AG Optical Glass Data Sheets (2024)',
     license: 'Open Reference Technical Data',
-    standardDigest: 'a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef',
+    standardDigest: null,
     validity: {
       temperatureK: { min: 233.15, max: 373.15 },
       wavelengthNm: { min: 350.0, max: 2500.0 }
@@ -39,7 +39,7 @@ const CATALOG_DEFINITIONS = Object.freeze({
     name: 'IAPWS Industrial Formulation 1997 for the Thermodynamic Properties of Water and Steam',
     citation: 'IAPWS Release on the IAPWS Industrial Formulation 1997 (IAPWS-IF97)',
     license: 'Open Standard / International Association for the Properties of Water and Steam',
-    standardDigest: 'f0e1d2c3b4a5968778695a4b3c2d1e0f0123456789abcdefabcdef0123456789',
+    standardDigest: null,
     validity: {
       temperatureK: { min: 273.15, max: 2273.15 },
       pressurePa: { min: 611.213, max: 100e6 }
@@ -47,6 +47,8 @@ const CATALOG_DEFINITIONS = Object.freeze({
     materials: ['WATER', 'STEAM', 'SUPERCRITICAL_STEAM']
   }
 });
+
+const EMPTY_STRING_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 class ProvenanceCatalogRegistry {
   /**
@@ -66,18 +68,25 @@ class ProvenanceCatalogRegistry {
    * @returns {string} SHA-256 hex digest
    */
   static computeCatalogDigest(content) {
+    if (content === undefined || content === null) {
+      throw new Error('Catalog content is required to compute a SHA-256 digest.');
+    }
     const serialized = typeof content === 'string' ? content : JSON.stringify(content);
     return crypto.createHash('sha256').update(serialized, 'utf8').digest('hex');
   }
 
   /**
    * Verifies catalog content integrity and validates operational bounds.
+   * Fail-closed: verified is true only when an explicit expectedDigest or a
+   * real registered standardDigest matches the computed content SHA-256.
    * @param {string} catalogId
    * @param {Object} content
    * @param {Object} [operationalPoint]
    * @param {number} [operationalPoint.temperatureK]
    * @param {number} [operationalPoint.pressurePa]
-   * @returns {{ verified: boolean, digest: string, withinBounds: boolean, details: Object }}
+   * @param {number} [operationalPoint.wavelengthNm]
+   * @param {string} [operationalPoint.expectedDigest]
+   * @returns {{ verified: boolean, digest: string, withinBounds: boolean, warnings: string[] }}
    */
   static verifyCatalog(catalogId, content, operationalPoint = {}) {
     const def = CATALOG_DEFINITIONS[catalogId];
@@ -86,32 +95,55 @@ class ProvenanceCatalogRegistry {
     }
 
     const digest = this.computeCatalogDigest(content);
+    const referenceDigest =
+      typeof operationalPoint.expectedDigest === 'string' && operationalPoint.expectedDigest.length === 64
+        ? operationalPoint.expectedDigest.toLowerCase()
+        : typeof def.standardDigest === 'string' && def.standardDigest !== EMPTY_STRING_SHA256
+          ? def.standardDigest.toLowerCase()
+          : null;
+    const verified = referenceDigest !== null && digest === referenceDigest;
+
     let withinBounds = true;
     const warnings = [];
-
-    if (operationalPoint.temperatureK !== undefined) {
-      const { min, max } = def.validity.temperatureK;
-      if (operationalPoint.temperatureK < min || operationalPoint.temperatureK > max) {
-        withinBounds = false;
-        warnings.push(`Temperature ${operationalPoint.temperatureK} K outside valid domain [${min}, ${max}] K`);
-      }
+    if (!verified) {
+      warnings.push(
+        referenceDigest === null
+          ? `No verified reference digest is configured or supplied for catalog ${catalogId}`
+          : `Catalog SHA-256 digest mismatch for ${catalogId}`
+      );
     }
 
-    if (operationalPoint.pressurePa !== undefined && def.validity.pressurePa) {
-      const { min, max } = def.validity.pressurePa;
-      if (operationalPoint.pressurePa < min || operationalPoint.pressurePa > max) {
+    const checkBound = (value, range, label, unit) => {
+      if (value === undefined) return;
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
         withinBounds = false;
-        warnings.push(`Pressure ${operationalPoint.pressurePa} Pa outside valid domain [${min}, ${max}] Pa`);
+        warnings.push(`${label} must be a finite number`);
+        return;
       }
+      if (value < range.min || value > range.max) {
+        withinBounds = false;
+        warnings.push(`${label} ${value} ${unit} outside valid domain [${range.min}, ${range.max}] ${unit}`);
+      }
+    };
+
+    if (def.validity.temperatureK) {
+      checkBound(operationalPoint.temperatureK, def.validity.temperatureK, 'Temperature', 'K');
+    }
+    if (def.validity.pressurePa) {
+      checkBound(operationalPoint.pressurePa, def.validity.pressurePa, 'Pressure', 'Pa');
+    }
+    if (def.validity.wavelengthNm) {
+      checkBound(operationalPoint.wavelengthNm, def.validity.wavelengthNm, 'Wavelength', 'nm');
     }
 
     return {
-      verified: true,
+      verified,
       catalogId,
       name: def.name,
       citation: def.citation,
       license: def.license,
       digest,
+      expectedDigest: referenceDigest,
       withinBounds,
       warnings
     };

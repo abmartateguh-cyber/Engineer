@@ -200,6 +200,17 @@ class LocalCluster extends EventEmitter {
 
   shutdown() {
     this._closed = true;
+    for (const job of this._jobs.values()) {
+      if (job.status === JOB_STATES.QUEUED || job.status === JOB_STATES.RUNNING) {
+        job.error = { code: 'CANCELLED', message: 'LocalCluster shut down before job completed.' };
+        try {
+          this._transition(job, JOB_STATES.FAILED, 'SHUTDOWN');
+        } catch (_) {
+          job.status = JOB_STATES.FAILED;
+        }
+      }
+    }
+    this._queue = [];
     for (const entry of this._running.values()) {
       if (entry.timer) clearTimeout(entry.timer);
       if (entry.worker) this._killWorker(entry.worker, 'SHUTDOWN');

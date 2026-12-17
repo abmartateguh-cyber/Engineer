@@ -483,7 +483,18 @@ class NasaCeaEquilibrium {
   expandStation(chamber, Pe, mode = 'equilibrium') {
     const { species, s0, h0, problem } = chamber;
 
-    const evaluate = (T) => {
+    // FIP-08: the previous solver clamped T to [700 K, Tc] inside a secant
+    // iteration. A clamped iterate repeats f(T = 700 K) until fa === fb aborts
+    // the loop, so the reported exit state was just the 700 K clamp with a
+    // large entropy residual (|ds| up to ~2500 J/kg/K) — and h0 − h(700 K, Pe)
+    // then claimed the whole enthalpy drop as kinetic energy, inflating vac
+    // Isp 13-14% for methalox/kerolox. The solve is now a converged-sample
+    // sign scan + bisection: the equilibrium TP solver can fail to converge in
+    // an intermediate T band at low pressure, so the bracket is only built
+    // from samples whose TP solve actually converged. States whose isentropic
+    // exit falls outside the scan all fail closed with an explicit
+    // entropyConverged flag instead of silently inflated Isp.
+    const solveStation = (T) => {
       const res = mode === 'frozen'
         ? {
             lnN: chamber.moles.map((v) => Math.log(Math.max(v, 1e-30))),
@@ -493,27 +504,130 @@ class NasaCeaEquilibrium {
             iterations: 0
           }
         : solveEquilibriumTP(T, Pe, problem, { tol: this.tol, maxIter: 200 });
-      return mixtureProps(species, res, T, Pe);
+      return { props: mixtureProps(species, res, T, Pe), tpConverged: res.converged === true };
+    };
+    const fEntropy = (T) => {
+      const { props, tpConverged } = solveStation(T);
+      if (!tpConverged || !Number.isFinite(props.s)) return null;
+      return props.s - s0;
     };
 
-    let Ta = Math.max(700, chamber.Tc * 0.15), Tb = chamber.Tc;
-    let fa = evaluate(Ta).s - s0;
-    let fb = evaluate(Tb).s - s0;
-    let T = Tb;
-    for (let i = 0; i < 100; i++) {
-      if (fa === fb) break;
-      T = Tb - (fb * (Tb - Ta)) / (fb - fa);
-      // no-condensate limitation: gas-phase solute only; exit states below
-      // 700 K are outside the valid envelope of this implementation
-      T = Math.min(Math.max(T, 700), chamber.Tc);
-      const f = evaluate(T).s - s0;
-      if (!isFinite(f)) break;
-      if (Math.abs(f) < 1e-7 * Math.abs(s0)) break;
-      fa = fb; fb = f; Ta = Tb; Tb = T;
+    const T_MIN = 700; // scan floor only (species-validity); never a reported exit state
+    const T_MAX = chamber.Tc;
+    const failClosed = (status, atT, residualJsKgK) => {
+      const T = atT !== undefined ? atT : status === 'exit-below-700K-envelope' ? T_MIN : T_MAX;
+      const solved = solveStation(T);
+      const props = solved.props;
+      return {
+        T,
+        Pe,
+        props,
+        V: NaN,
+        entropyConverged: false,
+        entropyStatus: status,
+        // Residual is reported only from a converged TP sample (or supplied
+        // explicitly from one during bisection); never from a diverged solve.
+        entropyResidualJsKgK:
+          residualJsKgK !== undefined
+            ? residualJsKgK
+            : solved.tpConverged && Number.isFinite(props.s)
+              ? props.s - s0
+              : NaN
+      };
+    };
+
+    // Scan among converged samples for the first sign change (f monotone in T
+    // for a converged state; taking the lowest crossing stays deterministic).
+    // Endpoint residuals are cached: bracket ends only ever move to evaluated
+    // converged samples, so the sign invariant cannot be corrupted by a
+    // re-evaluated (possibly non-converged) endpoint.
+    const nScan = 48;
+    let TLo = null;
+    let THi = null;
+    let fLo = null;
+    let prevT = null;
+    let prevF = null;
+    let sawPositive = false;
+    for (let i = 0; i <= nScan; i++) {
+      const Tk = T_MIN + ((T_MAX - T_MIN) * i) / nScan;
+      const fVal = fEntropy(Tk);
+      if (fVal === null) continue;
+      if (fVal > 0) sawPositive = true;
+      if (prevF !== null && ((prevF < 0 && fVal >= 0) || (prevF > 0 && fVal <= 0))) {
+        TLo = prevT;
+        fLo = prevF;
+        THi = Tk;
+        break; // lowest-T crossing wins
+      }
+      prevT = Tk;
+      prevF = fVal;
     }
-    const props = evaluate(T);
+    if (TLo === null) {
+      // No sign change among converged samples.
+      if (!sawPositive) return failClosed('exit-below-700K-envelope');
+      return failClosed('no-entropy-bracket');
+    }
+
+    // Bisection declares convergence only from an evaluated converged sample
+    // whose entropy residual passes tolerance. Width alone never converges:
+    // the previous midpoint-nudge collapsed the bracket onto the 700 K scan
+    // floor for kerolox eps=200 (residual -1471 J/kg/K, reported converged,
+    // Isp inflated to 413 s). A bracket the TP solver cannot sample inside
+    // fails closed with the last evaluated residual instead.
+    const residTol = 1e-8 * Math.abs(s0);
+    let T = TLo;
+    let fT = fLo;
+    let converged = Math.abs(fLo) <= residTol;
+    for (let i = 0; i < 100 && !converged; i++) {
+      let Tm = 0.5 * (TLo + THi);
+      let fm = fEntropy(Tm);
+      if (fm === null) {
+        let found = false;
+        for (const frac of [0.25, 0.75, 0.125, 0.375, 0.625, 0.875]) {
+          const Tcand = TLo + frac * (THi - TLo);
+          const fc = fEntropy(Tcand);
+          if (fc !== null) {
+            Tm = Tcand;
+            fm = fc;
+            found = true;
+            break;
+          }
+        }
+        if (!found) return failClosed('bracket-exhausted', TLo, fLo);
+      }
+      T = Tm;
+      fT = fm;
+      if (Math.abs(fm) <= residTol) {
+        converged = true;
+        break;
+      }
+      if ((fm > 0) === (fLo > 0)) {
+        TLo = Tm;
+        fLo = fm;
+      } else {
+        THi = Tm;
+      }
+      if (THi - TLo < 1e-7) {
+        if (Math.abs(fm) <= 1e-6 * Math.abs(s0)) converged = true;
+        break;
+      }
+    }
+    if (!converged) return failClosed('bracket-exhausted', T, fT);
+    const solved = solveStation(T);
+    if (!solved.tpConverged || !Number.isFinite(solved.props.s)) {
+      return failClosed('bracket-exhausted', T, fT);
+    }
+    const props = solved.props;
     const V = Math.sqrt(Math.max(2 * (h0 - props.h), 0));
-    return { T, Pe, props, V };
+    return {
+      T,
+      Pe,
+      props,
+      V,
+      entropyConverged: true,
+      entropyStatus: 'entropy-matched',
+      entropyResidualJsKgK: props.s - s0
+    };
   }
 
   /** Solve exit Mach from area ratio via isentropic area–Mach relation (Newton). */
@@ -546,18 +660,21 @@ class NasaCeaEquilibrium {
     const Pe = (pcBar * 1e5) * Math.pow(1 + ((gamma - 1) / 2) * Me * Me, -gamma / (gamma - 1));
 
     const exit = this.expandStation(chamber, Pe, mode);
-    const IspVac = exit.V / G0;
-
-    // Sea level: Isp_SL = Isp_vac + (Pe − Pa)·Ae/(mdot·g0), mdot per unit throat area = Pc/c*
     const Pa = 101325;
     const mdotPerArea = (pcBar * 1e5) / cStar;
-    const IspSL = IspVac + ((exit.Pe - Pa) * eps) / (mdotPerArea * G0);
+    // Vacuum thrust includes exit pressure thrust: F_vac/At = (mdot/At)*Ve + Pe*eps
+    const pressureThrustTerm = Number.isFinite(exit.Pe) ? (exit.Pe * eps) / mdotPerArea : 0;
+    const IspVac = (exit.V + pressureThrustTerm) / G0;
+    // Sea level: Isp_SL = Isp_vac - Pa*Ae/(mdot*g0)
+    const IspSL = IspVac - (Pa * eps) / (mdotPerArea * G0);
     return {
       chamber, exit, gamma, cStar, IspVac, IspSL,
       exitMach: Me,
+      exitEntropyConverged: exit.entropyConverged === true,
+      exitEntropyStatus: exit.entropyStatus,
       Tthroat: chamber.Tc / (1 + (gamma - 1) / 2),
       massFlowPerArea: mdotPerArea,
-      thrustCoefficient: exit.V / cStar,
+      thrustCoefficient: (IspVac * G0) / cStar,
       validationLevel: 'experimental'
     };
   }

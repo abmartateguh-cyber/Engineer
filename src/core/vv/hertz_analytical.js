@@ -57,6 +57,7 @@ function runHertzAnalyticalReference() {
     errorPercent: maxRelativeError * 100,
     tolerancePercent: null,
     passed,
+    status: passed ? 'passed' : 'failed',
     reason: passed ? undefined : 'Closed-form Hertz outputs exceeded the declared formula tolerance.',
     metadata: {
       solverExecuted: false,

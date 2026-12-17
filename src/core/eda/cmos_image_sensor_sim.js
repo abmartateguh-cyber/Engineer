@@ -4,8 +4,10 @@
  * REAL DEVICE-PHYSICS CHAIN (no mocks, no shortcuts):
  *   1. Photocurrent integration: N_e = A_pix * integrate(Phi(lambda) QE(lambda) dlambda) * t,
  *      Poisson shot noise (seeded), full-well saturation (default 20000 e-).
- *   2. Dark current I_d(T) = I_d(T0) (T/T0)^3 exp(-Eg_eff(T)/(2kT)) — the
- *      standard diffusion/double-activation scaling with Si bandgap
+ *   2. Dark current I_d(T) = I_d(T0) (T/T0)^3
+ *      exp[q/k_B (Eg(T0)/(2T0) − Eg(T)/(2T))] — the standard
+ *      diffusion/double-activation scaling (the Eg0 half-bandgap term is
+ *      evaluated at the REFERENCE temperature T0), with Si bandgap
  *      temperature dependence Eg(T) = Eg0 - a T^2/(T + b) (Varshni).
  *   3. Floating-diffusion conversion gain U = q / C_FD (3 fF default =>
  *      ~53.4 uV/e-), TX transfer efficiency, image-lag fraction.
@@ -67,7 +69,8 @@ function crc16Ccitt(bytes) {
  */
 function headerEcc(b0, b1, b2) {
   const dataBits = [];
-  // Bit order: header word bits LSB-first across (DI, WC_msb, WC_lsb).
+  // Bit order: header word bits LSB-first across (DI, WC_lsb, WC_msb) — the
+  // WC is transmitted LSB-first per the packer.
   // (30,24) shortened extended Hamming SEC-DED: the 24 header data bits are
   // laid into codeword positions 1..29 (parity at 1, 2, 4, 8, 16; data at all
   // other positions), and position 30 carries the overall even-parity bit.
@@ -157,14 +160,21 @@ class CmosImageSensorSim {
     const ratio = T / T0;
     const eg = this.varshniBandgap(T);
     const eg0 = this.varshniBandgap(T0);
+    // Standard diffusion-limited law: exp[q/k_B (Eg(T0)/(2T0) − Eg(T)/(2T))].
+    // The previous form folded eg0 into the SINGLE live-T exponential
+    // ((eg0 − eg)/2 · q/(kB·T)), which re-evaluated the reference half-gap at
+    // the live T and flattened the thermal slope (Si doubling every ~51 K
+    // instead of the ~8 K the published scaling gives). The documented
+    // (T/T0)^3 prefactor of the diffusion current is kept.
     return this.darkCurrentAmpAt300K
       * Math.pow(ratio, 3)
-      * Math.exp(((-eg / 2) + (eg0 / 2)) * 1.602176634e-19 / (K_B * T));
+      * Math.exp((Q_E * (eg0 / (2 * T0) - eg / (2 * T))) / K_B);
   }
 
   /** Quantum efficiency curve per lambda (um), piecewise-physical defaults. */
   qe(lambdaUm) {
-    if (lambdaUm < 0.35 || lambdaUm > 1.05) return 0.02;
+    if (lambdaUm < 0.35) return Math.max(0, 0.35 - (0.35 - lambdaUm) * 3.5);
+    if (lambdaUm > 1.05) return Math.max(0, 0.18 - (lambdaUm - 1.05) * 2.5);
     if (lambdaUm < 0.45) return 0.35 + (lambdaUm - 0.35) * 1.8;
     if (lambdaUm < 0.65) return 0.72 - Math.abs(lambdaUm - 0.55) * 0.25;
     if (lambdaUm < 0.85) return 0.6 - (lambdaUm - 0.65) * 1.4;
@@ -356,7 +366,12 @@ class CmosImageSensorSim {
       },
       RAW10: (flat) => {
         const out = [];
-        for (let i = 0; i + 3 < flat.length + 1 && i < flat.length; i += 4) {
+        // 4 pixels per 5-byte group; the final group of a line whose pixel
+        // count is not a multiple of 4 is zero-padded per pixel (`?? 0`, the
+        // CSI-2 PIX-padding convention — same tail handling as RAW12). The
+        // old `i + 3 < flat.length + 1` bound silently DROPPED the 1–3 tail
+        // pixels of every such line.
+        for (let i = 0; i < flat.length; i += 4) {
           const p = [flat[i], flat[i + 1] ?? 0, flat[i + 2] ?? 0, flat[i + 3] ?? 0];
           out.push(p[0] & 0xFF, ((p[0] >> 8) & 0x03) | ((p[1] & 0x3F) << 2), ((p[1] >> 6) & 0x0F) | ((p[2] & 0x0F) << 4), ((p[2] >> 4) & 0x3F) | ((p[3] & 0x03) << 6), (p[3] >> 2) & 0xFF);
         }
@@ -373,10 +388,15 @@ class CmosImageSensorSim {
       }
     };
     const maxBits = { RAW8: 0xFF, RAW10: 0x03FF, RAW12: 0x0FFF };
-    const flat = pixelArray.flat().map((v) => Math.max(0, Math.min(maxBits[dataType], v | 0)));
-    const payload = packers[dataType](flat);
+    const rows = pixelArray.map((row) => row.map((v) => Math.max(0, Math.min(maxBits[dataType], v | 0))));
+    // RAW10 groups belong to a CSI-2 line. Pad each row independently so a
+    // short line's tail cannot be completed with pixels from the next line.
+    const payload = dataType === 'RAW10'
+      ? rows.flatMap((row) => packers.RAW10(row))
+      : packers[dataType](rows.flat());
     const wordCount = payload.length;
-    const header = [dataId, (wordCount >> 8) & 0xFF, wordCount & 0xFF];
+    // MIPI CSI-2 transmits the 16-bit Word Count LSB-first over the lanes.
+    const header = [dataId, wordCount & 0xFF, (wordCount >> 8) & 0xFF];
     const ECC = headerEcc(header[0], header[1], header[2]);
     const CRC = crc16Ccitt(payload);
 
@@ -425,9 +445,9 @@ class CmosImageSensorSim {
       stream = streamOrLanes.slice();
     }
     if (stream.length < 4) return { valid: false, eccOK: false, crcOK: false, pixels: [] };
-    const dataId = stream[0], wcM = stream[1], wcL = stream[2], ecc = stream[3];
-    const wordCount = (wcM << 8) | wcL;
-    const eccCalc = headerEcc(dataId, wcM, wcL);
+    const dataId = stream[0], wcL = stream[1], wcM = stream[2], ecc = stream[3];
+    const wordCount = wcL | (wcM << 8); // LSB-first Word Count (matches pack)
+    const eccCalc = headerEcc(dataId, wcL, wcM);
     const eccOK = eccCalc === ecc;
     if (stream.length < 4 + wordCount + 2) return { valid: false, eccOK, crcOK: false, pixels: [] };
     const payload = stream.slice(4, 4 + wordCount);

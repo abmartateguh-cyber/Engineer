@@ -19,7 +19,8 @@
  *      SOC constraints (thrust bounds, glide-slope), solved by Spectral
  *      Projected Gradient where the projection onto the intersection of the
  *      affine dynamics set and the cone sets uses Dykstra's algorithm.
- *      Convergence is measured by first-order optimality residual + feasibility.
+ *      Its `converged` flag is a progress + feasibility exit status, not a
+ *      proof of optimality (no KKT gap is reported).
  *
  * WARNING: experimental research module; not flight/safety approved.
  *
@@ -31,6 +32,11 @@ const MU_EARTH = 3.986004418e14;
 const R_EARTH = 6378136.6;
 const J2 = 1.08262668e-3, J3 = -2.53265649e-6, J4 = -1.61962159e-6, J5 = -2.27296083e-7, J6 = 5.40681239e-7;
 const ASTRONOMICAL_UNIT = 1.495978707e11;
+const MU_MOON = 4.902800066e12;
+const R_MOON = 1737400;
+const MOON_SMA_M = 384400000;
+const MOON_ECC = 0.0549;
+const MOON_OMEGA_RAD_S = Math.sqrt((MU_EARTH + MU_MOON) / Math.pow(MOON_SMA_M, 3));
 
 class SpacecraftGncOrbital {
   constructor(options = {}) {
@@ -114,18 +120,40 @@ class SpacecraftGncOrbital {
     ];
   }
 
-  /** Drag acceleration with layered-exponential atm (see TPS module). */
-  dragAccel(rVec, vVec, { cdArea, mass }) {
-    const r = Math.hypot(...rVec);
-    const alt = r / 1000 - 6378.137;
+  /** Drag acceleration with layered-exponential atm (supports co-rotating atmosphere and wind). */
+  dragAccel(rVec, vVec, dragOpts = {}) {
+    const { cdArea, mass, earthRotationOmegaRadS, windVelEci } = dragOpts || {};
+    if (!(cdArea > 0) || !(mass > 0)) return [0, 0, 0];
+    const r = Math.hypot(rVec[0], rVec[1], rVec[2]);
+    const alt = r / 1000 - (this.Re || R_EARTH) / 1000;
     if (alt < 0 || alt > 1000) return [0, 0, 0];
     const rho = SpacecraftGncOrbital.expAtmDensity(alt);
-    const v = Math.hypot(...vVec);
+    if (!(rho > 0)) return [0, 0, 0];
+
+    let vAtmX = 0, vAtmY = 0, vAtmZ = 0;
+    if (Array.isArray(earthRotationOmegaRadS) && earthRotationOmegaRadS.length === 3) {
+      const [wx, wy, wz] = earthRotationOmegaRadS;
+      vAtmX = wy * rVec[2] - wz * rVec[1];
+      vAtmY = wz * rVec[0] - wx * rVec[2];
+      vAtmZ = wx * rVec[1] - wy * rVec[0];
+    } else if (Number.isFinite(earthRotationOmegaRadS)) {
+      vAtmX = -earthRotationOmegaRadS * rVec[1];
+      vAtmY = earthRotationOmegaRadS * rVec[0];
+    }
+
+    const windX = Array.isArray(windVelEci) ? (windVelEci[0] || 0) : 0;
+    const windY = Array.isArray(windVelEci) ? (windVelEci[1] || 0) : 0;
+    const windZ = Array.isArray(windVelEci) ? (windVelEci[2] || 0) : 0;
+
+    const vRel = [vVec[0] - vAtmX - windX, vVec[1] - vAtmY - windY, vVec[2] - vAtmZ - windZ];
+    const v = Math.hypot(vRel[0], vRel[1], vRel[2]);
+    if (v <= 1e-15) return [0, 0, 0];
     const f = (0.5 * rho * v * v * cdArea) / mass;
-    return [-f * vVec[0] / v, -f * vVec[1] / v, -f * vVec[2] / v];
+    return [-f * vRel[0] / v, -f * vRel[1] / v, -f * vRel[2] / v];
   }
 
   static expAtmDensity(altKm) {
+    if (!Number.isFinite(altKm) || altKm > 1000) return 0;
     const layers = [
       { h0: 0, rho0: 1.225, H: 8500 },
       { h0: 25, rho0: 0.04008, H: 6700 },
@@ -136,30 +164,40 @@ class SpacecraftGncOrbital {
       { h0: 600, rho0: 1.168e-13, H: 60000 },
       { h0: 900, rho0: 5.4e-15, H: 90000 }
     ];
+    if (altKm < 0) return layers[0].rho0;
     let L = layers[0];
     for (const l of layers) if (altKm >= l.h0) L = l;
-    return L.rho0 * Math.exp(-(altKm - L.h0) / L.H);
+    return L.rho0 * Math.exp(-(altKm - L.h0) / (L.H / 1000));
   }
 
   /** Solar radiation pressure with cylindrical Earth shadow (OC). */
-  srpAccel(rVec, { cr = 1.3, area, mass }) {
-    const sunDir = [1, 0, 0]; // canonical sun along +x (documented idealization)
-    const r = Math.hypot(...rVec);
-    const shadowProj = rVec[0];
-    const transverse = Math.hypot(rVec[1], rVec[2]);
-    if (shadowProj < 0 && transverse < R_EARTH) return [0, 0, 0]; // in shadow
+  srpAccel(rVec, { cr = 1.3, area, mass, solarDistM, sunDir } = {}) {
+    if (!(area > 0) || !(mass > 0)) return [0, 0, 0];
+    const rawDir = Array.isArray(sunDir) && sunDir.length === 3 ? sunDir : [1, 0, 0];
+    const sNorm = Math.hypot(rawDir[0], rawDir[1], rawDir[2]) || 1;
+    const uSun = [rawDir[0] / sNorm, rawDir[1] / sNorm, rawDir[2] / sNorm];
+    const shadowProj = rVec[0] * uSun[0] + rVec[1] * uSun[1] + rVec[2] * uSun[2];
+    const transverse = Math.hypot(
+      rVec[0] - shadowProj * uSun[0],
+      rVec[1] - shadowProj * uSun[1],
+      rVec[2] - shadowProj * uSun[2]
+    );
+    const re = this.Re || R_EARTH;
+    if (shadowProj < 0 && transverse < re) return [0, 0, 0]; // in shadow
     const P = 4.56e-6; // N/m2 at 1 AU
-    const f = (P * cr * area * Math.pow(ASTRONOMICAL_UNIT / r, 2)) / mass;
-    return [f * sunDir[0], f * sunDir[1], f * sunDir[2]];
+    const dSun = solarDistM || ASTRONOMICAL_UNIT;
+    const f = (P * cr * area * Math.pow(ASTRONOMICAL_UNIT / dSun, 2)) / mass;
+    return [f * uSun[0], f * uSun[1], f * uSun[2]];
   }
 
-  /** RK4 Cowell step. */
-  rk4Step(rV, vV, dt, models = {}) {
-    const acc = (r, v) => {
+  /** RK4 Cowell step with time-dependent third-body evaluation. */
+  rk4Step(rV, vV, dt, models = {}, t = 0) {
+    const acc = (r, v, tSec) => {
       const a = this.gravity(r);
       if (models.thirdBodies) {
         for (const b of models.thirdBodies) {
-          const tb = this.thirdBody(r, b.pos, b.mu);
+          const bPos = typeof b.pos === 'function' ? b.pos(tSec) : b.pos;
+          const tb = this.thirdBody(r, bPos, b.mu);
           a[0] += tb[0]; a[1] += tb[1]; a[2] += tb[2];
         }
       }
@@ -174,13 +212,13 @@ class SpacecraftGncOrbital {
       return a;
     };
     const add = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
-    const k1v = acc(rV, vV);
+    const k1v = acc(rV, vV, t);
     const k1r = vV.slice();
-    const k2v = acc(add(rV, k1r, dt / 2), add(vV, k1v, dt / 2));
+    const k2v = acc(add(rV, k1r, dt / 2), add(vV, k1v, dt / 2), t + dt / 2);
     const k2r = add(vV, k1v, dt / 2);
-    const k3v = acc(add(rV, k2r, dt / 2), add(vV, k2v, dt / 2));
+    const k3v = acc(add(rV, k2r, dt / 2), add(vV, k2v, dt / 2), t + dt / 2);
     const k3r = add(vV, k2v, dt / 2);
-    const k4v = acc(add(rV, k3r, dt), add(vV, k3v, dt));
+    const k4v = acc(add(rV, k3r, dt), add(vV, k3v, dt), t + dt);
     const k4r = add(vV, k3v, dt);
     const rOut = [
       rV[0] + (dt / 6) * (k1r[0] + 2 * k2r[0] + 2 * k3r[0] + k4r[0]),
@@ -205,18 +243,20 @@ class SpacecraftGncOrbital {
     const twoBodyEnergy = (rr, vv) =>
       0.5 * (vv[0] * vv[0] + vv[1] * vv[1] + vv[2] * vv[2]) - this.mu / Math.hypot(...rr);
     const energies = [twoBodyEnergy(r, v)];
+    const impactR = Number.isFinite(models.impactRadiusM) ? models.impactRadiusM : (this.Re * 0.998);
+    const escapeR = Number.isFinite(models.escapeRadiusM) ? models.escapeRadiusM : 3e9;
     let steps = 0;
     while (t < tEnd - 1e-12) {
       const step = Math.min(dt, tEnd - t);
-      const nxt = this.rk4Step(r, v, step, models);
+      const nxt = this.rk4Step(r, v, step, models, t);
       r = nxt.r; v = nxt.v; t += step; steps++;
       if (steps % recordEvery === 0) {
         frames.push({ t, r: r.slice(), v: v.slice() });
         energies.push(twoBodyEnergy(r, v));
       }
       const rN = Math.hypot(...r);
-      if (rN < 6371000) throw new Error('orbital propagation: impact with Earth surface');
-      if (rN > 3e9) throw new Error('orbital propagation: escape beyond tracking bound');
+      if (rN < impactR) throw new Error('orbital propagation: impact with Earth surface');
+      if (rN > escapeR) throw new Error('orbital propagation: escape beyond tracking bound');
     }
     return { frames, energies, dE: energies[energies.length - 1] - energies[0] };
   }
@@ -226,6 +266,62 @@ class SpacecraftGncOrbital {
     const n = Math.sqrt(MU_EARTH / (a * a * a));
     const p = a * (1 - e * e);
     return -1.5 * n * J2 * Math.pow(R_EARTH / p, 2) * Math.cos(inc);
+  }
+
+  /** Elliptical Moon state { pos, vel, r, E, M } in ECI via Kepler equation (8 Newton steps). */
+  static moonStateEci(tSec, { phase0Rad = 0, inclinationRad = 0, argPerigeeRad = 0 } = {}) {
+    const a = MOON_SMA_M;
+    const e = MOON_ECC;
+    const n = MOON_OMEGA_RAD_S;
+    const twoPi = 2 * Math.PI;
+    let M = (n * tSec) % twoPi;
+    if (M > Math.PI) M -= twoPi;
+    if (M < -Math.PI) M += twoPi;
+
+    let E = M + e * Math.sin(M);
+    for (let i = 0; i < 8; i++) {
+      const f = E - e * Math.sin(E) - M;
+      const fp = 1 - e * Math.cos(E);
+      E -= f / fp;
+    }
+
+    const cosE = Math.cos(E);
+    const sinE = Math.sin(E);
+    const sqrt1e2 = Math.sqrt(1 - e * e);
+    const r = a * (1 - e * cosE);
+
+    const xOrb = a * (cosE - e);
+    const yOrb = a * sqrt1e2 * sinE;
+    const vxOrb = -((a * a * n) / r) * sinE;
+    const vyOrb = ((a * a * n) / r) * sqrt1e2 * cosE;
+
+    const cw = Math.cos(argPerigeeRad), sw = Math.sin(argPerigeeRad);
+    const x1 = xOrb * cw - yOrb * sw;
+    const y1 = xOrb * sw + yOrb * cw;
+    const vx1 = vxOrb * cw - vyOrb * sw;
+    const vy1 = vxOrb * sw + vyOrb * cw;
+
+    const ci = Math.cos(inclinationRad), si = Math.sin(inclinationRad);
+    const x2 = x1;
+    const y2 = y1 * ci;
+    const z2 = y1 * si;
+    const vx2 = vx1;
+    const vy2 = vy1 * ci;
+    const vz2 = vy1 * si;
+
+    const cp = Math.cos(phase0Rad), sp = Math.sin(phase0Rad);
+    return {
+      pos: [x2 * cp - y2 * sp, x2 * sp + y2 * cp, z2],
+      vel: [vx2 * cp - vy2 * sp, vx2 * sp + vy2 * cp, vz2],
+      r,
+      E,
+      M
+    };
+  }
+
+  /** Elliptical Moon ECI position vector [x, y, z] in meters. */
+  static moonPositionEci(tSec, opts = {}) {
+    return SpacecraftGncOrbital.moonStateEci(tSec, opts).pos;
   }
 
   // ---------------- MEKF ----------------
@@ -322,7 +418,8 @@ class SpacecraftGncOrbital {
     state.bias[0] += dx[3]; state.bias[1] += dx[4]; state.bias[2] += dx[5];
     const I6 = identity6();
     const that = matSub(I6, matMul(K, H));
-    state.P = matMul(matMul(that, state.P), transpose(that));
+    const KRKt = matMul(matMul(K, R), transpose(K));
+    state.P = matAdd(matMul(matMul(that, state.P), transpose(that)), KRKt);
     // re-normalize symmetrized covariance
     for (let i = 0; i < 6; i++)
       for (let j = 0; j < 6; j++) state.P[i][j] = (state.P[i][j] + state.P[j][i]) / 2;
@@ -455,7 +552,9 @@ class SpacecraftGncOrbital {
 
       const rn = Math.hypot(r[0], r[1]);
       const vn = Math.hypot(v[0], v[1]);
-      const gammaF = Math.asin(Math.max(-1, Math.min(1, (r[0] * v[1] - r[1] * v[0]) / (rn * vn))));
+      const rDotV = r[0] * v[0] + r[1] * v[1];
+      const hMag2d = Math.abs(r[0] * v[1] - r[1] * v[0]);
+      const gammaF = vn > 0 && rn > 0 ? Math.atan2(rDotV, hMag2d) : 0;
       return {
         r, v, rn, vn, gammaF, minRadius,
         cutoffT, cutoffEps, apoapsis: apo, coastFrames
@@ -682,7 +781,8 @@ class SpacecraftGncOrbital {
    *   E: dynamic equalities r_{k+1} = r_k + dt v_k + B1 u_k + dt^2/2 g,
    *      v_{k+1} = v_k + B2 u_k + dt g, and r_N = v_N = 0  (linear, folded)
    *   C_u: 0 <= ||u_k|| <= rho1  (second-order cone, separable, exact)
-   *   C_r: ||(r_j)_xy|| <= glideSlopeTan * (r_j)_z  (SOC, separable, exact)
+   *   C_r: ||(r_j)_xy|| <= glideSlopeTan * (r_j)_z  (scaled SOC, separable;
+   *      closed-form Euclidean projection, see projectGlideSlopeCone)
    * Minimize f(Y) = sum_k sqrt(||u_k||^2 + eps^2)  (smooth fuel proxy)
    * Outer: Barzilai-Borwein spectral projected gradient; inner: Dykstra's
    * alternating projections over {E, C_u, C_r} which converges to the exact
@@ -694,243 +794,183 @@ class SpacecraftGncOrbital {
     tf = 30, N = 16, epsSmooth = 100,
     outerIters = 260, dykstraSweeps = 12, tol = 1e-3, bbMin = 1e-12, bbMax = 1e2
   }) {
+    validateGfoldParams({ r0, v0, g, mass, rho1, glideSlopeTan, tf, N, epsSmooth, outerIters, dykstraSweeps, tol, bbMin, bbMax });
+
     const dt = tf / N;
-    // Unknown packing: 0..3N-1: r_j (j=0..N); 3(N+1)..3(N+1)+3(N+1)-1: v_j; then u_k
     const nR = 3 * (N + 1);
     const nV = 3 * (N + 1);
     const nU = 3 * N;
     const nY = nR + nV + nU;
     const offV = nR;
     const offU = nR + nV;
-    const idxR = (j, c) => 3 * j + c;
-    const idxV = (j, c) => offV + 3 * j + c;
-    const idxU = (k, c) => offU + 3 * k + c;
 
-    // --- build affine projection data: rows G y = h ---
-    const rowsG = [];
-    const rowsH = [];
-    const pushRow = (entries, h) => {
-      // entries: Map(index -> coeff)
-      rowsG.push(entries);
-      rowsH.push(h);
-    };
-    const B1 = (dt * dt) / (2 * mass);
-    const B2 = dt / mass;
+    const model = buildGfoldAffineModel({ N, dt, mass, r0, v0, g, offV, offU });
+    const ws = createGfoldWorkspace(N, model.m1, nR, nU, nY);
 
-    for (let k = 0; k < N; k++) {
-      for (let c = 0; c < 3; c++) {
-        // r_{k+1} - r_k - dt v_k - B1 u_k = dt^2/2 g_c
-        const e = new Map();
-        e.set(idxR(k + 1, c), 1);
-        e.set(idxR(k, c), -1);
-        e.set(idxV(k, c), -dt);
-        e.set(idxU(k, c), -B1);
-        pushRow(e, (dt * dt * g[c]) / 2);
-      }
-      for (let c = 0; c < 3; c++) {
-        // v_{k+1} - v_k - B2 u_k = dt g_c
-        const e = new Map();
-        e.set(idxV(k + 1, c), 1);
-        e.set(idxV(k, c), -1);
-        e.set(idxU(k, c), -B2);
-        pushRow(e, dt * g[c]);
-      }
+    let y = ws.y;
+    let yPrev = ws.yPrev;
+    let yNext = ws.yNext;
+    const { trial, prevTrial, projected, grad, gPrev } = ws;
+
+    // Initial guess: hold position vertically while countering gravity
+    for (let j = 0; j <= N; j++) {
+      const j3 = 3 * j;
+      y[j3] = r0[0];
+      y[j3 + 1] = r0[1];
+      y[j3 + 2] = r0[2] + v0[2] * dt * j;
+      y[offV + j3] = v0[0];
+      y[offV + j3 + 1] = v0[1];
+      y[offV + j3 + 2] = v0[2];
     }
-    for (let c = 0; c < 3; c++) {
-      pushRow(new Map([[idxR(N, c), 1]]), -r0[c] * 0 + 0); // r_N = 0
-      pushRow(new Map([[idxV(N, c), 1]]), 0); // v_N = 0
-    }
-    // overwrite terminal rows' rhs with -initial contributions? no: r_N itself
-    // is included as unknown; equality is r_N = 0 directly (rhs 0). r0 enters
-    // via dynamics rows (r_0 is a free unknown clamped by an extra equality r_0 = r0)
-    for (let c = 0; c < 3; c++) {
-      pushRow(new Map([[idxR(0, c), 1]]), r0[c]);
-      pushRow(new Map([[idxV(0, c), 1]]), v0[c]);
-    }
+    for (let k = 0; k < N; k++) y[offU + 3 * k + 2] = -g[2] * mass;
 
-    const mC = rowsG.length; // constraints
-    // dense G (mC x nY)
-    const G = Array.from({ length: mC }, () => new Float64Array(nY));
-    for (let i = 0; i < mC; i++) for (const [j, v] of rowsG[i]) G[i][j] += v;
-    const hVec = Float64Array.from(rowsH);
-
-    // P: onto {y: G y = h}  =>  y' = y - Gt (GGt + ridge)^-1 (G y - h)
-    const At = Array.from({ length: nY }, () => new Float64Array(mC));
-    for (let i = 0; i < mC; i++) for (let j = 0; j < nY; j++) At[j][i] = G[i][j];
-    const GGt = matMul(G, At);
-    const ridge = 1e-9 * Math.max(...GGt.map((row, i) => Math.abs(row[i])));
-    for (let i = 0; i < mC; i++) GGt[i][i] += ridge;
-    const GGtInv = inverseSym(GGt, mC);
-    const GtInv = matMul(At, GGtInv); // nY x mC
-
-    const projectAffine = (y) => {
-      const Gy = matVec(G, y);
-      const resid = Array.from(Gy, (v, i) => v - hVec[i]);
-      const corr = matVec(GtInv, resid);
-      return y.map((v, i) => v - corr[i]);
-    };
-
-    // separable cone projections on thrust knots
-    const projectThrust = (y) => {
-      const out = y.slice();
-      for (let k = 0; k < N; k++) {
-        const i0 = idxU(k, 0);
-        const mag = Math.hypot(out[i0], out[i0 + 1], out[i0 + 2]);
-        if (mag > rho1) {
-          const s = rho1 / mag;
-          out[i0] *= s; out[i0 + 1] *= s; out[i0 + 2] *= s;
-        }
-      }
-      return out;
-    };
-
-    const projectGlide = (y) => {
-      const out = y.slice();
-      for (let j = 1; j <= N; j++) {
-        const i00 = idxR(j, 0), i01 = idxR(j, 1), i02 = idxR(j, 2);
-        const rx = out[i00], ry = out[i01], rz = Math.max(out[i02], 0);
-        const rxy = Math.hypot(rx, ry);
-        const limit = glideSlopeTan * rz;
-        if (rxy > limit && rxy > 1e-12) {
-          const s = limit / rxy;
-          out[i00] *= s; out[i01] *= s;
-          out[i02] = Math.max(rz, (rxy / Math.max(glideSlopeTan, 1e-6)) * s + 0 * rz);
-        }
-      }
-      return out;
-    };
-
-    const dykstra = (yIn) => {
-      // cyclic Dykstra over E, C_u, C_r with accumulation
-      let x = yIn.slice();
-      const pe = new Array(nY).fill(0);
-      const pu = new Array(nY).fill(0);
-      const pr = new Array(nY).fill(0);
-      for (let s = 0; s < dykstraSweeps; s++) {
-        let xe = projectAffine(sub(x, pe));
-        for (let i = 0; i < nY; i++) pe[i] = xe[i] - x[i];
-        let xu = projectThrust(sub(xe, pu));
-        for (let i = 0; i < nY; i++) pu[i] = xu[i] - xe[i];
-        let xr = projectGlide(sub(xu, pr));
-        for (let i = 0; i < nY; i++) pr[i] = xr[i] - xu[i];
-        x = xr;
-      }
-      return projectAffine(x);
-    };
-
-    // initial guess: straight-up thrust holding position, glide-safe
-    const y0 = new Array(nY).fill(0);
-    try {
-      for (let j = 0; j <= N; j++) {
-        y0[idxR(j, 0)] = r0[0]; y0[idxR(j, 1)] = r0[1]; y0[idxR(j, 2)] = r0[2];
-        y0[idxV(j, 0)] = v0[0]; y0[idxV(j, 1)] = v0[1]; y0[idxV(j, 2)] = v0[2];
-      }
-      for (let k = 0; k < N; k++) y0[idxU(k, 2)] = -g[2] * mass;
-      for (let j = 0; j <= N; j++) {
-        y0[idxR(j, 2)] = r0[2] + v0[2] * dt * j + 0.5 * 0 * j * j;
-      }
-    } catch (e) {
-      // keep zero fallback
-    }
-
-    let y = y0.slice();
+    let hasGPrev = false;
     let fPrev = Infinity;
-    let gPrev = null;
     let stepBB = 1e-10;
     let fuelUsed = 0;
     let converged = false;
-
-    const fuelOf = (yy) => {
-      let f = 0;
-      for (let k = 0; k < N; k++) {
-        const mag = Math.hypot(yy[idxU(k, 0)], yy[idxU(k, 1)], yy[idxU(k, 2)]);
-        f += (mag * dt) / mass;
-      }
-      return f;
-    };
+    let stagCount = 0;
+    const eps2 = epsSmooth * epsSmooth;
+    const fuelScale = dt / mass;
 
     for (let iter = 0; iter < outerIters; iter++) {
-      const f = y.reduce((s, v, i) => {
-        if (i < offU) return s;
-        const k = Math.floor((i - offU) / 3);
-        if ((i - offU) % 3 !== 1) return s; // count once per knot
-        const mag2 = y[idxU(k, 0)] ** 2 + y[idxU(k, 1)] ** 2 + y[idxU(k, 2)] ** 2;
-        return s + Math.sqrt(mag2 + epsSmooth * epsSmooth);
-      }, 0);
-      // gradient
-      const grad = new Array(nY).fill(0);
+      let f = 0;
       for (let k = 0; k < N; k++) {
-        const mag2 = y[idxU(k, 0)] ** 2 + y[idxU(k, 1)] ** 2 + y[idxU(k, 2)] ** 2;
-        const den = Math.sqrt(mag2 + epsSmooth * epsSmooth);
-        grad[idxU(k, 0)] = y[idxU(k, 0)] / den;
-        grad[idxU(k, 1)] = y[idxU(k, 1)] / den;
-        grad[idxU(k, 2)] = y[idxU(k, 2)] / den;
+        const i0 = offU + 3 * k;
+        const ux = y[i0], uy = y[i0 + 1], uz = y[i0 + 2];
+        const den = Math.sqrt(ux * ux + uy * uy + uz * uz + eps2);
+        f += den;
+        grad[i0] = ux / den;
+        grad[i0 + 1] = uy / den;
+        grad[i0 + 2] = uz / den;
       }
-      // Barzilai-Borwein update on successive descend directions
-      if (gPrev) {
+
+      if (hasGPrev) {
         let s2 = 0, sy = 0;
         for (let i = 0; i < nY; i++) {
-          s2 += (y[i] - yPrev[i]) * (y[i] - yPrev[i]);
-          sy += (y[i] - yPrev[i]) * (grad[i] - gPrev[i]);
+          const dy = y[i] - yPrev[i];
+          s2 += dy * dy;
+          sy += dy * (grad[i] - gPrev[i]);
         }
-        if (Math.abs(sy) > 1e-300) stepBB = Math.min(bbMax, Math.max(bbMin, Math.abs(s2 / sy)));
+        if (Math.abs(sy) > 1e-300) {
+          stepBB = Math.min(bbMax, Math.max(bbMin, Math.abs(s2 / sy)));
+        }
       }
-      var yPrev = y.slice();
-      const gPrevCopy = gPrev ? gPrev.slice() : null;
 
-      // trial with projection and monotone backtracking
-      let step = 1e-7 * (1 + iter * 0.0);
+      // Monotone backtracking with Barzilai-Borwein step scaling
+      let step = 1e-7;
+      const fTol = f + 1e-12 * Math.max(1, f);
       for (let bt = 0; bt < 24; bt++) {
-        const trial = y.map((v, i) => v - (stepBB * step) * grad[i] * 1e-2);
-        const projected = dykstra(projectAffine(trial));
-        const fT = (() => {
-          let s = 0;
-          for (let k = 0; k < N; k++) {
-            const mag2 = projected[idxU(k, 0)] ** 2 + projected[idxU(k, 1)] ** 2 + projected[idxU(k, 2)] ** 2;
-            s += Math.sqrt(mag2 + epsSmooth * epsSmooth);
-          }
-          return s;
-        })();
-        if (fT <= f + 1e-12 || bt === 23) {
-          y = projected;
+        const alpha = stepBB * step * 1e-2;
+        let diffFromY = false;
+        let sameAsPrevTrial = bt > 0;
+        for (let i = 0; i < nY; i++) {
+          const tv = y[i] - alpha * grad[i];
+          trial[i] = tv;
+          if (tv !== y[i]) diffFromY = true;
+          if (sameAsPrevTrial && tv !== prevTrial[i]) sameAsPrevTrial = false;
+        }
+        if (bt > 0 && sameAsPrevTrial) {
+          yNext.set(projected);
+          break;
+        }
+        if (!diffFromY) {
+          runGfoldDykstraInto(trial, projected, model, ws, N, offU, nR, nU, nY, rho1, glideSlopeTan, dykstraSweeps);
+          yNext.set(projected);
+          break;
+        }
+        prevTrial.set(trial);
+        runGfoldDykstraInto(trial, projected, model, ws, N, offU, nR, nU, nY, rho1, glideSlopeTan, dykstraSweeps);
+        let fT = 0;
+        for (let k = 0; k < N; k++) {
+          const i0 = offU + 3 * k;
+          const ux = projected[i0], uy = projected[i0 + 1], uz = projected[i0 + 2];
+          fT += Math.sqrt(ux * ux + uy * uy + uz * uz + eps2);
+        }
+        if (fT <= fTol || bt === 23) {
+          yNext.set(projected);
           break;
         }
         step *= 0.5;
       }
 
-      fuelUsed = fuelOf(y);
+      let stepDiff = 0;
+      for (let i = 0; i < nY; i++) {
+        const d = Math.abs(yNext[i] - y[i]);
+        if (d > stepDiff) stepDiff = d;
+      }
+      const swap = yPrev;
+      yPrev = y;
+      y = yNext;
+      yNext = swap;
+
+      fuelUsed = 0;
+      for (let k = 0; k < N; k++) {
+        const i0 = offU + 3 * k;
+        const ux = y[i0], uy = y[i0 + 1], uz = y[i0 + 2];
+        fuelUsed += Math.sqrt(ux * ux + uy * uy + uz * uz) * fuelScale;
+      }
       const improvement = Math.abs(fPrev - fuelUsed) / Math.max(1, Math.abs(fPrev));
-      // feasibility: |r_N|, |v_N|
-      const rN = Math.hypot(y[idxR(N, 0)], y[idxR(N, 1)], y[idxR(N, 2)]);
-      const vN = Math.hypot(y[idxV(N, 0)], y[idxV(N, 1)], y[idxV(N, 2)]);
-      if ((improvement < tol && rN < 0.5 && vN < 0.05) || iter === outerIters - 1) {
-        converged = improvement < tol * 10 && rN < 2.0 && vN < 0.2;
+      const metrics = evaluateGfoldFeasibility(y, N, offV, offU, rho1, glideSlopeTan);
+      const feasTight = metrics.rN < 0.5 && metrics.vN < 0.05 &&
+        metrics.thrustViol <= Math.max(1e-6, 1e-7 * rho1) && metrics.glideViol <= 1e-4;
+      const feasLoose = metrics.rN < 2.0 && metrics.vN < 0.2 &&
+        metrics.thrustViol <= Math.max(1e-3, 1e-5 * rho1) && metrics.glideViol <= 1e-3;
+
+      if (hasGPrev && improvement < 1e-12 && stepDiff <= 1e-12 * Math.max(1, fuelUsed)) {
+        stagCount++;
+      } else {
+        stagCount = 0;
+      }
+
+      if ((improvement < tol && feasTight) || stagCount >= 3 || iter === outerIters - 1) {
+        // Exit status only: `converged` requires both stalled progress and
+        // loose feasibility; it is NOT evidence of fuel optimality (no KKT
+        // gap is computed), so optimality is not claimed through this flag.
+        converged = improvement < tol * 10 && feasLoose;
         break;
       }
       fPrev = fuelUsed;
-      gPrev = grad.slice();
+      gPrev.set(grad);
+      hasGPrev = true;
     }
 
     const trajectory = [];
     for (let j = 0; j <= N; j++) {
+      const j3 = 3 * j;
       trajectory.push({
         t: j * dt,
-        r: [y[idxR(j, 0)], y[idxR(j, 1)], y[idxR(j, 2)]],
-        v: [y[idxV(j, 0)], y[idxV(j, 1)], y[idxV(j, 2)]]
+        r: [y[j3], y[j3 + 1], y[j3 + 2]],
+        v: [y[offV + j3], y[offV + j3 + 1], y[offV + j3 + 2]]
       });
     }
     const thrustProfile = [];
-    let thrustBoundViol = 0, glideViol = 0;
+    let thrustBoundViol = 0;
+    let glideViol = 0;
     for (let k = 0; k < N; k++) {
-      const mag = Math.hypot(y[idxU(k, 0)], y[idxU(k, 1)], y[idxU(k, 2)]);
-      thrustBoundViol = Math.max(thrustBoundViol, Math.max(0, mag - rho1));
+      const i0 = offU + 3 * k;
+      const mag = Math.sqrt(y[i0] * y[i0] + y[i0 + 1] * y[i0 + 1] + y[i0 + 2] * y[i0 + 2]);
+      if (mag - rho1 > thrustBoundViol) thrustBoundViol = mag - rho1;
       thrustProfile.push(mag);
     }
     for (let j = 1; j <= N; j++) {
-      const rxy = Math.hypot(y[idxR(j, 0)], y[idxR(j, 1)]);
-      const lim = glideSlopeTan * Math.max(y[idxR(j, 2)], 1e-3);
-      glideViol = Math.max(glideViol, Math.max(0, rxy - lim));
+      const i0 = 3 * j;
+      const rxy = Math.sqrt(y[i0] * y[i0] + y[i0 + 1] * y[i0 + 1]);
+      const lim = glideSlopeTan * Math.max(y[i0 + 2], 1e-3);
+      if (rxy - lim > glideViol) glideViol = rxy - lim;
     }
+
+    // FIP-37 suspect #11 (decoupled, additive — `converged` kept for callers):
+    // `converged` above is only a progress + loose-feasibility exit status.
+    // Feasibility of the returned trajectory is reported separately, and
+    // optimality is explicitly NOT claimed (no KKT gap is computed), so a
+    // feasible result can never be misread as a proven fuel-optimal one.
+    const finalFeasibility = evaluateGfoldFeasibility(y, N, offV, offU, rho1, glideSlopeTan);
+    const isFeasible =
+      finalFeasibility.rN < 2.0 &&
+      finalFeasibility.vN < 0.2 &&
+      finalFeasibility.thrustViol <= Math.max(1e-3, 1e-5 * rho1) &&
+      finalFeasibility.glideViol <= 1e-3;
 
     return {
       trajectory,
@@ -939,34 +979,339 @@ class SpacecraftGncOrbital {
       thrustBoundViol,
       glideViol,
       converged,
+      isFeasible,
+      optimalityProven: false,
+      convergedSemantics:
+        'converged = stalled progress + loose feasibility exit status only; it is not evidence of fuel optimality (no KKT gap computed)',
+      feasibility: {
+        terminalPositionResidualM: finalFeasibility.rN,
+        terminalVelocityResidualMs: finalFeasibility.vN,
+        thrustViolationN: finalFeasibility.thrustViol,
+        glideSlopeViolationM: finalFeasibility.glideViol,
+        isFeasible
+      },
       dtKnot: dt,
       validationLevel: 'experimental'
     };
   }
 }
 
-function inverseSym(A, n) {
-  // Gauss-Jordan inverse with partial pivoting
-  const M = A.map((row, i) => {
-    const e = new Array(n).fill(0);
-    e[i] = 1;
-    return [...row, ...e];
-  });
-  for (let col = 0; col < n; col++) {
-    let piv = col;
-    for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
-    if (Math.abs(M[piv][col]) < 1e-300) throw new Error('singular system in inverseSym');
-    [M[col], M[piv]] = [M[piv], M[col]];
-    const d = M[col][col];
-    for (let c = col; c < 2 * n; c++) M[col][c] /= d;
-    for (let r = 0; r < n; r++) {
-      if (r === col) continue;
-      const f = M[r][col];
-      if (f !== 0) for (let c = col; c < 2 * n; c++) M[r][c] -= f * M[col][c];
+/** Validate GFOLD solver inputs before constructing constraint matrices. */
+function validateGfoldParams({ r0, v0, g, mass, rho1, glideSlopeTan, tf, N, epsSmooth, outerIters, dykstraSweeps, tol, bbMin, bbMax }) {
+  if (!Array.isArray(r0) || r0.length !== 3 || !r0.every(Number.isFinite)) {
+    throw new Error('gfoldLand: r0 must be a finite 3-vector');
+  }
+  if (!Array.isArray(v0) || v0.length !== 3 || !v0.every(Number.isFinite)) {
+    throw new Error('gfoldLand: v0 must be a finite 3-vector');
+  }
+  if (!Array.isArray(g) || g.length !== 3 || !g.every(Number.isFinite)) {
+    throw new Error('gfoldLand: g must be a finite 3-vector');
+  }
+  if (!(Number.isFinite(mass) && mass > 0)) throw new Error('gfoldLand: mass must be a positive finite number');
+  if (!(Number.isFinite(rho1) && rho1 > 0)) throw new Error('gfoldLand: rho1 must be a positive finite number');
+  if (!(Number.isFinite(glideSlopeTan) && glideSlopeTan > 0)) {
+    throw new Error('gfoldLand: glideSlopeTan must be a positive finite number');
+  }
+  if (!(Number.isFinite(tf) && tf > 0)) throw new Error('gfoldLand: tf must be a positive finite number');
+  if (!Number.isInteger(N) || N < 1) throw new Error('gfoldLand: N must be a positive integer');
+  if (!(Number.isFinite(epsSmooth) && epsSmooth > 0)) throw new Error('gfoldLand: epsSmooth must be positive');
+  if (!Number.isInteger(outerIters) || outerIters < 1) throw new Error('gfoldLand: outerIters must be >= 1');
+  if (!Number.isInteger(dykstraSweeps) || dykstraSweeps < 1) throw new Error('gfoldLand: dykstraSweeps must be >= 1');
+  if (!(Number.isFinite(tol) && tol > 0)) throw new Error('gfoldLand: tol must be positive');
+  if (!(Number.isFinite(bbMin) && bbMin > 0 && Number.isFinite(bbMax) && bbMax >= bbMin)) {
+    throw new Error('gfoldLand: invalid Barzilai-Borwein step bounds');
+  }
+}
+
+/**
+ * Build decoupled single-axis sparse constraint rows (chronologically ordered so
+ * G1 * G1^T is exactly pentadiagonal) and factor it via banded L * D * L^T.
+ */
+function buildGfoldAffineModel({ N, dt, mass, r0, v0, g, offV, offU }) {
+  const n1 = 3 * N + 2;
+  const m1 = 2 * N + 4;
+  const B1 = (dt * dt) / (2 * mass);
+  const B2 = dt / mass;
+  const rowLen = new Uint8Array(m1);
+  const rowCols = new Int32Array(m1 * 4);
+  const rowVals = new Float64Array(m1 * 4);
+  const hAll = new Float64Array(3 * m1);
+
+  const setRow1 = (r, cols, vals) => {
+    rowLen[r] = cols.length;
+    const base = r * 4;
+    for (let i = 0; i < cols.length; i++) {
+      rowCols[base + i] = cols[i];
+      rowVals[base + i] = vals[i];
+    }
+  };
+  const vOff1 = N + 1;
+  const uOff1 = 2 * (N + 1);
+  setRow1(0, [0], [1]);
+  setRow1(1, [vOff1], [1]);
+  for (let k = 0; k < N; k++) {
+    setRow1(2 + 2 * k, [k + 1, k, vOff1 + k, uOff1 + k], [1, -1, -dt, -B1]);
+    setRow1(3 + 2 * k, [vOff1 + k + 1, vOff1 + k, uOff1 + k], [1, -1, -B2]);
+  }
+  setRow1(2 * N + 2, [N], [1]);
+  setRow1(2 * N + 3, [vOff1 + N], [1]);
+
+  for (let c = 0; c < 3; c++) {
+    const hBase = c * m1;
+    hAll[hBase] = r0[c];
+    hAll[hBase + 1] = v0[c];
+    const hDynR = 0.5 * dt * dt * g[c];
+    const hDynV = dt * g[c];
+    for (let k = 0; k < N; k++) {
+      hAll[hBase + 2 + 2 * k] = hDynR;
+      hAll[hBase + 3 + 2 * k] = hDynV;
     }
   }
-  return M.map((row) => row.slice(n));
+
+  const d0 = new Float64Array(m1);
+  const d1 = new Float64Array(m1);
+  const d2 = new Float64Array(m1);
+  const dotRows = (i, j) => {
+    let s = 0;
+    const li = rowLen[i], lj = rowLen[j];
+    const bi = i * 4, bj = j * 4;
+    for (let a = 0; a < li; a++) {
+      const ca = rowCols[bi + a], va = rowVals[bi + a];
+      for (let b = 0; b < lj; b++) {
+        if (rowCols[bj + b] === ca) s += va * rowVals[bj + b];
+      }
+    }
+    return s;
+  };
+  let maxDiag = 0;
+  for (let i = 0; i < m1; i++) {
+    d0[i] = dotRows(i, i);
+    if (d0[i] > maxDiag) maxDiag = d0[i];
+    if (i + 1 < m1) d1[i] = dotRows(i + 1, i);
+    if (i + 2 < m1) d2[i] = dotRows(i + 2, i);
+  }
+
+  const diag = new Float64Array(m1);
+  const invDiag = new Float64Array(m1);
+  const l1 = new Float64Array(m1);
+  const l2 = new Float64Array(m1);
+  let factored = false;
+  // Zero ridge keeps projection exact on ill-conditioned mass/dt; fallback handles rank-deficient N=1
+  for (const ridgeScale of [0, 1e-14, 1e-11, 1e-9, 1e-6]) {
+    const ridge = ridgeScale * maxDiag;
+    let ok = true;
+    for (let j = 0; j < m1; j++) {
+      let dj = d0[j] + ridge;
+      if (j >= 1) dj -= l1[j - 1] * l1[j - 1] * diag[j - 1];
+      if (j >= 2) dj -= l2[j - 2] * l2[j - 2] * diag[j - 2];
+      if (!(dj > 1e-24 * maxDiag || (ridgeScale > 0 && dj > 1e-300))) {
+        ok = false;
+        break;
+      }
+      diag[j] = dj;
+      invDiag[j] = 1 / dj;
+      if (j + 1 < m1) {
+        let num = d1[j];
+        if (j >= 1) num -= l2[j - 1] * l1[j - 1] * diag[j - 1];
+        l1[j] = num * invDiag[j];
+      }
+      if (j + 2 < m1) l2[j] = d2[j] * invDiag[j];
+    }
+    if (ok) {
+      factored = true;
+      break;
+    }
+  }
+  if (!factored) throw new Error('gfoldLand: singular equality constraint system');
+
+  const varOff3 = new Int32Array(n1);
+  for (let j = 0; j <= N; j++) {
+    varOff3[j] = 3 * j;
+    varOff3[vOff1 + j] = offV + 3 * j;
+  }
+  for (let k = 0; k < N; k++) varOff3[uOff1 + k] = offU + 3 * k;
+
+  return { m1, rowLen, rowCols, rowVals, hAll, invDiag, l1, l2, varOff3 };
 }
+
+/** Allocate reusable Float64Array buffers so inner projections perform zero allocations. */
+function createGfoldWorkspace(N, m1, nR, nU, nY) {
+  return {
+    wz: new Float64Array(m1),
+    xBuf: new Float64Array(nY),
+    xeBuf: new Float64Array(nY),
+    xuBuf: new Float64Array(nY),
+    tmpSub: new Float64Array(nY),
+    pe: new Float64Array(nY),
+    pu: new Float64Array(nU),
+    pr: new Float64Array(nR),
+    y: new Float64Array(nY),
+    yPrev: new Float64Array(nY),
+    yNext: new Float64Array(nY),
+    trial: new Float64Array(nY),
+    prevTrial: new Float64Array(nY),
+    projected: new Float64Array(nY),
+    grad: new Float64Array(nY),
+    gPrev: new Float64Array(nY)
+  };
+}
+
+/** Project src orthogonally onto {y : G y = h} into dst using banded LDLT + conditional refinement. */
+function projectGfoldAffineInto(src, dst, model, wz) {
+  if (dst !== src) dst.set(src);
+  const { m1, rowLen, rowCols, rowVals, hAll, invDiag, l1, l2, varOff3 } = model;
+  for (let c = 0; c < 3; c++) {
+    const hBase = c * m1;
+    for (let pass = 0; pass < 2; pass++) {
+      let maxAbsRes = 0;
+      let maxAbsRhs = 1;
+      for (let r = 0; r < m1; r++) {
+        let gdot = 0;
+        const len = rowLen[r], base = r * 4;
+        for (let a = 0; a < len; a++) gdot += rowVals[base + a] * dst[varOff3[rowCols[base + a]] + c];
+        const hVal = hAll[hBase + r];
+        const res = gdot - hVal;
+        wz[r] = res;
+        const ar = Math.abs(res), ah = Math.abs(hVal);
+        if (ar > maxAbsRes) maxAbsRes = ar;
+        if (ah > maxAbsRhs) maxAbsRhs = ah;
+      }
+      if (pass === 1 && maxAbsRes <= 1e-10 * maxAbsRhs) break;
+      for (let j = 0; j < m1; j++) {
+        let s = wz[j];
+        if (j >= 1) s -= l1[j - 1] * wz[j - 1];
+        if (j >= 2) s -= l2[j - 2] * wz[j - 2];
+        wz[j] = s;
+      }
+      for (let j = m1 - 1; j >= 0; j--) {
+        let s = wz[j] * invDiag[j];
+        if (j + 1 < m1) s -= l1[j] * wz[j + 1];
+        if (j + 2 < m1) s -= l2[j] * wz[j + 2];
+        wz[j] = s;
+      }
+      for (let r = 0; r < m1; r++) {
+        const zr = wz[r], len = rowLen[r], base = r * 4;
+        for (let a = 0; a < len; a++) dst[varOff3[rowCols[base + a]] + c] -= rowVals[base + a] * zr;
+      }
+      if (maxAbsRes <= 1e-9) break;
+    }
+  }
+}
+
+/** Closed-form Euclidean projection of (x, y, z) onto the scaled second-order
+ * cone C = { u: ||(u_x, u_y)|| <= tan·u_z } (tan > 0), via Moreau decomposition
+ * against its polar cone { w: w·u <= 0 ∀u∈C } = { tan·||(w_xy)|| + w_z <= 0 }:
+ *   - inside C (||(x,y)|| <= tan·z): keep v;
+ *   - in the polar cone (z <= -tan·r): apex (0, 0, 0);
+ *   - otherwise the boundary point with t = (z + tan·r)/(1 + tan²) and radial
+ *     scale tan·t/r, which is the unique point minimizing ||u − v||.
+ * For tan = 1 this is the standard SOC projection: (5, 0, 4) → (4.5, 0, 4.5),
+ * matching the closed form t = (z + r)/2, x' = x·t/r (FIP-37; replaces the
+ * previous keep-z clamp that was not the metric projection).
+ * @returns {number[]} [x, y, z] projected point.
+ */
+function projectGlideSlopeCone(x, y, z, tan) {
+  const r = Math.hypot(x, y);
+  if (r <= tan * z) return [x, y, z];
+  if (z <= -tan * r) return [0, 0, 0];
+  const t = (z + tan * r) / (1 + tan * tan);
+  const s = (tan * t) / r;
+  return [x * s, y * s, t];
+}
+
+/** Dykstra's cyclic projection onto intersection E ∩ C_u ∩ C_r into yOut. */
+function runGfoldDykstraInto(yIn, yOut, model, ws, N, offU, nR, nU, nY, rho1, glideSlopeTan, sweeps) {
+  const { wz, xBuf, xeBuf, xuBuf, tmpSub, pe, pu, pr } = ws;
+  xBuf.set(yIn);
+  pe.fill(0);
+  pu.fill(0);
+  pr.fill(0);
+  for (let sw = 0; sw < sweeps; sw++) {
+    for (let i = 0; i < nY; i++) tmpSub[i] = xBuf[i] - pe[i];
+    projectGfoldAffineInto(tmpSub, xeBuf, model, wz);
+    for (let i = 0; i < nY; i++) pe[i] = xeBuf[i] - tmpSub[i];
+
+    xuBuf.set(xeBuf);
+    for (let i = 0; i < nU; i++) xuBuf[offU + i] = xeBuf[offU + i] - pu[i];
+    for (let k = 0; k < N; k++) {
+      const i0 = offU + 3 * k;
+      const ux = xuBuf[i0], uy = xuBuf[i0 + 1], uz = xuBuf[i0 + 2];
+      const mag = Math.sqrt(ux * ux + uy * uy + uz * uz);
+      if (mag > rho1) {
+        const s = rho1 / mag;
+        xuBuf[i0] = ux * s;
+        xuBuf[i0 + 1] = uy * s;
+        xuBuf[i0 + 2] = uz * s;
+      }
+    }
+    for (let i = 0; i < nU; i++) {
+      const ui = offU + i;
+      pu[i] = xuBuf[ui] - (xeBuf[ui] - pu[i]);
+    }
+
+    let maxDiff = 0;
+    let maxScale = 1;
+    for (let i = 0; i < nY; i++) {
+      const prev = xBuf[i];
+      const v = xuBuf[i];
+      xBuf[i] = v;
+      const av = Math.abs(v);
+      if (av > maxScale) maxScale = av;
+      if (i < 3 || i >= nR) {
+        const d = Math.abs(v - prev);
+        if (d > maxDiff) maxDiff = d;
+      }
+    }
+    for (let j = 1; j <= N; j++) {
+      const i0 = 3 * j, i1 = i0 + 1, i2 = i0 + 2;
+      const prev0 = xBuf[i0], prev1 = xBuf[i1], prev2 = xBuf[i2];
+      const t0 = xuBuf[i0] - pr[i0], t1 = xuBuf[i1] - pr[i1], t2 = xuBuf[i2] - pr[i2];
+      // C_r scaled second-order cone {||(xy)|| <= tan·z}: closed-form
+      // Euclidean (metric) projection. The previous keep-z clamp (scale xy
+      // to the boundary, clamp z = max(z, 0)) is not the orthogonal
+      // projection, so Dykstra's convergence to the metric projection of the
+      // intersection was not justified (FIP-37).
+      const prj = projectGlideSlopeCone(t0, t1, t2, glideSlopeTan);
+      xBuf[i0] = prj[0];
+      xBuf[i1] = prj[1];
+      xBuf[i2] = prj[2];
+      pr[i0] = xBuf[i0] - t0;
+      pr[i1] = xBuf[i1] - t1;
+      pr[i2] = xBuf[i2] - t2;
+      const d0x = Math.abs(xBuf[i0] - prev0), d1x = Math.abs(xBuf[i1] - prev1), d2x = Math.abs(xBuf[i2] - prev2);
+      if (d0x > maxDiff) maxDiff = d0x;
+      if (d1x > maxDiff) maxDiff = d1x;
+      if (d2x > maxDiff) maxDiff = d2x;
+    }
+    if (sw >= 1 && maxDiff <= 1e-12 * maxScale) break;
+  }
+  projectGfoldAffineInto(xBuf, yOut, model, wz);
+}
+
+/** Measure terminal position/velocity residuals and cone constraint violations. */
+function evaluateGfoldFeasibility(y, N, offV, offU, rho1, glideSlopeTan) {
+  const rN = Math.sqrt(y[3 * N] * y[3 * N] + y[3 * N + 1] * y[3 * N + 1] + y[3 * N + 2] * y[3 * N + 2]);
+  const vN = Math.sqrt(
+    y[offV + 3 * N] * y[offV + 3 * N] +
+    y[offV + 3 * N + 1] * y[offV + 3 * N + 1] +
+    y[offV + 3 * N + 2] * y[offV + 3 * N + 2]
+  );
+  let thrustViol = 0;
+  for (let k = 0; k < N; k++) {
+    const i0 = offU + 3 * k;
+    const mag = Math.sqrt(y[i0] * y[i0] + y[i0 + 1] * y[i0 + 1] + y[i0 + 2] * y[i0 + 2]);
+    if (mag - rho1 > thrustViol) thrustViol = mag - rho1;
+  }
+  let glideViol = 0;
+  for (let j = 1; j <= N; j++) {
+    const i0 = 3 * j;
+    const rxy = Math.sqrt(y[i0] * y[i0] + y[i0 + 1] * y[i0 + 1]);
+    const lim = glideSlopeTan * Math.max(y[i0 + 2], 1e-3);
+    if (rxy - lim > glideViol) glideViol = rxy - lim;
+  }
+  return { rN, vN, thrustViol, glideViol };
+}
+
 
 // ---- small linear algebra helpers (real dense ops) ----
 function zeros(rows, cols) {
@@ -1044,5 +1389,11 @@ module.exports = {
   SpacecraftGncOrbital,
   MU_EARTH,
   R_EARTH,
-  J2_J6: { J2, J3, J4, J5, J6 }
+  MU_MOON,
+  R_MOON,
+  MOON_SMA_M,
+  MOON_ECC,
+  MOON_OMEGA_RAD_S,
+  J2_J6: { J2, J3, J4, J5, J6 },
+  projectGlideSlopeCone
 };

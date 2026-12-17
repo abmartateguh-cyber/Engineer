@@ -174,9 +174,14 @@ class DipprExpandedCatalog {
       const [A, B, C, D] = sp.dippr105_rackett;
       const Tr = T / C;
       if (Tr >= 1.0) {
-        // Near/above critical point: limit to critical density
-        const Vc = sp.Vc || (1.0 / (A / B));
-        return (sp.mw || 18.015) / (Vc > 0.01 ? Vc / 1000 : Vc);
+        // Near/above critical point: limit to critical density (mw is kg/kmol)
+        let vcM3PerKmol;
+        if (sp.Vc > 0) {
+          vcM3PerKmol = sp.Vc < 0.01 ? sp.Vc * 1000.0 : sp.Vc > 5.0 ? sp.Vc / 1000.0 : sp.Vc;
+        } else {
+          vcM3PerKmol = 1.0 / (A / B);
+        }
+        return (sp.mw || 18.015) / vcM3PerKmol;
       }
       const exponent = 1.0 + Math.pow(1.0 - Tr, D);
       const denom = Math.pow(B, exponent);

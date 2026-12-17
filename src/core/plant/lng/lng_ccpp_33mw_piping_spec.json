@@ -1,0 +1,303 @@
+{
+  "pipingMaterialSpecification": {
+    "governingCodes": [
+      "ASME B31.3 (Process Piping - Cryogenic LNG, BOG, and Regasified Fuel Gas)",
+      "ASME B31.1 (Power Piping - HRSG High-Pressure Main Steam, LP Steam, and Boiler Feedwater)",
+      "ASME B16.5 (Pipe Flanges and Flanged Fittings NPS 1/2 through NPS 24)",
+      "ASME B16.9 (Factory-Made Wrought Buttwelding Fittings)",
+      "ASME B16.25 (Buttwelding Ends)",
+      "ASME B36.10M (Welded and Seamless Wrought Steel Pipe)",
+      "ASME B36.19M (Stainless Steel Pipe)",
+      "BS 6364 / ISO 28921-1 (Industrial Valves for Cryogenic Service)",
+      "API 600 / API 602 / API 6D (Steel Gate, Globe, Check, and Pipeline Ball Valves)"
+    ],
+    "lineClasses": [
+      {
+        "classCode": "150L",
+        "service": "Low-Pressure Cryogenic LNG Unloading, Storage, Primary Sendout & Cold BOG (-196 °C to +65 °C)",
+        "rating": "ASME Class 150",
+        "designPressureBarg": 19.6,
+        "designTemperatureRangeC": [-196.0, 65.0],
+        "corrosionAllowanceMm": 0.0,
+        "baseMetallurgy": "Austenitic Stainless Steel (ASTM A312 TP304L / TP316L Dual Certified)",
+        "allowableStressMPa": 137.0,
+        "pipeSpecification": {
+          "npsRange": "1/2\" to 16\"",
+          "standard": "ASME B36.19M",
+          "schedules": {
+            "smallBore_halfTo2Inch": "Sch 40S (Seamless)",
+            "mediumBore_3To12Inch": "Sch 10S / Sch 40S (Seamless)",
+            "largeBore_14To16Inch": "Sch 10S (EFW 100% Radiographed)"
+          },
+          "impactTest": "Lateral expansion >= 0.38 mm (15 mils) at -196 °C per ASME B31.3 §323.3"
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5",
+          "facing": "Raised Face (RF, 125-250 AARH)",
+          "material": "ASTM A182 Gr F304L / F316L",
+          "gasket": "Spiral Wound SS316L with Virgin PTFE / Expanded Graphite Filler & Inner/Outer Rings (ASME B16.20)"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A320 Gr B8M Class 2 (Carbide Solution Treated & Strain Hardened)",
+          "nuts": "ASTM A194 Gr 8M"
+        },
+        "valveSpecification": {
+          "type": "Extended-Bonnet Cryogenic Gate, Globe & Trunnion Ball Valves per BS 6364 (Min 300 mm vapor column extension)",
+          "trim": "316L SS with CoCr-A (Stellite 6) Hard-Faced Seats & PCTFE (Kel-F) Insert"
+        },
+        "ndeAndTesting": {
+          "radiography": "100% RT on all circumferential butt welds per ASME B31.3 Severe Cyclic / Cryogenic Service",
+          "pressureTest": "Pneumatic Test at 1.1 x Design Pressure using Dry Oil-Free Nitrogen (Dew point <= -60 °C)"
+        },
+        "insulation": "150 mm Multi-Layer Polyisocyanurate (PIR) Cryogenic Foam + Cryogenic Aerogel Blanket with Dual Mylar Vapor Barrier & 0.8 mm SS316 Jacket"
+      },
+      {
+        "classCode": "600L",
+        "service": "High-Pressure Cryogenic LNG Booster Pump Discharge to ORV / SCV Vaporizers (-162 °C to +65 °C)",
+        "rating": "ASME Class 600",
+        "designPressureBarg": 55.0,
+        "designTemperatureRangeC": [-162.0, 65.0],
+        "corrosionAllowanceMm": 0.0,
+        "baseMetallurgy": "Heavy-Wall Austenitic Stainless Steel (ASTM A312 TP316L Seamless)",
+        "allowableStressMPa": 137.0,
+        "pipeSpecification": {
+          "npsRange": "1/2\" to 8\"",
+          "standard": "ASME B36.19M",
+          "schedules": {
+            "smallBore_halfTo2Inch": "Sch 160 (Seamless)",
+            "mediumBore_3To8Inch": "Sch 80S (Seamless)"
+          },
+          "impactTest": "Charpy V-Notch & Lateral Expansion tested at -196 °C"
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 600",
+          "facing": "Raised Face (RF) / Ring-Type Joint (RTJ)",
+          "material": "ASTM A182 Gr F316L",
+          "gasket": "Spiral Wound SS316L with High-Purity Flexible Graphite & SS316L Inner/Outer Rings"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A320 Gr B8M Class 2",
+          "nuts": "ASTM A194 Gr 8M"
+        },
+        "valveSpecification": {
+          "type": "High-Pressure Extended-Bonnet Top-Entry Cryogenic Ball, Globe & Axial Nozzle Check Valves (BS 6364)",
+          "trim": "Solid Stellite 6 Overlay with Cavity Relief Hole on Upstream Seat"
+        },
+        "ndeAndTesting": {
+          "radiography": "100% RT + 100% Liquid Penetrant (PT) on socket/branch welds",
+          "pressureTest": "Pneumatic Test at 1.1 x Design Pressure (Dry N2)"
+        },
+        "insulation": "125 mm Cryogenic Aerogel + PIR Composite with 1.0 mm SS316 Cladding"
+      },
+      {
+        "classCode": "300FG",
+        "service": "Regasified Natural Gas Sendout, Odorized & Superheated GTG Fuel Gas (-29 °C to +120 °C)",
+        "rating": "ASME Class 300",
+        "designPressureBarg": 45.0,
+        "designTemperatureRangeC": [-29.0, 120.0],
+        "corrosionAllowanceMm": 1.5,
+        "baseMetallurgy": "Killed Carbon Steel (ASTM A106 Gr B / A333 Gr 6) Upstream; Stainless Steel (ASTM A312 TP316L) Downstream of Final Filter F-3001",
+        "allowableStressMPa": 138.0,
+        "pipeSpecification": {
+          "npsRange": "1/2\" to 10\"",
+          "standard": "ASME B36.10M / B36.19M",
+          "schedules": {
+            "smallBore_halfTo2Inch": "Sch 80",
+            "mediumBore_3To10Inch": "Sch 40 / Sch 40S"
+          },
+          "cleanlinessRequirement": "All piping between F-3001A/B and GT-4001 fuel skid must be pickled, passivated TP316L to prevent rust/mill-scale fouling of GE LM2500 DLE premixer nozzles"
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 300",
+          "facing": "Raised Face (RF)",
+          "material": "ASTM A105N / ASTM A182 F316L",
+          "gasket": "Spiral Wound SS316L with Flexible Graphite Filler & Inner Ring"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A193 Gr B7",
+          "nuts": "ASTM A194 Gr 2H"
+        },
+        "valveSpecification": {
+          "type": "API 6D Double Block & Bleed Ball Valves and ISA-75 Cage-Guided Low-Noise Globe Control Valves",
+          "trim": "316 Stainless Steel with Stellite 6 Hardfacing"
+        },
+        "ndeAndTesting": {
+          "radiography": "20% RT (100% RT on Golden Welds & Class 300 GTG Fuel Skid Hookup)",
+          "pressureTest": "Hydrostatic at 1.5 x Design Pressure (or Pneumatic Dry N2 for SS316L GTG clean fuel run)"
+        },
+        "insulation": "50 mm Mineral Wool Personnel Protection & Superheat Conservation Insulation downstream of E-3001"
+      },
+      {
+        "classCode": "600HS",
+        "service": "High-Pressure Superheated Main Steam (HRSG-4001 to ST-5001, 45 barg / 400 °C)",
+        "rating": "ASME Class 600",
+        "designPressureBarg": 52.0,
+        "designTemperatureRangeC": [20.0, 425.0],
+        "corrosionAllowanceMm": 1.5,
+        "baseMetallurgy": "Chrome-Moly Low-Alloy Creep-Resistant Steel (ASTM A335 Gr P11 - 1.25Cr-0.5Mo)",
+        "allowableStressMPa": 118.0,
+        "pipeSpecification": {
+          "npsRange": "1/2\" to 12\"",
+          "standard": "ASME B36.10M / ASME B31.1 Power Piping",
+          "schedules": {
+            "smallBore_halfTo2Inch": "Sch 160 (Socket Weld / Buttweld)",
+            "mediumBore_3To12Inch": "Sch 80 (Seamless)"
+          },
+          "pwhtRequirement": "Mandatory Post-Weld Heat Treatment (PWHT at 650-705 °C) for P11 welds per ASME B31.1 §131"
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 600 (Buttweld preferred for all main steam runs)",
+          "facing": "Raised Face (RF)",
+          "material": "ASTM A182 Gr F11 Class 2",
+          "gasket": "Spiral Wound SS316 with High-Temp Inhibited Flexible Graphite & Inner/Outer Rings"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A193 Gr B16 (Cr-Mo-V High-Temperature Bolting)",
+          "nuts": "ASTM A194 Gr 4 / Gr 7"
+        },
+        "valveSpecification": {
+          "type": "Pressure-Seal Bonnet Cast Alloy Steel Gate, Globe & Tilting-Disc Check Valves per ASME B16.34",
+          "body": "ASTM A217 Gr WC6",
+          "trim": "API Trim 5 (Full Stellite 6 Hard-Faced Seats & Disc)"
+        },
+        "ndeAndTesting": {
+          "radiography": "100% RT + 100% Magnetic Particle (MT) on all Main Steam welds per ASME B31.1 Table 136.4",
+          "pressureTest": "Hydrostatic Test at 1.5 x Design Pressure with Demineralized Water"
+        },
+        "insulation": "120 mm High-Density Calcium Silicate / Rockwool with 0.8 mm Stucco Embossed Aluminum Jacket (Surface temp <= 55 °C)"
+      },
+      {
+        "classCode": "150LS",
+        "service": "Low-Pressure Steam, Deaerator Pegging Steam & Steam Condensate Return (4.5 barg / 165 °C)",
+        "rating": "ASME Class 150",
+        "designPressureBarg": 10.0,
+        "designTemperatureRangeC": [0.0, 200.0],
+        "corrosionAllowanceMm": 1.5,
+        "baseMetallurgy": "Seamless Carbon Steel (ASTM A106 Gr B)",
+        "allowableStressMPa": 138.0,
+        "pipeSpecification": {
+          "npsRange": "1/2\" to 10\"",
+          "standard": "ASME B36.10M",
+          "schedules": {
+            "smallBore_halfTo2Inch": "Sch 80",
+            "mediumBore_3To10Inch": "Sch 40"
+          }
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 150",
+          "facing": "Raised Face (RF)",
+          "material": "ASTM A105N",
+          "gasket": "Spiral Wound SS316 with Flexible Graphite Filler"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A193 Gr B7",
+          "nuts": "ASTM A194 Gr 2H"
+        },
+        "valveSpecification": {
+          "type": "API 600 / 602 Bolted-Bonnet Gate, Globe & Swing Check Valves",
+          "trim": "API Trim 8 (13% Cr + Stellite)"
+        },
+        "insulation": "65 mm Mineral Wool Thermal Conservation Insulation with Aluminum Cladding"
+      },
+      {
+        "classCode": "600BFW",
+        "service": "High-Pressure Deaerated Boiler Feedwater (P-5002A/B to HRSG-4001, 55 barg / 108 °C)",
+        "rating": "ASME Class 600",
+        "designPressureBarg": 65.0,
+        "designTemperatureRangeC": [0.0, 160.0],
+        "corrosionAllowanceMm": 1.5,
+        "baseMetallurgy": "Chromium-Bearing Carbon/Low-Alloy Steel (ASTM A106 Gr C with >= 0.2% Cr or ASTM A335 P11 at elbows for FAC resistance)",
+        "allowableStressMPa": 138.0,
+        "pipeSpecification": {
+          "npsRange": "1/2\" to 6\"",
+          "standard": "ASME B36.10M / ASME B31.1",
+          "schedules": {
+            "smallBore_halfTo2Inch": "Sch 160",
+            "mediumBore_3To6Inch": "Sch 80"
+          }
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 600",
+          "facing": "Raised Face (RF)",
+          "material": "ASTM A105N",
+          "gasket": "Spiral Wound SS316 with Graphite Filler"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A193 Gr B7",
+          "nuts": "ASTM A194 Gr 2H"
+        },
+        "valveSpecification": {
+          "type": "Pressure-Seal / Bolted Bonnet High-Pressure Gate, Multi-Stage Recirculation Control & Piston Check Valves",
+          "trim": "Hardened 17-4PH / Stellite 6 Anti-Cavitation Trim"
+        },
+        "insulation": "50 mm Mineral Wool Personnel Protection Insulation"
+      },
+      {
+        "classCode": "150SW",
+        "service": "Seawater Cooling Supply & Return (Surface Condenser E-5001 & ORV Vaporizers E-2001A/B)",
+        "rating": "ASME Class 150",
+        "designPressureBarg": 10.0,
+        "designTemperatureRangeC": [5.0, 45.0],
+        "corrosionAllowanceMm": 0.0,
+        "baseMetallurgy": "25% Cr Super Duplex Stainless Steel (UNS S32750 / ASTM A790, PREN >= 42.0)",
+        "allowableStressMPa": 186.0,
+        "pipeSpecification": {
+          "npsRange": "2\" to 24\"",
+          "standard": "ASME B36.19M",
+          "schedules": {
+            "smallBore_2Inch": "Sch 40S",
+            "mediumLargeBore_3To24Inch": "Sch 10S"
+          }
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 150",
+          "facing": "Raised Face (RF)",
+          "material": "ASTM A182 Gr F53 (UNS S32750)",
+          "gasket": "EPDM Peroxide-Cured Steel-Core Elastomeric Gasket"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A193 Gr B7 PTFE/Xylan Fluoropolymer Coated or UNS S32750",
+          "nuts": "ASTM A194 Gr 2H PTFE Coated or UNS S32750"
+        },
+        "valveSpecification": {
+          "type": "Lug/Flanged High-Performance Eccentric Butterfly & Dual-Plate Wafer Check Valves",
+          "trim": "Super Duplex UNS S32750 Disc & Monel K-500 / Inconel 625 Shaft"
+        },
+        "insulation": "None (Anti-sweat coating where routed indoors)"
+      },
+      {
+        "classCode": "150FL",
+        "service": "Cryogenic Cold Dry Flare Header (SS304L) & Warm Fuel Gas Flare Header (Carbon Steel)",
+        "rating": "ASME Class 150",
+        "designPressureBarg": 15.0,
+        "designTemperatureRangeC": [-196.0, 200.0],
+        "corrosionAllowanceMm": 0.0,
+        "baseMetallurgy": "Austenitic Stainless Steel (ASTM A312 TP304L) for Cold Flare; Carbon Steel (ASTM A106 Gr B) for Warm Flare",
+        "allowableStressMPa": 137.0,
+        "pipeSpecification": {
+          "npsRange": "2\" to 16\"",
+          "standard": "ASME B36.19M / B36.10M",
+          "schedules": {
+            "smallBore": "Sch 40S",
+            "mediumLargeBore": "Sch 10S / Sch 40"
+          }
+        },
+        "flangeSpecification": {
+          "standard": "ASME B16.5 Class 150",
+          "facing": "Raised Face (RF)",
+          "material": "ASTM A182 F304L / ASTM A105N",
+          "gasket": "Spiral Wound SS316L with Graphite Filler"
+        },
+        "boltingSpecification": {
+          "studs": "ASTM A320 Gr B8M Class 2",
+          "nuts": "ASTM A194 Gr 8M"
+        },
+        "valveSpecification": {
+          "type": "API 526 Flanged Spring/Pilot Operated Safety Relief Valves & Car-Sealed Open Block Valves",
+          "trim": "316L SS Cryogenic Trim"
+        },
+        "insulation": "Acoustic & Personnel / Anti-Ice Protection where required per API 521"
+      }
+    ]
+  }
+}

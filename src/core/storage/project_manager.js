@@ -59,7 +59,7 @@ class ProjectManager {
       throw new OmniError(OmniErrorCode.INVALID_INPUT, 'No project currently active');
     }
     const manifest = this.archive.manifest;
-    return {
+    const summary = {
       projectName: manifest.projectName,
       engineeringDomain: manifest.engineeringDomain,
       author: manifest.author,
@@ -74,6 +74,10 @@ class ProjectManager {
       canUndo: this.archive.journal.canUndo(),
       canRedo: this.archive.journal.canRedo()
     };
+    if (this.archive.extraSections && this.archive.extraSections.size > 0) {
+      summary.sections = Object.fromEntries(this.archive.extraSections);
+    }
+    return summary;
   }
 
   /**
@@ -148,6 +152,34 @@ class ProjectManager {
   getHistory() {
     if (!this.archive) return [];
     return this.archive.journal.getHistory();
+  }
+
+  /**
+   * Stores renderer custom sections (pidDocument, edaState, activeStudio, ...)
+   * to be persisted inside the .omni container on the next saveProject().
+   * @param {object} sections Plain object mapping section name to content
+   * @returns {{success:boolean, sectionCount:number}}
+   */
+  setCustomSections(sections) {
+    if (!this.archive) {
+      throw new OmniError(OmniErrorCode.INVALID_INPUT, 'No project currently active');
+    }
+    if (!sections || typeof sections !== 'object' || Array.isArray(sections)) {
+      throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections must be a plain object');
+    }
+    let serialized;
+    try {
+      serialized = JSON.stringify(sections);
+    } catch {
+      throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections must be JSON-serializable');
+    }
+    if (serialized.length > 8 * 1024 * 1024) {
+      throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections exceed the 8 MiB aggregate limit');
+    }
+    if (!this.archive.extraSections) this.archive.extraSections = new Map();
+    this.archive.extraSections = new Map(Object.entries(sections));
+    this.isDirty = true;
+    return { success: true, sectionCount: this.archive.extraSections.size };
   }
 
   /**

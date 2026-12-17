@@ -131,18 +131,18 @@ class DriverSteamTurbine {
     if (IAPWS_IF97 && P2_Pa >= 611.213 && P2_Pa <= 22.064e6) {
       try {
         const Tsat2_K = IAPWS_IF97.saturationTemperature(P2_Pa);
-        Tsat2_C = Tsat2_K - 273.15;
         const liqProps = IAPWS_IF97.region1Properties(P2_Pa, Tsat2_K - 0.05);
         const vapProps = IAPWS_IF97.region2Properties(P2_Pa, Tsat2_K + 0.05);
         hf2 = liqProps.specificEnthalpy_J_kg * 1e-3;
         hg2 = vapProps.specificEnthalpy_J_kg * 1e-3;
         sf2 = liqProps.specificEntropy_J_kg_K * 1e-3;
         sg2 = vapProps.specificEntropy_J_kg_K * 1e-3;
+        Tsat2_C = Tsat2_K - 273.15;
       } catch {
         // Fall through to correlation if numerical issue
       }
     }
-    if (Tsat2_C === undefined) {
+    if (Tsat2_C === undefined || hf2 === undefined) {
       Tsat2_C = 99.63 * Math.pow(Math.max(0.01, P2_bara), 0.25);
       hf2 = 419.0 * (Tsat2_C / 100.0);
       hg2 = 2500.0 + 1.8 * Tsat2_C;

@@ -42,18 +42,19 @@ class SingleLineDiagramGenerator {
     const plantName = config.plantName || 'World-Scale LNG Complex';
     const mainVoltageKV = config.mainVoltageKV || 33.0;
 
-    return {
+    const defaultTopology = {
       plantName,
+      mainVoltageKV,
       drawingNumber: config.drawingNumber || 'E-SLD-001-REV-C',
-      title: 'Overall Plant Electrical Key Single-Line Diagram (SLD)',
-      voltageLevels: {
+      title: config.title || 'Overall Plant Electrical Key Single-Line Diagram (SLD)',
+      voltageLevels: config.voltageLevels || {
         '33kV': { color: '#800080', label: '33 kV Transmission & Main Distribution' },
         '11kV': { color: '#B22222', label: '11 kV Generation & Primary MV' },
         '6.6kV': { color: '#1E90FF', label: '6.6 kV Process Motor Distribution' },
         '400V': { color: '#2E8B57', label: '400 V LV Power & MCC' },
         '230V': { color: '#FF8C00', label: '230 V Vital Instrumentation UPS' }
       },
-      buses: [
+      buses: config.buses || [
         {
           id: 'BUS-33A',
           name: 'Main 33kV Switchgear Bus-A',
@@ -111,25 +112,25 @@ class SingleLineDiagramGenerator {
           x1: 520, y: 820, x2: 740
         }
       ],
-      generators: [
+      generators: config.generators || [
         { tag: 'GTG-1', rating: '45 MW / 11kV', bus: 'BUS-33A', x: 180, y: 70, type: 'Gas Turbine Generator' },
         { tag: 'GTG-2', rating: '45 MW / 11kV', bus: 'BUS-33A', x: 380, y: 70, type: 'Gas Turbine Generator' },
         { tag: 'GTG-3', rating: '45 MW / 11kV', bus: 'BUS-33B', x: 880, y: 70, type: 'Gas Turbine Generator' },
         { tag: 'GTG-4', rating: '45 MW / 11kV', bus: 'BUS-33B', x: 1080, y: 70, type: 'Gas Turbine Generator (Standby)' },
         { tag: 'EDG-01', rating: '2.5 MVA / 400V', bus: 'BUS-EMERG', x: 630, y: 740, type: 'Emergency Diesel Gen' }
       ],
-      transformers: [
+      transformers: config.transformers || [
         { tag: 'T-01A', rating: '30 MVA 33/6.6kV', fromBus: 'BUS-33A', toBus: 'BUS-6.6A', x: 260, y: 280 },
         { tag: 'T-01B', rating: '30 MVA 33/6.6kV', fromBus: 'BUS-33B', toBus: 'BUS-6.6B', x: 970, y: 280 },
         { tag: 'T-02A', rating: '2.5 MVA 6.6/0.4kV', fromBus: 'BUS-6.6A', toBus: 'BUS-LV-A', x: 220, y: 470 },
         { tag: 'T-02B', rating: '2.5 MVA 6.6/0.4kV', fromBus: 'BUS-6.6B', toBus: 'BUS-LV-B', x: 920, y: 470 }
       ],
-      busTieBreakers: [
+      busTieBreakers: config.busTieBreakers || [
         { tag: 'CB-TIE-33', busA: 'BUS-33A', busB: 'BUS-33B', x: 630, y: 180, state: 'Normally Open (Interlocked)' },
         { tag: 'CB-TIE-6.6', busA: 'BUS-6.6A', busB: 'BUS-6.6B', x: 630, y: 380, state: 'Normally Open' },
         { tag: 'CB-TIE-LV', busA: 'BUS-LV-A', busB: 'BUS-LV-B', x: 630, y: 560, state: 'Normally Open' }
       ],
-      loads: [
+      loads: config.loads || [
         { tag: 'K-201', desc: 'Main Propane Compressor (12 MW)', bus: 'BUS-6.6A', x: 140, y: 420 },
         { tag: 'K-202', desc: 'MR Compressor Train A (18 MW)', bus: 'BUS-6.6A', x: 380, y: 420 },
         { tag: 'K-203', desc: 'MR Compressor Train B (18 MW)', bus: 'BUS-6.6B', x: 860, y: 420 },
@@ -140,6 +141,8 @@ class SingleLineDiagramGenerator {
         { tag: 'UPS-SYS', desc: 'Vital DCS & ESD Instrumentation', bus: 'BUS-UPS', x: 630, y: 860 }
       ]
     };
+
+    return defaultTopology;
   }
 
   /**
@@ -151,8 +154,8 @@ class SingleLineDiagramGenerator {
   static generateSvgDiagram(config = {}) {
     const topology = this.buildPlantTopology(config);
 
-    const svgWidth = 1260;
-    const svgHeight = 920;
+    const svgWidth = config.svgWidth || 1260;
+    const svgHeight = config.svgHeight || 920;
 
     let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
     svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" width="${svgWidth}" height="${svgHeight}">\n`;
@@ -180,12 +183,13 @@ class SingleLineDiagramGenerator {
     svg += `  <rect x="25" y="25" width="${svgWidth - 50}" height="${svgHeight - 50}" fill="none" stroke="#666666" stroke-width="1"/>\n\n`;
 
     // Title Block
+    const tbY = svgHeight - 90;
     svg += `  <!-- Title Block -->\n`;
-    svg += `  <g id="title-block" transform="translate(850, 830)">\n`;
+    svg += `  <g id="title-block" transform="translate(${svgWidth - 410}, ${tbY})">\n`;
     svg += `    <rect x="0" y="0" width="370" height="55" fill="#f4f6f9" stroke="#333333" stroke-width="1.2"/>\n`;
     svg += `    <text x="15" y="20" class="title-head">${escapeXml(topology.plantName)}</text>\n`;
-    svg += `    <text x="15" y="36" class="title-sub">${escapeXml(topology.title)}</text>\n`;
-    svg += `    <text x="15" y="48" class="title-sub">DWG NO: ${escapeXml(topology.drawingNumber)} | SCALE: NTS</text>\n`;
+    svg += `    <text x="15" y="34" class="title-sub">${escapeXml(topology.title)}</text>\n`;
+    svg += `    <text x="15" y="51" class="title-sub">DWG NO: ${escapeXml(topology.drawingNumber)} | SCALE: NTS</text>\n`;
     svg += `  </g>\n\n`;
 
     // Voltage Legend
@@ -212,11 +216,13 @@ class SingleLineDiagramGenerator {
     // Bus-Tie Breakers
     svg += `  <!-- Bus Tie Breakers -->\n`;
     for (const tie of topology.busTieBreakers) {
+      const spanX1 = Number.isFinite(tie.spanX1) ? tie.spanX1 : (tie.x - 50);
+      const spanX2 = Number.isFinite(tie.spanX2) ? tie.spanX2 : (tie.x + 50);
       svg += `  <g id="${escapeXml(tie.tag)}">\n`;
-      svg += `    <line x1="${tie.x - 50}" y1="${tie.y}" x2="${tie.x + 50}" y2="${tie.y}" class="conn-line"/>\n`;
+      svg += `    <line x1="${spanX1}" y1="${tie.y}" x2="${spanX2}" y2="${tie.y}" class="conn-line"/>\n`;
       svg += `    <rect x="${tie.x - 12}" y="${tie.y - 12}" width="24" height="24" class="breaker"/>\n`;
       svg += `    <line x1="${tie.x - 8}" y1="${tie.y + 8}" x2="${tie.x + 8}" y2="${tie.y - 8}" stroke="#d9534f" stroke-width="2"/>\n`;
-      svg += `    <text x="${tie.x - 35}" y="${tie.y + 24}" class="label-sub">${escapeXml(tie.tag)}</text>\n`;
+      svg += `    <text x="${tie.x}" y="${tie.y + 24}" class="label-sub" text-anchor="middle">${escapeXml(tie.tag)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;
@@ -246,8 +252,10 @@ class SingleLineDiagramGenerator {
       svg += `    <circle cx="0" cy="14" r="18" class="transformer-circle"/>\n`;
       svg += `    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>\n`;
       svg += `    <rect x="-9" y="55" width="18" height="18" class="breaker"/>\n`;
-      svg += `    <text x="25" y="0" class="label-main">${escapeXml(trafo.tag)}</text>\n`;
-      svg += `    <text x="25" y="14" class="label-sub">${escapeXml(trafo.rating)}</text>\n`;
+      const labelX = trafo.labelSide === 'left' ? -25 : 25;
+      const labelAnchor = trafo.labelSide === 'left' ? 'end' : 'start';
+      svg += `    <text x="${labelX}" y="0" class="label-main" text-anchor="${labelAnchor}">${escapeXml(trafo.tag)}</text>\n`;
+      svg += `    <text x="${labelX}" y="14" class="label-sub" text-anchor="${labelAnchor}">${escapeXml(trafo.rating)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;
@@ -261,7 +269,7 @@ class SingleLineDiagramGenerator {
       svg += `    <circle cx="0" cy="16" r="16" class="motor-circle"/>\n`;
       svg += `    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>\n`;
       svg += `    <text x="-30" y="44" class="label-main">${escapeXml(load.tag)}</text>\n`;
-      svg += `    <text x="-40" y="56" class="label-sub">${escapeXml(load.desc)}</text>\n`;
+      svg += `    <text x="-40" y="58" class="label-sub">${escapeXml(load.desc)}</text>\n`;
       svg += `  </g>\n`;
     }
     svg += `\n`;

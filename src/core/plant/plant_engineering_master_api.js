@@ -18,7 +18,11 @@
 
 // 1. Piping & Materials
 const { AsmePipingStandards, getAsmeYFactor } = require('./piping/asme_piping_standards');
-const { ASME_MATERIAL_CATALOG, getMaterialPropertiesAtTemp, resolveMaterial } = require('./piping/asme_material_stress_catalog');
+const {
+  ASME_MATERIAL_CATALOG,
+  getMaterialPropertiesAtTemp,
+  resolveMaterial
+} = require('./piping/asme_material_stress_catalog');
 const { PipingBranchReinforcement } = require('./piping/piping_branch_reinforcement');
 const { HydraulicTransientsJoukowsky } = require('./piping/hydraulic_transients_joukowsky');
 const { NonmetallicPipingB31_3, NONMETALLIC_MATERIALS } = require('./piping/nonmetallic_piping_b31_3_ch7');
@@ -37,7 +41,11 @@ const { PetroleumAssayBlender } = require('./thermodynamics/petroleum_assay_blen
 const { ActivityModelsUNIFACNRTL } = require('./activity_models_unifac_nrtl');
 const { ElectrolyteNRTLModel } = require('./enrtl_electrolyte_thermo');
 const { DipprExpandedCatalog, getDipprCatalog } = require('./dippr_expanded_catalog');
-const { CorrelationPropertyComponent, CorrelationSpeciesCatalog, DOCUMENTED_CORRELATION_SET } = require('./thermo_compounds');
+const {
+  CorrelationPropertyComponent,
+  CorrelationSpeciesCatalog,
+  DOCUMENTED_CORRELATION_SET
+} = require('./thermo_compounds');
 const { IAPWS_IF97 } = require('./iapws_if97');
 
 // 3. Valves
@@ -82,6 +90,8 @@ const { WegsteinRecycleSolver } = require('./wegstein_recycle_solver');
 const { DynamicProcessSimulator } = require('./dynamic_process_simulation');
 const { DynamicFlowsheetSolver } = require('./dynamic_flowsheet_solver');
 const { LngPlantEngine } = require('./lng/lng_plant_engine');
+const { LngCcpp33MwEngine } = require('./lng/lng_ccpp_33mw_engine');
+const { LngCcpp33MwFeedCompiler } = require('./lng/lng_ccpp_33mw_feed_compiler');
 const { PIDEngine } = require('./pid_engine');
 
 // 6. Layout, 3D Piping, Stress & Isometrics
@@ -228,6 +238,8 @@ class PlantEngineeringMasterApi {
       dynamicSimulator: DynamicProcessSimulator,
       dynamicFlowsheetSolver: DynamicFlowsheetSolver,
       lngPlantEngine: LngPlantEngine,
+      lngCcpp33MwEngine: LngCcpp33MwEngine,
+      lngCcpp33MwFeedCompiler: LngCcpp33MwFeedCompiler,
       pidEngine: PIDEngine
     };
   }

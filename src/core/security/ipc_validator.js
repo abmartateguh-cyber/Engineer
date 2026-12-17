@@ -8,6 +8,7 @@
 
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 
 class IPCValidator {
@@ -108,6 +109,119 @@ class IPCValidator {
       throw new Error(`Payload Exceeded Security Limit: ${buf.length} bytes exceeds maximum allowed ${maxBytes} bytes`);
     }
     return true;
+  }
+
+  /**
+   * Checks lexical containment of targetPath inside rootDir without prefix-matching siblings.
+   * @param {string} targetPath
+   * @param {string} rootDir
+   * @returns {boolean}
+   */
+  static isPathInsideRoot(targetPath, rootDir) {
+    const resolvedTarget = path.resolve(targetPath);
+    const resolvedRoot = path.resolve(rootDir);
+    const rel = path.relative(resolvedRoot, resolvedTarget);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  }
+
+  /**
+   * Validates that targetPath (even if non-existent) and every existing or dangling
+   * symlink along its path stay inside at least one of allowedRoots.
+   * @param {string} targetPath
+   * @param {string[]} allowedRoots
+   * @returns {{ ok: true, resolvedPath: string } | { ok: false, error: string }}
+   */
+  static validateContainedPath(targetPath, allowedRoots) {
+    if (typeof targetPath !== 'string' || targetPath.trim().length === 0 || targetPath.includes('\0')) {
+      return { ok: false, error: 'filePath requires a non-empty valid path string.' };
+    }
+    if (!Array.isArray(allowedRoots) || allowedRoots.length === 0) {
+      return { ok: false, error: 'An allowed root directory is required.' };
+    }
+
+    const roots = allowedRoots.map((root) => path.resolve(root));
+    const resolved = path.resolve(roots[0], targetPath);
+    const lexicalRoot = roots.find((root) => IPCValidator.isPathInsideRoot(resolved, root));
+    if (!lexicalRoot) {
+      return {
+        ok: false,
+        error: 'Security Violation: path must remain inside the allowed project workspace or temp root.'
+      };
+    }
+
+    const realRoots = [];
+    for (const root of roots) {
+      try {
+        realRoots.push(fs.realpathSync(root));
+      } catch {
+        // ignore non-existent optional root
+      }
+    }
+    if (realRoots.length === 0) {
+      return { ok: false, error: 'Allowed root directories do not exist.' };
+    }
+
+    const isInsideAnyRealRoot = (candidate) => realRoots.some((r) => IPCValidator.isPathInsideRoot(candidate, r));
+
+    // Walk segments down from lexicalRoot using lstatSync so dangling symlinks cannot escape.
+    const verifyCandidate = (candidatePath, candidateRoot, depth) => {
+      if (depth > 16) {
+        return { ok: false, error: 'Security Violation: excessive symbolic link depth.' };
+      }
+      const rel = path.relative(candidateRoot, candidatePath);
+      const segments = rel ? rel.split(path.sep).filter(Boolean) : [];
+      let current = candidateRoot;
+
+      if (!isInsideAnyRealRoot(fs.realpathSync(current))) {
+        return { ok: false, error: 'Security Violation: root path escapes allowed root.' };
+      }
+
+      for (let i = 0; i < segments.length; i++) {
+        current = path.join(current, segments[i]);
+        let stat;
+        try {
+          stat = fs.lstatSync(current);
+        } catch (err) {
+          if (err && err.code === 'ENOENT') {
+            // Remaining segments do not exist yet; current parent is already verified inside realRoots.
+            return { ok: true };
+          }
+          return { ok: false, error: 'Security Violation: path segment could not be inspected safely.' };
+        }
+        if (stat.isSymbolicLink()) {
+          let linkTarget;
+          try {
+            linkTarget = fs.readlinkSync(current);
+          } catch {
+            return { ok: false, error: 'Security Violation: unreadable symbolic link.' };
+          }
+          const resolvedLink = path.resolve(path.dirname(current), linkTarget);
+          const matchingRoot = roots.find((r) => IPCValidator.isPathInsideRoot(resolvedLink, r));
+          if (!matchingRoot) {
+            return {
+              ok: false,
+              error: 'Security Violation: symbolic link escapes allowed workspace/tmpdir root.'
+            };
+          }
+          const remaining = segments.slice(i + 1).join(path.sep);
+          const nextPath = remaining ? path.join(resolvedLink, remaining) : resolvedLink;
+          return verifyCandidate(nextPath, matchingRoot, depth + 1);
+        }
+      }
+
+      if (fs.existsSync(current) && !isInsideAnyRealRoot(fs.realpathSync(current))) {
+        return { ok: false, error: 'Security Violation: resolved path escapes allowed workspace/tmpdir root.' };
+      }
+      return { ok: true };
+    };
+
+    try {
+      const check = verifyCandidate(resolved, lexicalRoot, 0);
+      if (!check.ok) return check;
+      return { ok: true, resolvedPath: resolved };
+    } catch {
+      return { ok: false, error: 'Path could not be resolved inside allowed roots.' };
+    }
   }
 }
 

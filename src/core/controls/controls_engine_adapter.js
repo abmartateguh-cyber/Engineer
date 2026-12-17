@@ -24,7 +24,13 @@ class ControlsEngineAdapter extends EngineAdapter {
       domain: 'controls',
       name: this.name,
       version: this.version,
-      supportedOperations: ['simulate_block_diagram', 'solve_state_space', 'solve_mpc', 'estimate_ekf'],
+      supportedOperations: [
+        'simulate_block_diagram',
+        'solve_state_space',
+        'fmi_cosimulation',
+        'solve_mpc',
+        'estimate_ekf'
+      ],
       maturity: ValidationMaturity.EXPERIMENTAL,
       native: false
     };

@@ -123,7 +123,7 @@ const REGION3_TERMS = [
   [0, 1, 0.20944396974307e2],
   [0, 2, -0.76867707878716e1],
   [0, 7, 0.26185947787954e1],
-  [0, 10, -0.28080781148620e1],
+  [0, 10, -0.2808078114862e1],
   [0, 12, 0.12053369696517e1],
   [0, 23, -0.84566812812502e-2],
   [1, 2, -0.12654315477714e1],
@@ -136,12 +136,12 @@ const REGION3_TERMS = [
   [2, 7, -0.30502617256965e1],
   [2, 22, 0.39420536879154e-1],
   [2, 26, 0.12558408424308],
-  [3, 0, -0.27999329698710],
-  [3, 2, 0.13899799569460e1],
-  [3, 4, -0.20189915023570e1],
+  [3, 0, -0.2799932969871],
+  [3, 2, 0.1389979956946e1],
+  [3, 4, -0.2018991502357e1],
   [3, 16, -0.82147637173963e-2],
   [3, 26, -0.47596035734923],
-  [4, 0, 0.43984074473500e-1],
+  [4, 0, 0.439840744735e-1],
   [4, 2, -0.44476435428739],
   [4, 4, 0.90572070719733],
   [4, 26, 0.70522450087967],
@@ -446,10 +446,7 @@ class IAPWS_IF97 {
    * @returns {number} Boundary pressure in Pascal (Pa)
    */
   static region3Boundary23(tempK) {
-    const p23MPa =
-      0.34805185628969e3 -
-      0.11671859879975e1 * tempK +
-      0.10192970039326e-2 * tempK * tempK;
+    const p23MPa = 0.34805185628969e3 - 0.11671859879975e1 * tempK + 0.10192970039326e-2 * tempK * tempK;
     return p23MPa * 1e6;
   }
 
@@ -564,8 +561,7 @@ class IAPWS_IF97 {
     const s = R * (tau * phiT - phiAt(delta, tau));
     const cp =
       -R * tau * tau * phiTT +
-      (R * Math.pow(delta * phiD - delta * tau * phiDT, 2)) /
-        (2.0 * delta * phiD + delta * delta * phiDD);
+      (R * Math.pow(delta * phiD - delta * tau * phiDT, 2)) / (2.0 * delta * phiD + delta * delta * phiDD);
 
     return {
       pressurePa,
@@ -707,23 +703,26 @@ class IAPWS_IF97 {
       }
     }
 
-    // Region 3 (critical region, 623.15 K <= T <= 863.15 K) is NOT implemented.
-    // Fail closed: per R7-97(2012), Region 3 is defined by p >= p23(T)
-    // (B23 boundary, Eq. 5) for T in [623.15, 863.15] K; any state inside
-    // this envelope is rejected instead of silently returning Region 1/2
-    // values that are invalid there.
-    if (tempK > 623.15 && tempK <= 863.15) {
-      const p23MPa = 0.34805185628969e3 - 0.11671859879975e1 * tempK + 0.10192970039326e-2 * tempK * tempK;
-      if (pressurePa >= p23MPa * 1e6) {
-        throw new Error(
-          `UNSUPPORTED: state p=${pressurePa} Pa, T=${tempK} K lies in IAPWS-IF97 Region 3 ` +
-            `(623.15 K <= T <= 863.15 K, p >= p23(T)); the Region 3 fundamental equation is not implemented in this module.`
-        );
-      }
+    // Region 3 (critical region): per R7-97(2012), Region 3 is defined by
+    // p >= p23(T) (B23 boundary, Eq. 5) for T in [623.15, 863.15] K; states
+    // inside this envelope are dispatched below to the implemented
+    // region3Properties fundamental equation. States outside the implemented
+    // Region 3 envelope remain fail-closed instead of silently returning
+    // Region 1/2 values that are invalid in the critical vicinity.
+    // (Below 623.15 K, p >= p23(T) is compressed liquid, i.e. a valid
+    // Region 1 state, so it is not rejected.)
+    if (tempK > 863.15 && pressurePa >= this.region3Boundary23(tempK)) {
+      throw new Error(
+        `Region 3 input outside implemented envelope [623.15, 863.15] K: ` +
+          `state p=${pressurePa} Pa, T=${tempK} K satisfies p >= p23(T) (B23 boundary) ` +
+          `but T is above the implemented Region 3 temperature range.`
+      );
     }
 
     let props;
-    if (tempK <= 623.15) {
+    if (tempK >= 623.15 && tempK <= 863.15 && pressurePa >= this.region3Boundary23(tempK)) {
+      props = this.region3Properties(pressurePa, tempK);
+    } else if (tempK <= 623.15) {
       if (pSat !== null && pressurePa < pSat) {
         props = this.region2Properties(pressurePa, tempK);
       } else {

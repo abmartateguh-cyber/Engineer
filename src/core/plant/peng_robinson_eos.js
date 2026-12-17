@@ -29,7 +29,9 @@ class PengRobinsonEOS {
       if (
         typeof name === 'string' &&
         name.trim() &&
-        (!Number.isFinite(criticalTemperatureK) || !Number.isFinite(criticalPressurePa) || !Number.isFinite(acentricFactor))
+        (!Number.isFinite(criticalTemperatureK) ||
+          !Number.isFinite(criticalPressurePa) ||
+          !Number.isFinite(acentricFactor))
       ) {
         try {
           const dippr = getDipprCatalog();
@@ -598,9 +600,7 @@ class PengRobinsonEOS {
     const components = speciesList.map((sp) => PengRobinsonEOS.resolveComponentFromDippr(sp));
     const N = components.length;
     const matrix =
-      Array.isArray(k_ij) && k_ij.length === N
-        ? k_ij
-        : Array.from({ length: N }, () => new Array(N).fill(0));
+      Array.isArray(k_ij) && k_ij.length === N ? k_ij : Array.from({ length: N }, () => new Array(N).fill(0));
     return new PengRobinsonEOS(components, matrix);
   }
 }

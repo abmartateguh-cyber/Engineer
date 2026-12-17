@@ -20,6 +20,72 @@
 
 'use strict';
 
+const HEX20_NATURAL_COORDS = [
+  // 8 corners
+  [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+  [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
+  // 12 midsides
+  [0, -1, -1], [1, 0, -1], [0, 1, -1], [-1, 0, -1],
+  [0, -1, 1], [1, 0, 1], [0, 1, 1], [-1, 0, 1],
+  [-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]
+];
+
+function evalHex20ShapeDerivatives(xi, eta, zeta) {
+  const dN_dxi = new Float64Array(20);
+  const dN_deta = new Float64Array(20);
+  const dN_dzeta = new Float64Array(20);
+
+  for (let i = 0; i < 8; i++) {
+    const c = HEX20_NATURAL_COORDS[i];
+    const xi_i = c[0];
+    const eta_i = c[1];
+    const zeta_i = c[2];
+    const factor = (1 + xi * xi_i) * (1 + eta * eta_i) * (1 + zeta * zeta_i);
+    const sumTerm = xi * xi_i + eta * eta_i + zeta * zeta_i - 2.0;
+
+    dN_dxi[i] = 0.125 * xi_i * (1 + eta * eta_i) * (1 + zeta * zeta_i) * sumTerm + 0.125 * factor * xi_i;
+    dN_deta[i] = 0.125 * eta_i * (1 + xi * xi_i) * (1 + zeta * zeta_i) * sumTerm + 0.125 * factor * eta_i;
+    dN_dzeta[i] = 0.125 * zeta_i * (1 + xi * xi_i) * (1 + eta * eta_i) * sumTerm + 0.125 * factor * zeta_i;
+  }
+
+  for (let i = 8; i < 20; i++) {
+    const c = HEX20_NATURAL_COORDS[i];
+    const xi_i = c[0];
+    const eta_i = c[1];
+    const zeta_i = c[2];
+    if (xi_i === 0) {
+      dN_dxi[i] = -0.5 * xi * (1 + eta * eta_i) * (1 + zeta * zeta_i);
+      dN_deta[i] = 0.25 * (1 - xi * xi) * eta_i * (1 + zeta * zeta_i);
+      dN_dzeta[i] = 0.25 * (1 - xi * xi) * (1 + eta * eta_i) * zeta_i;
+    } else if (eta_i === 0) {
+      dN_dxi[i] = 0.25 * xi_i * (1 - eta * eta) * (1 + zeta * zeta_i);
+      dN_deta[i] = -0.5 * eta * (1 + xi * xi_i) * (1 + zeta * zeta_i);
+      dN_dzeta[i] = 0.25 * (1 + xi * xi_i) * (1 - eta * eta) * zeta_i;
+    } else {
+      dN_dxi[i] = 0.25 * xi_i * (1 + eta * eta_i) * (1 - zeta * zeta);
+      dN_deta[i] = 0.25 * (1 + xi * xi_i) * eta_i * (1 - zeta * zeta);
+      dN_dzeta[i] = -0.5 * zeta * (1 + xi * xi_i) * (1 + eta * eta_i);
+    }
+  }
+
+  return { dN_dxi, dN_deta, dN_dzeta };
+}
+
+const GP = 1.0 / Math.sqrt(3.0);
+const HEX20_GAUSS8_DERIVS = [];
+for (const xi of [-GP, GP]) {
+  for (const eta of [-GP, GP]) {
+    for (const zeta of [-GP, GP]) {
+      HEX20_GAUSS8_DERIVS.push(evalHex20ShapeDerivatives(xi, eta, zeta));
+    }
+  }
+}
+const HEX20_CENTER_DERIVS = evalHex20ShapeDerivatives(0, 0, 0);
+
+const _dNdxScratch = new Float64Array(20);
+const _dNdyScratch = new Float64Array(20);
+const _dNdzScratch = new Float64Array(20);
+
 class ElementHEX20 {
   /**
    * @param {number} id - Element ID
@@ -39,15 +105,7 @@ class ElementHEX20 {
   }
 
   static get NATURAL_COORDS() {
-    return [
-      // 8 corners
-      [-1, -1, -1], [ 1, -1, -1], [ 1,  1, -1], [-1,  1, -1],
-      [-1, -1,  1], [ 1, -1,  1], [ 1,  1,  1], [-1,  1,  1],
-      // 12 midsides
-      [ 0, -1, -1], [ 1,  0, -1], [ 0,  1, -1], [-1,  0, -1], // bottom z=-1
-      [ 0, -1,  1], [ 1,  0,  1], [ 0,  1,  1], [-1,  0,  1], // top z=+1
-      [-1, -1,  0], [ 1, -1,  0], [ 1,  1,  0], [-1,  1,  0]  // vertical edges
-    ];
+    return HEX20_NATURAL_COORDS;
   }
 
   _computeConstitutiveMatrix(E, nu) {
@@ -70,57 +128,26 @@ class ElementHEX20 {
    * Evaluates shape function derivatives dN/dxi, dN/deta, dN/dzeta at (xi, eta, zeta)
    */
   _evalShapeDerivatives(xi, eta, zeta) {
-    const dN_dxi = new Float64Array(20);
-    const dN_deta = new Float64Array(20);
-    const dN_dzeta = new Float64Array(20);
-
-    const nat = ElementHEX20.NATURAL_COORDS;
-
-    // 8 Corner nodes
-    for (let i = 0; i < 8; i++) {
-      const [xi_i, eta_i, zeta_i] = nat[i];
-      const factor = (1 + xi * xi_i) * (1 + eta * eta_i) * (1 + zeta * zeta_i);
-      const sumTerm = xi * xi_i + eta * eta_i + zeta * zeta_i - 2.0;
-
-      dN_dxi[i]   = 0.125 * xi_i   * (1 + eta * eta_i) * (1 + zeta * zeta_i) * (sumTerm) + 0.125 * factor * xi_i;
-      dN_deta[i]  = 0.125 * eta_i  * (1 + xi * xi_i)   * (1 + zeta * zeta_i) * (sumTerm) + 0.125 * factor * eta_i;
-      dN_dzeta[i] = 0.125 * zeta_i * (1 + xi * xi_i)   * (1 + eta * eta_i)   * (sumTerm) + 0.125 * factor * zeta_i;
-    }
-
-    // 12 Midside nodes
-    for (let i = 8; i < 20; i++) {
-      const [xi_i, eta_i, zeta_i] = nat[i];
-      if (xi_i === 0) {
-        // Midside along xi
-        dN_dxi[i]   = -0.5 * xi * (1 + eta * eta_i) * (1 + zeta * zeta_i);
-        dN_deta[i]  = 0.25 * (1 - xi * xi) * eta_i  * (1 + zeta * zeta_i);
-        dN_dzeta[i] = 0.25 * (1 - xi * xi) * (1 + eta * eta_i) * zeta_i;
-      } else if (eta_i === 0) {
-        // Midside along eta
-        dN_dxi[i]   = 0.25 * xi_i  * (1 - eta * eta) * (1 + zeta * zeta_i);
-        dN_deta[i]  = -0.5 * eta * (1 + xi * xi_i) * (1 + zeta * zeta_i);
-        dN_dzeta[i] = 0.25 * (1 + xi * xi_i) * (1 - eta * eta) * zeta_i;
-      } else {
-        // Midside along zeta
-        dN_dxi[i]   = 0.25 * xi_i  * (1 + eta * eta_i) * (1 - zeta * zeta);
-        dN_deta[i]  = 0.25 * (1 + xi * xi_i) * eta_i  * (1 - zeta * zeta);
-        dN_dzeta[i] = -0.5 * zeta * (1 + xi * xi_i) * (1 + eta * eta_i);
-      }
-    }
-
-    return { dN_dxi, dN_deta, dN_dzeta };
+    return evalHex20ShapeDerivatives(xi, eta, zeta);
   }
 
   _computeJacobian(dN_dxi, dN_deta, dN_dzeta) {
     let J11 = 0, J12 = 0, J13 = 0;
     let J21 = 0, J22 = 0, J23 = 0;
     let J31 = 0, J32 = 0, J33 = 0;
+    const nodes = this.nodes;
 
     for (let i = 0; i < 20; i++) {
-      const { x, y, z } = this.nodes[i];
-      J11 += dN_dxi[i] * x;   J12 += dN_dxi[i] * y;   J13 += dN_dxi[i] * z;
-      J21 += dN_deta[i] * x;  J22 += dN_deta[i] * y;  J23 += dN_deta[i] * z;
-      J31 += dN_dzeta[i] * x; J32 += dN_dzeta[i] * y; J33 += dN_dzeta[i] * z;
+      const node = nodes[i];
+      const x = node.x;
+      const y = node.y;
+      const z = node.z;
+      const dxi = dN_dxi[i];
+      const deta = dN_deta[i];
+      const dzeta = dN_dzeta[i];
+      J11 += dxi * x;   J12 += dxi * y;   J13 += dxi * z;
+      J21 += deta * x;  J22 += deta * y;  J23 += deta * z;
+      J31 += dzeta * x; J32 += dzeta * y; J33 += dzeta * z;
     }
 
     const detJ = J11 * (J22 * J33 - J23 * J32)
@@ -152,19 +179,29 @@ class ElementHEX20 {
   }
 
   _computeVolume() {
-    // Integrate det(J) over 8 Gauss points
-    const gp = 1.0 / Math.sqrt(3.0);
-    const gaussPts = [-gp, gp];
     let vol = 0.0;
-
-    for (const xi of gaussPts) {
-      for (const eta of gaussPts) {
-        for (const zeta of gaussPts) {
-          const { dN_dxi, dN_deta, dN_dzeta } = this._evalShapeDerivatives(xi, eta, zeta);
-          const { detJ } = this._computeJacobian(dN_dxi, dN_deta, dN_dzeta);
-          vol += Math.abs(detJ); // Gauss weight = 1.0
-        }
+    const nodes = this.nodes;
+    for (let g = 0; g < 8; g++) {
+      const { dN_dxi, dN_deta, dN_dzeta } = HEX20_GAUSS8_DERIVS[g];
+      let J11 = 0, J12 = 0, J13 = 0;
+      let J21 = 0, J22 = 0, J23 = 0;
+      let J31 = 0, J32 = 0, J33 = 0;
+      for (let i = 0; i < 20; i++) {
+        const node = nodes[i];
+        const x = node.x;
+        const y = node.y;
+        const z = node.z;
+        const dxi = dN_dxi[i];
+        const deta = dN_deta[i];
+        const dzeta = dN_dzeta[i];
+        J11 += dxi * x;   J12 += dxi * y;   J13 += dxi * z;
+        J21 += deta * x;  J22 += deta * y;  J23 += deta * z;
+        J31 += dzeta * x; J32 += dzeta * y; J33 += dzeta * z;
       }
+      const detJ = J11 * (J22 * J33 - J23 * J32)
+                 - J12 * (J21 * J33 - J23 * J31)
+                 + J13 * (J21 * J32 - J22 * J31);
+      vol += Math.abs(detJ);
     }
     return vol;
   }
@@ -175,78 +212,95 @@ class ElementHEX20 {
    */
   computeStiffnessMatrix() {
     const Ke = new Float64Array(3600);
-    const gp = 1.0 / Math.sqrt(3.0);
-    const gaussPts = [-gp, gp];
+    const D = this.D;
+    const d11 = D[0];
+    const d12 = D[1];
+    const d44 = D[21];
+    const nodes = this.nodes;
+    const dNdx = _dNdxScratch;
+    const dNdy = _dNdyScratch;
+    const dNdz = _dNdzScratch;
 
-    for (const xi of gaussPts) {
-      for (const eta of gaussPts) {
-        for (const zeta of gaussPts) {
-          const { dN_dxi, dN_deta, dN_dzeta } = this._evalShapeDerivatives(xi, eta, zeta);
-          const { detJ, invJ } = this._computeJacobian(dN_dxi, dN_deta, dN_dzeta);
-          if (detJ <= 0) continue;
+    for (let g = 0; g < 8; g++) {
+      const { dN_dxi, dN_deta, dN_dzeta } = HEX20_GAUSS8_DERIVS[g];
+      let J11 = 0, J12 = 0, J13 = 0;
+      let J21 = 0, J22 = 0, J23 = 0;
+      let J31 = 0, J32 = 0, J33 = 0;
+      for (let i = 0; i < 20; i++) {
+        const node = nodes[i];
+        const x = node.x;
+        const y = node.y;
+        const z = node.z;
+        const dxi = dN_dxi[i];
+        const deta = dN_deta[i];
+        const dzeta = dN_dzeta[i];
+        J11 += dxi * x;   J12 += dxi * y;   J13 += dxi * z;
+        J21 += deta * x;  J22 += deta * y;  J23 += deta * z;
+        J31 += dzeta * x; J32 += dzeta * y; J33 += dzeta * z;
+      }
+      const detJ = J11 * (J22 * J33 - J23 * J32)
+                 - J12 * (J21 * J33 - J23 * J31)
+                 + J13 * (J21 * J32 - J22 * J31);
+      if (!(detJ > 0)) {
+        // An inverted/folded mapping is not skippable: dropping the Gauss point
+        // silently produced a wrong (under-integrated) stiffness matrix.
+        // `!(detJ > 0)` also catches NaN Jacobians (non-finite node coords).
+        throw new Error(`HEX20 inverted Jacobian at Gauss point ${g} (element id ${this.id}, detJ=${detJ}).`);
+      }
 
-          // dN/dx = invJ * dN/dxi
-          const dN_dx = new Float64Array(20);
-          const dN_dy = new Float64Array(20);
-          const dN_dz = new Float64Array(20);
+      const invDet = 1.0 / detJ;
+      const iJ00 = (J22 * J33 - J23 * J32) * invDet;
+      const iJ01 = (J13 * J32 - J12 * J33) * invDet;
+      const iJ02 = (J12 * J23 - J13 * J22) * invDet;
+      const iJ10 = (J23 * J31 - J21 * J33) * invDet;
+      const iJ11 = (J11 * J33 - J13 * J31) * invDet;
+      const iJ12 = (J13 * J21 - J11 * J23) * invDet;
+      const iJ20 = (J21 * J32 - J22 * J31) * invDet;
+      const iJ21 = (J12 * J31 - J11 * J32) * invDet;
+      const iJ22 = (J11 * J22 - J12 * J21) * invDet;
 
-          for (let i = 0; i < 20; i++) {
-            dN_dx[i] = invJ[0][0] * dN_dxi[i] + invJ[0][1] * dN_deta[i] + invJ[0][2] * dN_dzeta[i];
-            dN_dy[i] = invJ[1][0] * dN_dxi[i] + invJ[1][1] * dN_deta[i] + invJ[1][2] * dN_dzeta[i];
-            dN_dz[i] = invJ[2][0] * dN_dxi[i] + invJ[2][1] * dN_deta[i] + invJ[2][2] * dN_dzeta[i];
-          }
+      for (let i = 0; i < 20; i++) {
+        const dxi = dN_dxi[i];
+        const deta = dN_deta[i];
+        const dzeta = dN_dzeta[i];
+        dNdx[i] = iJ00 * dxi + iJ01 * deta + iJ02 * dzeta;
+        dNdy[i] = iJ10 * dxi + iJ11 * deta + iJ12 * dzeta;
+        dNdz[i] = iJ20 * dxi + iJ21 * deta + iJ22 * dzeta;
+      }
 
-          // Build 6x60 strain-displacement matrix B
-          // Voigt strain: [eps_xx, eps_yy, eps_zz, gamma_yz, gamma_xz, gamma_xy]
-          const B = new Float64Array(6 * 60);
-          for (let i = 0; i < 20; i++) {
-            const col = i * 3;
-            // eps_xx
-            B[0 * 60 + col + 0] = dN_dx[i];
-            // eps_yy
-            B[1 * 60 + col + 1] = dN_dy[i];
-            // eps_zz
-            B[2 * 60 + col + 2] = dN_dz[i];
-            // gamma_yz
-            B[3 * 60 + col + 1] = dN_dz[i];
-            B[3 * 60 + col + 2] = dN_dy[i];
-            // gamma_xz
-            B[4 * 60 + col + 0] = dN_dz[i];
-            B[4 * 60 + col + 2] = dN_dx[i];
-            // gamma_xy
-            B[5 * 60 + col + 0] = dN_dy[i];
-            B[5 * 60 + col + 1] = dN_dx[i];
-          }
+      const dV = detJ;
+      for (let a = 0; a < 20; a++) {
+        const ax = dNdx[a];
+        const ay = dNdy[a];
+        const az = dNdz[a];
+        const r0 = a * 180; // (a * 3) * 60
+        const r1 = r0 + 60;
+        const r2 = r0 + 120;
+        for (let b = a; b < 20; b++) {
+          const bx = dNdx[b];
+          const by = dNdy[b];
+          const bz = dNdz[b];
+          const c0 = b * 3;
+          Ke[r0 + c0] += (d11 * ax * bx + d44 * (ay * by + az * bz)) * dV;
+          Ke[r0 + c0 + 1] += (d12 * ax * by + d44 * ay * bx) * dV;
+          Ke[r0 + c0 + 2] += (d12 * ax * bz + d44 * az * bx) * dV;
 
-          // DB = D * B (6 x 60)
-          const DB = new Float64Array(360);
-          for (let r = 0; r < 6; r++) {
-            const r6 = r * 6;
-            const r60 = r * 60;
-            for (let c = 0; c < 60; c++) {
-              let sum = 0.0;
-              for (let k = 0; k < 6; k++) {
-                sum += this.D[r6 + k] * B[k * 60 + c];
-              }
-              DB[r60 + c] = sum;
-            }
-          }
+          Ke[r1 + c0] += (d12 * ay * bx + d44 * ax * by) * dV;
+          Ke[r1 + c0 + 1] += (d11 * ay * by + d44 * (ax * bx + az * bz)) * dV;
+          Ke[r1 + c0 + 2] += (d12 * ay * bz + d44 * az * by) * dV;
 
-          // Ke += B^T * DB * detJ * weight (weight=1.0)
-          const dV = detJ;
-          for (let i = 0; i < 60; i++) {
-            const i60 = i * 60;
-            for (let j = i; j < 60; j++) {
-              let sum = 0.0;
-              for (let k = 0; k < 6; k++) {
-                sum += B[k * 60 + i] * DB[k * 60 + j];
-              }
-              const val = sum * dV;
-              Ke[i60 + j] += val;
-              if (i !== j) Ke[j * 60 + i] += val;
-            }
-          }
+          Ke[r2 + c0] += (d12 * az * bx + d44 * ax * bz) * dV;
+          Ke[r2 + c0 + 1] += (d12 * az * by + d44 * ay * bz) * dV;
+          Ke[r2 + c0 + 2] += (d11 * az * bz + d44 * (ax * bx + ay * by)) * dV;
         }
+      }
+    }
+
+    // Mirror strict upper-triangle entries to lower triangle
+    for (let i = 0; i < 60; i++) {
+      const i60 = i * 60;
+      for (let j = i + 1; j < 60; j++) {
+        Ke[j * 60 + i] = Ke[i60 + j];
       }
     }
 
@@ -259,40 +313,46 @@ class ElementHEX20 {
    * @returns {{ vonMises: number, sxx: number, syy: number, szz: number, syz: number, sxz: number, sxy: number }}
    */
   computeStress(uElem) {
-    const { dN_dxi, dN_deta, dN_dzeta } = this._evalShapeDerivatives(0, 0, 0);
-    const { invJ } = this._computeJacobian(dN_dxi, dN_deta, dN_dzeta);
-
-    const dN_dx = new Float64Array(20);
-    const dN_dy = new Float64Array(20);
-    const dN_dz = new Float64Array(20);
-
-    for (let i = 0; i < 20; i++) {
-      dN_dx[i] = invJ[0][0] * dN_dxi[i] + invJ[0][1] * dN_deta[i] + invJ[0][2] * dN_dzeta[i];
-      dN_dy[i] = invJ[1][0] * dN_dxi[i] + invJ[1][1] * dN_deta[i] + invJ[1][2] * dN_dzeta[i];
-      dN_dz[i] = invJ[2][0] * dN_dxi[i] + invJ[2][1] * dN_deta[i] + invJ[2][2] * dN_dzeta[i];
+    const { dN_dxi, dN_deta, dN_dzeta } = HEX20_CENTER_DERIVS;
+    const { detJ, invJ } = this._computeJacobian(dN_dxi, dN_deta, dN_dzeta);
+    if (!(detJ > 0)) {
+      // Fail closed like computeStiffnessMatrix: an inverted/degenerate element
+      // has no meaningful stress recovery (previously the detJ||1e-12 fallback
+      // in _computeJacobian silently produced finite-looking stresses).
+      // _computeJacobian itself still returns detJ for callers that probe it.
+      throw new Error(`HEX20 inverted Jacobian at element centroid (element id ${this.id}, detJ=${detJ}).`);
     }
 
     let exx = 0, eyy = 0, ezz = 0, eyz = 0, exz = 0, exy = 0;
+    const iJ0 = invJ[0], iJ1 = invJ[1], iJ2 = invJ[2];
     for (let i = 0; i < 20; i++) {
+      const dxi = dN_dxi[i];
+      const deta = dN_deta[i];
+      const dzeta = dN_dzeta[i];
+      const gx = iJ0[0] * dxi + iJ0[1] * deta + iJ0[2] * dzeta;
+      const gy = iJ1[0] * dxi + iJ1[1] * deta + iJ1[2] * dzeta;
+      const gz = iJ2[0] * dxi + iJ2[1] * deta + iJ2[2] * dzeta;
       const u = uElem[i * 3 + 0];
       const v = uElem[i * 3 + 1];
       const w = uElem[i * 3 + 2];
 
-      exx += dN_dx[i] * u;
-      eyy += dN_dy[i] * v;
-      ezz += dN_dz[i] * w;
-      eyz += dN_dz[i] * v + dN_dy[i] * w;
-      exz += dN_dz[i] * u + dN_dx[i] * w;
-      exy += dN_dy[i] * u + dN_dx[i] * v;
+      exx += gx * u;
+      eyy += gy * v;
+      ezz += gz * w;
+      eyz += gz * v + gy * w;
+      exz += gz * u + gx * w;
+      exy += gy * u + gx * v;
     }
 
-    const eps = [exx, eyy, ezz, eyz, exz, exy];
-    const s = [0, 0, 0, 0, 0, 0];
-    for (let r = 0; r < 6; r++) {
-      for (let c = 0; c < 6; c++) {
-        s[r] += this.D[r * 6 + c] * eps[c];
-      }
-    }
+    const D = this.D;
+    const s = [
+      D[0] * exx + D[1] * eyy + D[2] * ezz,
+      D[6] * exx + D[7] * eyy + D[8] * ezz,
+      D[12] * exx + D[13] * eyy + D[14] * ezz,
+      D[21] * eyz,
+      D[28] * exz,
+      D[35] * exy
+    ];
 
     const sxx = s[0], syy = s[1], szz = s[2], syz = s[3], sxz = s[4], sxy = s[5];
     const vm = Math.sqrt(

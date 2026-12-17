@@ -41,6 +41,10 @@ class PlantPlotPlanEngine {
     this.siteWidthM = siteOptions.siteWidthM || 1000.0;
     this.siteHeightM = siteOptions.siteHeightM || 800.0;
     this.prevailingWindDeg = siteOptions.prevailingWindDeg !== undefined ? siteOptions.prevailingWindDeg : 225.0; // SW (blows towards NE)
+    this.projectTitle = siteOptions.projectTitle || '5.0 MTPA WORLD-SCALE LNG COMPLEX';
+    this.drawingSubtitle = siteOptions.drawingSubtitle || 'OVERALL SITE PLOT PLAN & HAZARDOUS ZONES';
+    this.drawingNumber = siteOptions.drawingNumber || 'DWG NO: LNG-00-PL-DWG-001 | REV: 0 | SCALE 1:2000';
+    this.fitLabels = Boolean(siteOptions.fitLabels);
 
     // Separation criteria matrix in meters (OGP 454 / CCPS / GAP 2.5.2 / NFPA 59A)
     this.separationRules = {
@@ -52,11 +56,12 @@ class PlantPlotPlanEngine {
       tankToFlareMinM: 120.0,
       tankToBoundaryMinM: 60.0,
       powerToProcessMinM: 30.0,
-      flareRadiationRadiusM: 140.0
+      flareRadiationRadiusM: 140.0,
+      ...(siteOptions.separationRules || {})
     };
 
     // Central interconnecting pipe rack corridor
-    this.mainPipeRack = {
+    this.mainPipeRack = siteOptions.mainPipeRack || {
       name: 'Main Interconnecting Pipe Rack Corridor',
       x1: 60.0,
       y1: 270.0,
@@ -65,7 +70,7 @@ class PlantPlotPlanEngine {
       widthM: 15.0
     };
 
-    this.units = this._initializeUnitLayout();
+    this.units = Array.isArray(siteOptions.units) ? siteOptions.units : this._initializeUnitLayout();
   }
 
   /**
@@ -469,20 +474,58 @@ class PlantPlotPlanEngine {
       svg += `  <rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" rx="4" fill="${escapeXml(u.color)}" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.8"/>\n`;
 
       // Unit Header Text
-      svg += `  <text x="${ux + uw / 2}" y="${uy + 16}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(u.id)}: ${escapeXml(u.name)}</text>\n`;
-      svg += `  <text x="${ux + uw / 2}" y="${uy + 30}" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">${escapeXml(u.widthM)}m x ${escapeXml(u.heightM)}m | ${escapeXml(u.description)}</text>\n`;
+      if (this.fitLabels || options.fitLabels) {
+        const fitText = (str, maxChars) => {
+          const s = String(str || '').trim();
+          if (maxChars <= 4) return s.slice(0, maxChars);
+          return s.length > maxChars ? `${s.slice(0, maxChars - 1)}…` : s;
+        };
+        const maxTitleChars = Math.max(8, Math.floor((uw - 10) / 6.2));
+        const maxSubChars = Math.max(10, Math.floor((uw - 10) / 4.9));
+        const headerLabel = fitText(`${u.id}: ${u.name}`, maxTitleChars);
+        const dimLine = `${u.widthM}m × ${u.heightM}m`;
+        const descLine = fitText(u.description, maxSubChars);
+        svg += `  <text x="${ux + uw / 2}" y="${uy + 15}" font-family="sans-serif" font-size="10.5" font-weight="bold" fill="#ffffff" text-anchor="middle"><title>${escapeXml(u.id)}: ${escapeXml(u.name)}</title>${escapeXml(headerLabel)}</text>\n`;
+        svg += `  <text x="${ux + uw / 2}" y="${uy + 27}" font-family="sans-serif" font-size="8.5" fill="#e2e8f0" text-anchor="middle">${escapeXml(dimLine)}</text>\n`;
+        if (uh >= 48) {
+          svg += `  <text x="${ux + uw / 2}" y="${uy + 38}" font-family="sans-serif" font-size="8" fill="#f1f5f9" text-anchor="middle"><title>${escapeXml(u.description)}</title>${escapeXml(descLine)}</text>\n`;
+        }
+      } else {
+        svg += `  <text x="${ux + uw / 2}" y="${uy + 16}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(u.id)}: ${escapeXml(u.name)}</text>\n`;
+        svg += `  <text x="${ux + uw / 2}" y="${uy + 30}" font-family="sans-serif" font-size="9" fill="#f1f5f9" text-anchor="middle">${escapeXml(u.widthM)}m x ${escapeXml(u.heightM)}m | ${escapeXml(u.description)}</text>\n`;
+      }
 
       // Visual internal equipment graphics for key units
-      if (u.id === 'U-70') {
-        // Draw 2 Circular LNG tanks
-        const tankR = 34 * scale;
-        const t1x = ux + uw * 0.30;
-        const t2x = ux + uw * 0.70;
-        const ty = uy + uh * 0.55;
-        svg += `  <circle cx="${t1x}" cy="${ty}" r="${tankR}" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>\n`;
-        svg += `  <text x="${t1x}" y="${ty + 4}" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">TK-7001A (160k m³)</text>\n`;
-        svg += `  <circle cx="${t2x}" cy="${ty}" r="${tankR}" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>\n`;
-        svg += `  <text x="${t2x}" y="${ty + 4}" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">TK-7001B (160k m³)</text>\n`;
+      if (u.id === 'U-70' || (u.type === 'StorageTank' && Array.isArray(u.tankLabels))) {
+        const useFit = Boolean(this.fitLabels || options.fitLabels);
+        const tankR = (Array.isArray(u.tankLabels)
+          ? Math.min(34, Math.min(u.widthM * (useFit ? 0.19 : 0.2), u.heightM * (useFit ? 0.24 : 0.26)))
+          : 34) * scale;
+        const t1x = ux + uw * (useFit ? 0.29 : 0.30);
+        const t2x = ux + uw * (useFit ? 0.71 : 0.70);
+        const ty = uy + uh * (useFit ? 0.64 : 0.55);
+        const labels = u.tankLabels || ['TK-7001A (160k m³)', 'TK-7001B (160k m³)'];
+        if (useFit) {
+          const drawTankCircle = (cx, lbl) => {
+            const m = /^([^\s(]+)\s*(\([^)]+\))?/.exec(String(lbl || ''));
+            const topLbl = m ? m[1] : String(lbl || '');
+            const botLbl = m && m[2] ? m[2] : '';
+            svg += `  <circle cx="${cx}" cy="${ty}" r="${tankR}" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>\n`;
+            if (botLbl) {
+              svg += `  <text x="${cx}" y="${ty - 1}" font-family="sans-serif" font-size="9" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(topLbl)}</text>\n`;
+              svg += `  <text x="${cx}" y="${ty + 10}" font-family="sans-serif" font-size="8" fill="#e0f2fe" text-anchor="middle">${escapeXml(botLbl)}</text>\n`;
+            } else {
+              svg += `  <text x="${cx}" y="${ty + 4}" font-family="sans-serif" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(topLbl)}</text>\n`;
+            }
+          };
+          drawTankCircle(t1x, labels[0]);
+          drawTankCircle(t2x, labels[1]);
+        } else {
+          svg += `  <circle cx="${t1x}" cy="${ty}" r="${tankR}" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>\n`;
+          svg += `  <text x="${t1x}" y="${ty + 4}" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(labels[0])}</text>\n`;
+          svg += `  <circle cx="${t2x}" cy="${ty}" r="${tankR}" fill="#3b82f6" fill-opacity="0.6" stroke="#ffffff" stroke-width="2"/>\n`;
+          svg += `  <text x="${t2x}" y="${ty + 4}" font-family="sans-serif" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">${escapeXml(labels[1])}</text>\n`;
+        }
       } else if (u.id === 'U-60') {
         // Draw MCHE Tower Circle
         const mcheR = 14 * scale;
@@ -497,7 +540,7 @@ class PlantPlotPlanEngine {
 
     // Prevailing Wind Rose Graphic
     const wx = toSvgX(80);
-    const wy = toSvgY(720);
+    const wy = toSvgY(this.siteHeightM - 80);
     svg += `\n  <!-- Prevailing Wind Rose Indicator (SW to NE) -->\n`;
     svg += `  <g transform="translate(${wx}, ${wy})">\n`;
     svg += `    <circle cx="0" cy="0" r="32" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>\n`;
@@ -520,9 +563,9 @@ class PlantPlotPlanEngine {
     svg += `    <rect x="0" y="0" width="${280 * scale}" height="${80 * scale}" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>\n`;
     svg += `    <line x1="0" y1="${26 * scale}" x2="${280 * scale}" y2="${26 * scale}" stroke="#0f172a" stroke-width="1"/>\n`;
     svg += `    <line x1="0" y1="${52 * scale}" x2="${280 * scale}" y2="${52 * scale}" stroke="#0f172a" stroke-width="1"/>\n`;
-    svg += `    <text x="10" y="18" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0f172a">${escapeXml('5.0 MTPA WORLD-SCALE LNG COMPLEX')}</text>\n`;
-    svg += `    <text x="10" y="44" font-family="sans-serif" font-size="10" font-weight="bold" fill="#2563eb">${escapeXml('OVERALL SITE PLOT PLAN & HAZARDOUS ZONES')}</text>\n`;
-    svg += `    <text x="10" y="70" font-family="sans-serif" font-size="9" fill="#64748b">${escapeXml('DWG NO: LNG-00-PL-DWG-001 | REV: 0 | SCALE 1:2000')}</text>\n`;
+    svg += `    <text x="10" y="18" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0f172a">${escapeXml(this.projectTitle)}</text>\n`;
+    svg += `    <text x="10" y="44" font-family="sans-serif" font-size="10" font-weight="bold" fill="#2563eb">${escapeXml(this.drawingSubtitle)}</text>\n`;
+    svg += `    <text x="10" y="70" font-family="sans-serif" font-size="9" fill="#64748b">${escapeXml(this.drawingNumber)}</text>\n`;
     svg += `  </g>\n`;
 
     svg += `</svg>\n`;

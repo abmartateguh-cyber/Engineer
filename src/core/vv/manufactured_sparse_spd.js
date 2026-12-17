@@ -87,6 +87,7 @@ function runManufacturedSparseSPD() {
     errorPercent: null,
     tolerancePercent: null,
     passed,
+    status: passed ? 'passed' : 'failed',
     reason: passed ? undefined : 'Manufactured solution, residual, or SPD checks failed.',
     metadata: {
       dimension,

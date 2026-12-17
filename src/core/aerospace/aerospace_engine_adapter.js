@@ -9,6 +9,7 @@ const { Quantity, UnitRegistry } = require('../contracts/Quantity');
 
 const { NasaRocketPropulsion } = require('./nasa_rocket_propulsion');
 const { SixDofDynamics } = require('./six_dof_dynamics');
+const { SpaceshipMissionEngine, PROPELLANT_CATALOG, SPACECRAFT_MATERIALS } = require('./spaceship_mission_engine');
 const AerospacePropulsionEngine = NasaRocketPropulsion;
 
 // Ensure convective heat transfer and heat flux units are registered in UnitRegistry
@@ -30,7 +31,9 @@ const SUPPORTED_OPERATIONS = Object.freeze([
   'compile_rocket_nozzle',
   'run_aerospace_cfd',
   'calculate_orbital_transfer',
-  'six_dof_sim'
+  'six_dof_sim',
+  'design_spaceship',
+  'earth_to_moon_mission'
 ]);
 
 /**
@@ -41,6 +44,7 @@ class AerospaceEngineAdapter extends EngineAdapter {
     super('aerospace', 'aerospace-propulsion-engine-adapter', '2.0.0');
     this.propulsion = new AerospacePropulsionEngine();
     this.sixDof = new SixDofDynamics();
+    this.spaceship = new SpaceshipMissionEngine();
     this.supportedOperations = [...SUPPORTED_OPERATIONS];
   }
 
@@ -182,6 +186,66 @@ class AerospaceEngineAdapter extends EngineAdapter {
         throw new OmniError(
           OmniErrorCode.INVALID_INPUT,
           `Aerospace "six_dof_sim" requires explicit valid inputs: ${missing.join(', ')}`,
+          { missingInputs: missing }
+        );
+      }
+    } else if (jobRequest.operation === 'design_spaceship' || jobRequest.operation === 'earth_to_moon_mission') {
+      const missing = [];
+      for (const propField of ['stage1Propellant', 'stage2Propellant', 'smPropellant']) {
+        if (params[propField] !== undefined && !PROPELLANT_CATALOG[params[propField]]) {
+          missing.push(`${propField} in (${Object.keys(PROPELLANT_CATALOG).join('|')})`);
+        }
+      }
+      if (params.tpsMaterial !== undefined && !SPACECRAFT_MATERIALS[params.tpsMaterial]?.ablation) {
+        missing.push('tpsMaterial (pica_x | avcoat)');
+      }
+      if (params.hullMaterial !== undefined && !SPACECRAFT_MATERIALS[params.hullMaterial]) {
+        missing.push('hullMaterial in SPACECRAFT_MATERIALS');
+      }
+      for (const posField of [
+        'chamberPressureBar',
+        'tankWallThicknessMm',
+        'tpsThicknessMm',
+        'crewCount',
+        'missionDurationDays'
+      ]) {
+        if (
+          params[posField] !== undefined &&
+          (!Number.isFinite(Number(params[posField])) || Number(params[posField]) <= 0)
+        ) {
+          missing.push(`${posField} > 0`);
+        }
+      }
+      if (jobRequest.operation === 'earth_to_moon_mission') {
+        if (
+          params.launchLatDeg !== undefined &&
+          (!Number.isFinite(Number(params.launchLatDeg)) || Math.abs(Number(params.launchLatDeg)) > 90)
+        ) {
+          missing.push('launchLatDeg in [-90, 90]');
+        }
+        if (
+          params.windSpeedMps !== undefined &&
+          (!Number.isFinite(Number(params.windSpeedMps)) || Number(params.windSpeedMps) < 0)
+        ) {
+          missing.push('windSpeedMps >= 0');
+        }
+        if (
+          params.jetStreamSpeedMps !== undefined &&
+          (!Number.isFinite(Number(params.jetStreamSpeedMps)) || Number(params.jetStreamSpeedMps) < 0)
+        ) {
+          missing.push('jetStreamSpeedMps >= 0');
+        }
+        if (
+          params.targetOrbitKm !== undefined &&
+          (!Number.isFinite(Number(params.targetOrbitKm)) || Number(params.targetOrbitKm) <= 80)
+        ) {
+          missing.push('targetOrbitKm > 80');
+        }
+      }
+      if (missing.length > 0) {
+        throw new OmniError(
+          OmniErrorCode.INVALID_INPUT,
+          `Aerospace "${jobRequest.operation}" received invalid inputs: ${missing.join(', ')}`,
           { missingInputs: missing }
         );
       }
@@ -417,7 +481,9 @@ class AerospaceEngineAdapter extends EngineAdapter {
           const nozzle = this.propulsion.compileRocketNozzle(params);
           if (!nozzle || nozzle.success !== true) {
             const errCode =
-              nozzle?.status === 'numerical-failure' ? OmniErrorCode.NUMERICAL_FAILURE : OmniErrorCode.INVALID_INPUT;
+              nozzle?.status === 'numerical_failure' || nozzle?.status === 'numerical-failure'
+                ? OmniErrorCode.NUMERICAL_FAILURE
+                : OmniErrorCode.INVALID_INPUT;
             throw new OmniError(errCode, nozzle?.error?.message || 'Rocket nozzle compilation failed');
           }
           outputData = nozzle;
@@ -482,6 +548,32 @@ class AerospaceEngineAdapter extends EngineAdapter {
             });
           }
           outputData = sim;
+          break;
+        }
+
+        case 'design_spaceship': {
+          onEvent(
+            new JobEvent({
+              jobId,
+              type: JobEventType.PROGRESS,
+              progressPercent: 50,
+              message: 'Sizing multi-stage NASA spacecraft, materials, propellants, tanks, ECLSS, and TPS'
+            })
+          );
+          outputData = this.spaceship.designSpaceshipVehicle(params);
+          break;
+        }
+
+        case 'earth_to_moon_mission': {
+          onEvent(
+            new JobEvent({
+              jobId,
+              type: JobEventType.PROGRESS,
+              progressPercent: 50,
+              message: 'Integrating coupled 3D Earth-rotation, wind-shear, staging, and Moon 3-body trajectory'
+            })
+          );
+          outputData = this.spaceship.simulateEarthToMoonMission(params);
           break;
         }
 

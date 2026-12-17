@@ -153,7 +153,13 @@ class FEASolver {
     // remove row and column entries without building a dense matrix.
     // Duplicate contributions are merged later by
     // WasmSparseMultifrontalSolver.finalizeCSR.
-    let cap = Math.max(1024, this.elements.length * 45);
+    let cap = 1024;
+    for (const elem of this.elements) {
+      const nNodes = elem.nodeIds.length;
+      if (nNodes === 20) cap += 1830;
+      else if (nNodes === 10) cap += 465;
+      else cap += 78;
+    }
     let cnt = 0;
     let ti = new Int32Array(cap);
     let tj = new Int32Array(cap);
@@ -199,30 +205,55 @@ class FEASolver {
       cnt++;
     };
 
+    const edofs60 = new Int32Array(60);
+    const edofs30 = new Int32Array(30);
+    const edofs12 = new Int32Array(12);
+    const hexNodes20 = new Array(20);
+    const tetNodes10 = new Array(10);
+
     // Assemble element stiffness matrices directly into triplets (upper triangle only)
     for (const elem of this.elements) {
       let KeFlat = null;
       let Ke2D = null;
       let nel = 0;
-      if (elem.nodeIds.length === 20) {
-        const hexNodes = elem.nodeIds.map((id) => this.nodes[id]);
-        const hex20 = new ElementHEX20(elem.id, elem.nodeIds, hexNodes, elem.material.E, elem.material.nu);
+      let edofs = null;
+      const nids = elem.nodeIds;
+      if (nids.length === 20) {
+        for (let k = 0; k < 20; k++) {
+          const node = this.nodes[nids[k]];
+          hexNodes20[k] = node;
+          edofs60[k * 3] = node.dof[0];
+          edofs60[k * 3 + 1] = node.dof[1];
+          edofs60[k * 3 + 2] = node.dof[2];
+        }
+        const hex20 = new ElementHEX20(elem.id, nids, hexNodes20.slice(), elem.material.E, elem.material.nu);
         elem._hex20Instance = hex20;
         KeFlat = hex20.computeStiffnessMatrix();
         nel = 60;
-      } else if (elem.nodeIds.length === 10) {
-        const tetNodes = elem.nodeIds.map((id) => this.nodes[id]);
-        const tet10 = new ElementTET10(elem.id, elem.nodeIds, tetNodes, elem.material.E, elem.material.nu);
+        edofs = edofs60;
+      } else if (nids.length === 10) {
+        for (let k = 0; k < 10; k++) {
+          const node = this.nodes[nids[k]];
+          tetNodes10[k] = node;
+          edofs30[k * 3] = node.dof[0];
+          edofs30[k * 3 + 1] = node.dof[1];
+          edofs30[k * 3 + 2] = node.dof[2];
+        }
+        const tet10 = new ElementTET10(elem.id, nids, tetNodes10.slice(), elem.material.E, elem.material.nu);
         elem._tet10Instance = tet10;
         KeFlat = tet10.computeStiffnessMatrix();
         nel = 30;
+        edofs = edofs30;
       } else {
+        for (let k = 0; k < nids.length; k++) {
+          const dof = this.nodes[nids[k]].dof;
+          edofs12[k * 3] = dof[0];
+          edofs12[k * 3 + 1] = dof[1];
+          edofs12[k * 3 + 2] = dof[2];
+        }
         Ke2D = this._computeTet4Stiffness(elem);
         nel = 12;
-      }
-      const edofs = [];
-      for (const nid of elem.nodeIds) {
-        edofs.push(...this.nodes[nid].dof);
+        edofs = edofs12;
       }
       if (KeFlat) {
         for (let i = 0; i < nel; i++) {
@@ -489,43 +520,73 @@ class FEASolver {
 
   /**
    * Jacobi-preconditioned conjugate gradients on a symmetric upper-triangle CSR
-   * matrix (rowPtr/colIdx/values store only entries with row <= col). Returns the
-   * solution vector or null if the iteration does not converge within maxIterations.
+   * matrix (rowPtr/colIdx/values store only entries with row <= col). Converts
+   * the upper triangle once to full symmetric CSR for sequential SpMV with
+   * zero scattered writes or inner branches. Returns null if not converged.
    */
   _solveJacobiPCG(rowPtr, colIdx, values, F, n, maxIterations = 4000, tolerance = 1e-6) {
+    // Expand upper-triangle CSR (row <= col) to full symmetric CSR (O(nnz)).
+    const deg = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const start = rowPtr[i];
+      const end = rowPtr[i + 1];
+      for (let q = start; q < end; q++) {
+        const j = colIdx[q];
+        deg[i]++;
+        if (j > i) deg[j]++;
+      }
+    }
+    const fRowPtr = new Int32Array(n + 1);
+    for (let i = 0; i < n; i++) fRowPtr[i + 1] = fRowPtr[i] + deg[i];
+    const fColIdx = new Int32Array(fRowPtr[n]);
+    const fValues = new Float64Array(fRowPtr[n]);
+    const fill = new Int32Array(fRowPtr.subarray(0, n));
+    const invD = new Float64Array(n).fill(1.0);
+
+    for (let i = 0; i < n; i++) {
+      const start = rowPtr[i];
+      const end = rowPtr[i + 1];
+      for (let q = start; q < end; q++) {
+        const j = colIdx[q];
+        const v = values[q];
+        if (j === i && v > 0) invD[i] = 1.0 / v;
+        const pi = fill[i]++;
+        fColIdx[pi] = j;
+        fValues[pi] = v;
+        if (j > i) {
+          const pj = fill[j]++;
+          fColIdx[pj] = i;
+          fValues[pj] = v;
+        }
+      }
+    }
+
     const x = new Float64Array(n);
     const r = new Float64Array(F);
     const z = new Float64Array(n);
     const p = new Float64Array(n);
     const Ap = new Float64Array(n);
-    const invD = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      // In upper-triangle CSR the diagonal entry is the first column of each row.
-      const d = values[rowPtr[i]];
-      invD[i] = d > 0 ? 1.0 / d : 1.0;
-    }
-    for (let i = 0; i < n; i++) {
-      z[i] = invD[i] * r[i];
-      p[i] = z[i];
-    }
+
     let rz = 0.0;
-    for (let i = 0; i < n; i++) rz += r[i] * z[i];
     let bSq = 0.0;
-    for (let i = 0; i < n; i++) bSq += F[i] * F[i];
+    for (let i = 0; i < n; i++) {
+      const zi = invD[i] * r[i];
+      z[i] = zi;
+      p[i] = zi;
+      rz += r[i] * zi;
+      bSq += F[i] * F[i];
+    }
     const r0Norm = Math.sqrt(bSq);
     const r0 = r0Norm > 0 ? r0Norm : 1.0;
 
     for (let iter = 0; iter < maxIterations; iter++) {
-      for (let i = 0; i < n; i++) Ap[i] = 0.0;
       for (let i = 0; i < n; i++) {
         let s = 0.0;
-        for (let q = rowPtr[i]; q < rowPtr[i + 1]; q++) {
-          const j = colIdx[q];
-          const v = values[q];
-          s += v * p[j];
-          if (j !== i) Ap[j] += v * p[i];
+        const end = fRowPtr[i + 1];
+        for (let q = fRowPtr[i]; q < end; q++) {
+          s += fValues[q] * p[fColIdx[q]];
         }
-        Ap[i] += s;
+        Ap[i] = s;
       }
       let pAp = 0.0;
       for (let i = 0; i < n; i++) pAp += p[i] * Ap[i];
@@ -534,14 +595,18 @@ class FEASolver {
       let resSq = 0.0;
       for (let i = 0; i < n; i++) {
         x[i] += alpha * p[i];
-        r[i] -= alpha * Ap[i];
-        resSq += r[i] * r[i];
+        const ri = r[i] - alpha * Ap[i];
+        r[i] = ri;
+        resSq += ri * ri;
       }
       const resNorm = Math.sqrt(resSq);
       if (resNorm / r0 < tolerance) return x;
-      for (let i = 0; i < n; i++) z[i] = invD[i] * r[i];
       let rzNew = 0.0;
-      for (let i = 0; i < n; i++) rzNew += r[i] * z[i];
+      for (let i = 0; i < n; i++) {
+        const zi = invD[i] * r[i];
+        z[i] = zi;
+        rzNew += r[i] * zi;
+      }
       const beta = rzNew / (rz + 1e-30);
       for (let i = 0; i < n; i++) p[i] = z[i] + beta * p[i];
       rz = rzNew;

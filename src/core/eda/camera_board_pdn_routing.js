@@ -99,32 +99,159 @@ function fdmSweepLaplace({ nx, ny, epsRow, epsEdgeRow, fixedMask, fixedVal, omeg
   const V = new Float64Array(nx * ny);
   if (init) V.set(init);
   for (let n = 0; n < V.length; n++) if (fixedMask[n]) V[n] = fixedVal[n];
-  const unknown = [];
+
+  // Partition each row into: optional left boundary cell (i = 0), contiguous
+  // interior unknown spans (1 <= i <= nx - 2), and optional right boundary cell
+  // (i = nx - 1), plus boundary rows j = 0 and j = ny - 1, while scanning in
+  // exact lexicographic (j, i) Gauss-Seidel order.
+  const rows = [];
   for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      if (!fixedMask[j * nx + i]) unknown.push(j * nx + i);
+    const ej = epsRow[j];
+    const eb = j > 0 ? epsEdgeRow[j - 1] : 0;
+    const et = j < ny - 1 ? epsEdgeRow[j] : 0;
+    const base = j * nx;
+    const isInteriorRow = j > 0 && j < ny - 1;
+    const interiorDen = ej + ej + eb + et;
+    if (!Number.isFinite(ej) || !Number.isFinite(eb) || !Number.isFinite(et)) {
+      return { V, iters: 0, maxUpdate: NaN, converged: false };
+    }
+    if (isInteriorRow && nx >= 3 && Number.isFinite(interiorDen) && interiorDen > 0) {
+      let hasLeft = false;
+      let leftDen = 0;
+      if (!fixedMask[base]) {
+        leftDen = ej + eb + et;
+        if (!(leftDen > 0)) return { V, iters: 0, maxUpdate: NaN, converged: false };
+        hasLeft = true;
+      }
+      const spans = [];
+      let i = 1;
+      while (i < nx - 1) {
+        if (fixedMask[base + i]) {
+          i++;
+          continue;
+        }
+        const iStart = i;
+        while (i < nx - 1 && !fixedMask[base + i]) i++;
+        spans.push(base + iStart, base + i);
+      }
+      let hasRight = false;
+      let rightDen = 0;
+      if (!fixedMask[base + nx - 1]) {
+        rightDen = ej + eb + et;
+        if (!(rightDen > 0)) return { V, iters: 0, maxUpdate: NaN, converged: false };
+        hasRight = true;
+      }
+      if (hasLeft || spans.length > 0 || hasRight) {
+        rows.push({
+          fast: true,
+          base,
+          ej,
+          eb,
+          et,
+          invDen: 1 / interiorDen,
+          hasLeft,
+          leftInvDen: hasLeft ? 1 / leftDen : 0,
+          spans: Int32Array.from(spans),
+          hasRight,
+          rightInvDen: hasRight ? 1 / rightDen : 0
+        });
+      }
+    } else {
+      const cells = [];
+      for (let i = 0; i < nx; i++) {
+        const n = base + i;
+        if (fixedMask[n]) continue;
+        let den = 0;
+        if (i > 0) den += ej;
+        if (i < nx - 1) den += ej;
+        if (j > 0) den += eb;
+        if (j < ny - 1) den += et;
+        if (!Number.isFinite(den) || den <= 0) {
+          return { V, iters: 0, maxUpdate: NaN, converged: false };
+        }
+        cells.push({
+          n,
+          hasL: i > 0,
+          hasR: i < nx - 1,
+          hasB: j > 0,
+          hasT: j < ny - 1,
+          invDen: 1 / den
+        });
+      }
+      if (cells.length > 0) {
+        rows.push({ fast: false, ej, eb, et, cells });
+      }
     }
   }
-  let iters = 0, maxUpdate = Infinity;
+
+  let iters = 0;
+  let maxUpdate = Infinity;
   for (iters = 0; iters < maxIters && maxUpdate > tol; iters++) {
     maxUpdate = 0;
-    for (let k = 0; k < unknown.length; k++) {
-      const n = unknown[k], i = n % nx, j = (n - i) / nx;
-      let num = 0, den = 0;
-      if (i > 0) { num += epsRow[j] * V[n - 1]; den += epsRow[j]; }
-      if (i < nx - 1) { num += epsRow[j] * V[n + 1]; den += epsRow[j]; }
-      if (j > 0) { num += epsEdgeRow[j - 1] * V[n - nx]; den += epsEdgeRow[j - 1]; }
-      if (j < ny - 1) { num += epsEdgeRow[j] * V[n + nx]; den += epsEdgeRow[j]; }
-      // no fake convergence: a non-finite stencil value (NaN/overflow) must
-      // surface as an honest failed solve, never as a "converged" result
-      if (!Number.isFinite(num) || !Number.isFinite(den) || den <= 0) {
-        return { V, iters, maxUpdate: NaN, converged: false };
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      const ej = row.ej;
+      const eb = row.eb;
+      const et = row.et;
+      if (row.fast) {
+        const base = row.base;
+        if (row.hasLeft) {
+          const vOld = V[base];
+          const num = ej * V[base + 1] + eb * V[base - nx] + et * V[base + nx];
+          const upd = omega * (num * row.leftInvDen - vOld);
+          if (!Number.isFinite(upd)) return { V, iters, maxUpdate: NaN, converged: false };
+          const au = upd < 0 ? -upd : upd;
+          if (au > maxUpdate) maxUpdate = au;
+          V[base] = vOld + upd;
+        }
+        const spans = row.spans;
+        const invDen = row.invDen;
+        for (let s = 0; s < spans.length; s += 2) {
+          const nStart = spans[s];
+          const nEnd = spans[s + 1];
+          for (let n = nStart; n < nEnd; n++) {
+            const vOld = V[n];
+            const num = ej * (V[n - 1] + V[n + 1]) + eb * V[n - nx] + et * V[n + nx];
+            const upd = omega * (num * invDen - vOld);
+            const au = upd < 0 ? -upd : upd;
+            if (au > maxUpdate) {
+              maxUpdate = au;
+            } else if (!Number.isFinite(upd)) {
+              return { V, iters, maxUpdate: NaN, converged: false };
+            }
+            V[n] = vOld + upd;
+          }
+        }
+        if (row.hasRight) {
+          const nr = base + nx - 1;
+          const vOld = V[nr];
+          const num = ej * V[nr - 1] + eb * V[nr - nx] + et * V[nr + nx];
+          const upd = omega * (num * row.rightInvDen - vOld);
+          if (!Number.isFinite(upd)) return { V, iters, maxUpdate: NaN, converged: false };
+          const au = upd < 0 ? -upd : upd;
+          if (au > maxUpdate) maxUpdate = au;
+          V[nr] = vOld + upd;
+        }
+      } else {
+        const cells = row.cells;
+        for (let c = 0; c < cells.length; c++) {
+          const cell = cells[c];
+          const n = cell.n;
+          let num = 0;
+          if (cell.hasL) num += ej * V[n - 1];
+          if (cell.hasR) num += ej * V[n + 1];
+          if (cell.hasB) num += eb * V[n - nx];
+          if (cell.hasT) num += et * V[n + nx];
+          const vOld = V[n];
+          const upd = omega * (num * cell.invDen - vOld);
+          if (!Number.isFinite(upd)) return { V, iters, maxUpdate: NaN, converged: false };
+          const au = upd < 0 ? -upd : upd;
+          if (au > maxUpdate) maxUpdate = au;
+          V[n] = vOld + upd;
+        }
       }
-      const upd = omega * (num / den - V[n]);
-      const au = Math.abs(upd);
-      if (au > maxUpdate) maxUpdate = au;
-      V[n] += upd;
     }
+    if (!Number.isFinite(maxUpdate)) return { V, iters, maxUpdate: NaN, converged: false };
   }
   return { V, iters, maxUpdate, converged: maxUpdate <= tol };
 }
@@ -222,14 +349,28 @@ function fdmCoupledPairZdiff({ region, hUm, wUm, sUm, er, copperUm = 35, fineNod
     }
     return { nx: nxL, ny: nyL, epsRow, epsEdgeRow, fixedMask, fixedVal };
   };
-  const solveLevel = (lvl, tolL, init) => fdmSweepLaplace({ ...lvl, omega: 1.95, tol: tolL, maxIters, init });
-  // level 1: 4x-coarser grid, loose tolerance (seeds level 2 only)
+  const levelOmega = (lvl) => {
+    if (stripline) return 1.95;
+    const nEff = Math.max(8, 1.25 * Math.max(lvl.nx, lvl.ny));
+    return Math.min(1.972, Math.max(1.85, 2 / (1 + Math.sin(Math.PI / nEff))));
+  };
+  const solveLevel = (lvl, tolL, init) => fdmSweepLaplace({ ...lvl, omega: levelOmega(lvl), tol: tolL, maxIters, init });
+  // multi-level prolongation: 4x -> 2x -> 1x (coarse levels only seed finer grids; fine solve still meets tol)
   const cnx = Math.max(5, Math.round((nx - 1) / 4) + 1), cny = Math.max(5, Math.round((ny - 1) / 4) + 1);
+  const mnx = Math.max(5, Math.round((nx - 1) / 2) + 1), mny = Math.max(5, Math.round((ny - 1) / 2) + 1);
   const runCase = (epsAtYL) => {
     const fLvl = buildLevel(nx, ny, d, epsAtYL);
     const cLvl = buildLevel(cnx, cny, (d * (nx - 1)) / (cnx - 1), epsAtYL);
-    const cSol = solveLevel(cLvl, 300 * tol, null);
-    const fSol = solveLevel(fLvl, tol, fdmBilinearUpsample(cSol.V, cnx, cny, nx, ny));
+    const cSol = solveLevel(cLvl, 400 * tol, null);
+    let fInit;
+    if (mnx > cnx && mnx < nx && mny > cny && mny < ny) {
+      const mLvl = buildLevel(mnx, mny, (d * (nx - 1)) / (mnx - 1), epsAtYL);
+      const mSol = solveLevel(mLvl, 25 * tol, fdmBilinearUpsample(cSol.V, cnx, cny, mnx, mny));
+      fInit = fdmBilinearUpsample(mSol.V, mnx, mny, nx, ny);
+    } else {
+      fInit = fdmBilinearUpsample(cSol.V, cnx, cny, nx, ny);
+    }
+    const fSol = solveLevel(fLvl, tol, fInit);
     return {
       C: fdmTraceChargeFPerM({ V: fSol.V, epsRow: fLvl.epsRow, epsEdgeRow: fLvl.epsEdgeRow, nx, ny, traceBox }),
       iters: fSol.iters,
@@ -467,22 +608,18 @@ class CameraBoardPdnRouting {
     // neighbour lists are built in ascending-j order so each plane solve sums
     // exactly the non-zero terms the legacy dense row sums summed
     const gCell = 1 / sheetOhmPerSq;
-    const nbrs = Array.from({ length: n2 }, () => []);
-    const diagBase = new Float64Array(n2);
-    for (let r = 0; r < NNod; r++) {
-      for (let c = 0; c < NNod; c++) {
-        const i = idx(r, c);
-        for (const [dr, dc] of [[-1, 0], [0, -1], [0, 1], [1, 0]]) {
-          const r2 = r + dr, c2 = c + dc;
-          if (r2 < 0 || r2 >= NNod || c2 < 0 || c2 >= NNod) continue;
-          nbrs[i].push(idx(r2, c2));
-          diagBase[i] += gCell;
-        }
-      }
-    }
     // source via at (0,0): strong conductance to the fixed rail potential
     const gate = 1e6;
     const sourceI = idx(0, 0);
+    const invDiag = new Float64Array(n2);
+    for (let r = 0; r < NNod; r++) {
+      for (let c = 0; c < NNod; c++) {
+        const i = idx(r, c);
+        const nCount = (r > 0 ? 1 : 0) + (r < NNod - 1 ? 1 : 0) + (c > 0 ? 1 : 0) + (c < NNod - 1 ? 1 : 0);
+        const diag = nCount * gCell + (i === sourceI ? gate : 0);
+        invDiag[i] = Math.abs(diag) < 1e-30 ? 0 : 1 / diag;
+      }
+    }
     // loads: interior band SCALED to the grid (the legacy hardcoded 3..12
     // under-injected and wrote past the grid for nodeCount < 13); the FULL
     // rated load current is injected whatever the node count
@@ -518,7 +655,7 @@ class CameraBoardPdnRouting {
       );
     }
 
-    // Gauss-Seidel over all four planes with ONE residual/iteration report:
+    // SOR over all four planes with ONE residual/iteration report (SPD M-matrix):
     //   diag V_i = inject_i + gate_i * Vrail_i + sum_{j in nbr(i)} gCell * V_j
     const planes = [
       { name: 'analog', railV: this.adcRailV, loadA: analogLoadA, inject: injectAnalog, V: new Float64Array(n2) },
@@ -526,21 +663,35 @@ class CameraBoardPdnRouting {
       { name: 'io', railV: this.ioRailV, loadA: ioLoadA, inject: injectIo, V: new Float64Array(n2) },
       { name: 'gnd', railV: 0, loadA: analogLoadA + coreLoadA + ioLoadA, inject: injectGnd, V: new Float64Array(n2), sharedReturn: true }
     ];
+    for (const plane of planes) {
+      plane.rhs = new Float64Array(plane.inject);
+      if (sourceI >= 0 && sourceI < n2) plane.rhs[sourceI] += gate * plane.railV;
+    }
+    const omegaPdn = NNod >= 4 ? Math.min(1.75, 2 / (1 + Math.sin(Math.PI / (2 * NNod)))) : 1.0;
     let residual = Infinity, iters = 0;
-    for (iters = 0; iters < 100000 && residual > 1e-10; iters++) {
+    for (iters = 0; iters < 100000 && residual > 1e-12; iters++) {
       residual = 0;
-      for (const plane of planes) {
-        const Vp = plane.V;
-        for (let i = 0; i < n2; i++) {
-          const isSource = i === sourceI;
-          const diag = diagBase[i] + (isSource ? gate : 0);
-          if (Math.abs(diag) < 1e-30) continue;
-          let rest = 0;
-          for (const j of nbrs[i]) rest += gCell * Vp[j];
-          const vNew = (plane.inject[i] + (isSource ? gate * plane.railV : 0) + rest) / diag;
-          const d = Math.abs(vNew - Vp[i]);
-          if (d > residual) residual = d;
-          Vp[i] += 0.8 * (vNew - Vp[i]); // under-relax for stability
+      for (let p = 0; p < planes.length; p++) {
+        const Vp = planes[p].V;
+        const rhs = planes[p].rhs;
+        for (let r = 0; r < NNod; r++) {
+          const base = r * NNod;
+          const hasUp = r > 0;
+          const hasDn = r < NNod - 1;
+          for (let c = 0; c < NNod; c++) {
+            const i = base + c;
+            const id = invDiag[i];
+            if (id === 0) continue;
+            let nbrSum = 0;
+            if (hasUp) nbrSum += Vp[i - NNod];
+            if (hasDn) nbrSum += Vp[i + NNod];
+            if (c > 0) nbrSum += Vp[i - 1];
+            if (c < NNod - 1) nbrSum += Vp[i + 1];
+            const vNew = (rhs[i] + gCell * nbrSum) * id;
+            const d = Math.abs(vNew - Vp[i]);
+            if (d > residual) residual = d;
+            Vp[i] += omegaPdn * (vNew - Vp[i]);
+          }
         }
       }
     }

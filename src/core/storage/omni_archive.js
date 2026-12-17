@@ -812,6 +812,7 @@ class OmniArchiveV2 {
     this.blobs = new Map(); // [sha256] -> Buffer
     this.journal = new CommandJournal();
     this.results = []; // JobResult summaries
+    this.extraSections = new Map(); // renderer custom sections [name] -> content (persisted as sections/<name>)
     this.signatures = [];
     this._wal = null; // OmniWal instance when WAL enabled
     this._walArchivePath = null; // archive path used to derive/verify the WAL
@@ -920,6 +921,11 @@ class OmniArchiveV2 {
       archive.addSection(`blobs/${hash}`, buf);
     }
 
+    // 5. Renderer custom sections (pidDocument, edaState, activeStudio, ...)
+    for (const [secName, secContent] of this.extraSections.entries()) {
+      archive.addSection(`sections/${secName}`, secContent);
+    }
+
     // Generate v1 container then replace magic bytes with v2
     const v1Buf = archive.saveToBuffer();
     const v2Buf = Buffer.from(v1Buf);
@@ -963,12 +969,18 @@ class OmniArchiveV2 {
       v2.results = underlying.getSection('results.json', true) || [];
     }
 
-    // Blobs
+    // Blobs and renderer custom sections
     for (const name of underlying.listSections()) {
       if (name.startsWith('blobs/')) {
         const hash = name.slice(6);
         const blobBuf = underlying.getSection(name, false);
         v2.blobs.set(hash, blobBuf);
+      } else if (name.startsWith('sections/')) {
+        try {
+          v2.extraSections.set(name.slice('sections/'.length), underlying.getSection(name, true));
+        } catch {
+          // Skip unreadable custom sections; core sections above remain authoritative.
+        }
       }
     }
 

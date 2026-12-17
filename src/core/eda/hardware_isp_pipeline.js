@@ -594,6 +594,22 @@ class HardwareIspPipeline {
     return { rows: grid.length, cols: grid[0].length, channels: null, fallback: grid };
   }
 
+  _validateGrid(grid, label) {
+    if (!Array.isArray(grid) || grid.length < 2) {
+      throw new TypeError(`${label} must be a 2D array with at least 2 rows.`);
+    }
+    const cols = Array.isArray(grid[0]) ? grid[0].length : 0;
+    if (cols < 2) {
+      throw new TypeError(`${label} rows must contain at least 2 numbers.`);
+    }
+    return grid.map((row, i) => {
+      if (!Array.isArray(row) || row.length !== cols) {
+        throw new TypeError(`${label} row ${i} must contain ${cols} numbers.`);
+      }
+      return row.map((v, j) => requirePositive(v, `${label}[${i}][${j}]`));
+    });
+  }
+
   /** Mesh-bilinear interpolation of the gain at pixel (r, c) for a CFA channel. */
   _sampleLscMesh(mesh, r, c, cfaKey) {
     const grid = mesh.channels ? (mesh.channels[cfaKey] || mesh.fallback) : mesh.fallback;
@@ -632,7 +648,7 @@ class HardwareIspPipeline {
     const sums = [];
     const counts = [];
     for (let i = 0; i < meshRows; i++) {
-      sums.push([0, 0, 0, 0]);
+      sums.push(Array.from({ length: meshCols }, () => [0, 0, 0, 0]));
       counts.push(new Array(meshCols).fill(0));
     }
     for (let r = 0; r < rows; r++) {

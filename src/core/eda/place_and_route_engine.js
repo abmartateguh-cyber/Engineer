@@ -10,10 +10,26 @@
  *
  * This remains an experimental estimate: it does not implement foundry rules,
  * timing-driven placement, or commercial place-and-route conformance.
+ *
+ * Input-size guard (FIP-37 suspect #1): annealing re-evaluates full placement
+ * cost (overlap sweep is O(n^2) worst-case) on every move, up to
+ * `maxIterations` moves (default 20000), so large netlists can block the main
+ * process for minutes. Inputs above the documented limits below are rejected
+ * at engine entry with a typed `INPUT_TOO_LARGE` error instead of running:
+ * at most MAX_PLACE_AND_ROUTE_CELLS cells and MAX_PLACE_AND_ROUTE_NETS nets.
+ * Note the EDA IPC caller currently admits up to 10,000 cells
+ * (src/main/ipc/eda_ipc.js handlePlaceAndRouteRequest); this engine guard is
+ * the authoritative fail-closed bound and the IPC admission should be aligned
+ * to it by the IPC owner.
  */
 
 const DEFAULT_SEED = 42;
 const CORE_MARGIN = 10.0;
+// Documented input-size limits for the experimental annealing estimate
+// (see header). Nets are 2-pin at the IPC boundary and cost is linear in
+// total pins, while cell overlap cost is quadratic worst-case per move.
+const MAX_PLACE_AND_ROUTE_CELLS = 1000;
+const MAX_PLACE_AND_ROUTE_NETS = 10000;
 
 class PlaceAndRouteEngine {
   constructor(options = {}) {
@@ -70,6 +86,22 @@ class PlaceAndRouteEngine {
         error: {
           code: 'INVALID_INPUT',
           message: 'Explicit cell and net arrays are required for this experimental estimate.'
+        }
+      };
+    }
+
+    if (circuitData.cells.length > MAX_PLACE_AND_ROUTE_CELLS || circuitData.nets.length > MAX_PLACE_AND_ROUTE_NETS) {
+      return {
+        success: false,
+        status: 'unavailable',
+        validationLevel: 'experimental',
+        error: {
+          code: 'INPUT_TOO_LARGE',
+          message:
+            `Input exceeds the experimental placement limits: at most ${MAX_PLACE_AND_ROUTE_CELLS} cells and ` +
+            `${MAX_PLACE_AND_ROUTE_NETS} nets are supported (received ${circuitData.cells.length} cells and ` +
+            `${circuitData.nets.length} nets). Annealing cost grows quadratically with cell count per move, ` +
+            'so larger designs must be partitioned before this estimate is run.'
         }
       };
     }
@@ -218,14 +250,19 @@ class PlaceAndRouteEngine {
   }
 
   _overlapStats(state) {
+    if (state.length < 2) return { area: 0, count: 0 };
+    const sorted = state
+      .map((c) => ({ x: c.x, x2: c.x + c.width, y: c.y, y2: c.y + c.height }))
+      .sort((a, b) => a.x - b.x);
     let area = 0;
     let count = 0;
-    for (let i = 0; i < state.length; i++) {
-      for (let j = i + 1; j < state.length; j++) {
-        const a = state[i];
-        const b = state[j];
-        const dx = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-        const dy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    for (let i = 0; i < sorted.length; i++) {
+      const a = sorted[i];
+      for (let j = i + 1; j < sorted.length; j++) {
+        const b = sorted[j];
+        if (b.x >= a.x2) break;
+        const dx = Math.min(a.x2, b.x2) - b.x;
+        const dy = Math.min(a.y2, b.y2) - Math.max(a.y, b.y);
         if (dx > 0 && dy > 0) {
           area += dx * dy;
           count++;
@@ -296,7 +333,7 @@ class PlaceAndRouteEngine {
 
     let best = initialState.map((c) => ({ ...c }));
     let bestCost = this._cost(best, nets).total;
-    let cur = best.map((c) => ({ ...c }));
+    const cur = best.map((c) => ({ ...c }));
     let curCost = bestCost;
     let temp = t0;
     let iterations = 0;
@@ -306,27 +343,34 @@ class PlaceAndRouteEngine {
     while (temp > tMin && iterations < this.maxIterations) {
       for (let m = 0; m < movesPerTemp; m++) {
         iterations++;
-        const next = cur.map((c) => ({ ...c }));
+        let i = -1;
+        let j = -1;
+        let prevI = null;
+        let prevJ = null;
+        let isSwap = false;
+
         if (n < 2 || rng() < 0.6) {
           // Displace: move one cell to a random location in the core.
-          const i = Math.floor(rng() * n);
-          const c = next[i];
+          i = Math.floor(rng() * n);
+          const c = cur[i];
+          prevI = { x: c.x, y: c.y };
           c.x = CORE_MARGIN + rng() * (this.coreWidth - 2 * CORE_MARGIN - c.width);
           c.y = rng() * (this.coreHeight - c.height);
         } else {
-          // Swap: exchange coordinates of two distinct cells.
-          const i = Math.floor(rng() * n);
-          let j = Math.floor(rng() * n);
+          // Swap: exchange two cell slots in-place cleanly.
+          isSwap = true;
+          i = Math.floor(rng() * n);
+          j = Math.floor(rng() * n);
           while (j === i) j = Math.floor(rng() * n);
-          const tmp = next[i];
-          next[i] = { ...next[j] };
-          next[j] = { ...tmp };
+          prevI = cur[i];
+          prevJ = cur[j];
+          cur[i] = prevJ;
+          cur[j] = prevI;
         }
 
-        const nextCost = this._cost(next, nets).total;
+        const nextCost = this._cost(cur, nets).total;
         const delta = nextCost - curCost;
         if (delta < 0 || rng() < Math.exp(-delta / temp)) {
-          cur = next;
           curCost = nextCost;
           accepted++;
           if (curCost < bestCost) {
@@ -334,6 +378,13 @@ class PlaceAndRouteEngine {
             best = cur.map((c) => ({ ...c }));
           }
         } else {
+          if (isSwap) {
+            cur[i] = prevI;
+            cur[j] = prevJ;
+          } else {
+            cur[i].x = prevI.x;
+            cur[i].y = prevI.y;
+          }
           rejected++;
         }
         if (iterations >= this.maxIterations) break;
@@ -469,4 +520,4 @@ class PlaceAndRouteEngine {
   }
 }
 
-module.exports = { PlaceAndRouteEngine };
+module.exports = { PlaceAndRouteEngine, MAX_PLACE_AND_ROUTE_CELLS, MAX_PLACE_AND_ROUTE_NETS };

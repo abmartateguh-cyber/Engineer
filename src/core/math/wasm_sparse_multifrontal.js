@@ -293,10 +293,16 @@ class WasmSparseMultifrontalSolver {
     // Nested dissection, driven by an explicit work stack so that very large
     // systems do not exhaust the JS call stack through deep recursion.
     const stack = [];
+    const emitSep = [];
     const dissect = (nodes) => {
       stack.push(nodes);
+      emitSep.push(false);
       while (stack.length > 0) {
         const cur = stack.pop();
+        if (emitSep.pop()) {
+          for (let i = 0; i < cur.length; i++) perm[outPos++] = cur[i];
+          continue;
+        }
         const size = cur.length;
         if (size === 0) continue;
         if (size <= LEAF) { minDegreeLeaf(cur); continue; }
@@ -312,6 +318,7 @@ class WasmSparseMultifrontalSolver {
           const rest = cur.filter(v => !compSet.has(v));
           for (const v of cur) level[v] = -1;
           stack.push(rest, comp);
+          emitSep.push(false, false);
           continue;
         }
         let far = order[order.length - 1];
@@ -347,8 +354,8 @@ class WasmSparseMultifrontalSolver {
           else sep.push(v);
         }
         for (const v of cur) level[v] = -1;
-        for (const v of sep) perm[outPos++] = v;
-        stack.push(right, left);
+        stack.push(sep, right, left);
+        emitSep.push(true, false, false);
       }
     };
 
@@ -601,6 +608,7 @@ class WasmSparseMultifrontalSolver {
     this.Li = Li;
     this.Lx = Lx;
     this.nnzL = nnzL;
+    this.etree = parent;
     this.factorized = true;
 
     const nnzUpper = Cp[n];
@@ -618,6 +626,47 @@ class WasmSparseMultifrontalSolver {
   }
 
   /**
+   * Solves A * x = b returning only the solution vector (skips CSR residual calculation).
+   * @param {Float64Array|Array<number>} b
+   * @returns {Float64Array} Solution vector
+   */
+  solveVector(b) {
+    if (!this.factorized) this.factorize();
+    if (this._structuredPoissonSolver) return this._structuredPoissonSolver.solve(b).solution;
+    const n = this.n;
+    const { Lp, Li, Lx, permutation } = this;
+    let y = this._solveScratchY;
+    if (!y || y.length !== n) {
+      y = new Float64Array(n);
+      this._solveScratchY = y;
+    }
+    for (let i = 0; i < n; i++) y[i] = b[permutation[i]];
+
+    // Forward: L z = y (column-oriented; skip zero columns such as sparse-RHS leaves)
+    for (let j = 0; j < n; j++) {
+      const yj = (y[j] /= Lx[Lp[j]]);
+      if (yj === 0) continue;
+      const pEnd = Lp[j + 1];
+      for (let p = Lp[j] + 1; p < pEnd; p++) {
+        y[Li[p]] -= Lx[p] * yj;
+      }
+    }
+    // Backward: L^T x = z
+    for (let j = n - 1; j >= 0; j--) {
+      let sum = y[j];
+      const pEnd = Lp[j + 1];
+      for (let p = Lp[j] + 1; p < pEnd; p++) {
+        sum -= Lx[p] * y[Li[p]];
+      }
+      y[j] = sum / Lx[Lp[j]];
+    }
+
+    const sol = new Float64Array(n);
+    for (let i = 0; i < n; i++) sol[permutation[i]] = y[i];
+    return sol;
+  }
+
+  /**
    * Solves A * x = b via sparse forward and backward substitution.
    * @param {Float64Array|Array<number>} b
    * @returns {Object} Solution vector and residual metrics
@@ -626,35 +675,7 @@ class WasmSparseMultifrontalSolver {
     if (!this.factorized) this.factorize();
     const n = this.n;
     if (this._structuredPoissonSolver && !this.rowPtr) return this._structuredPoissonSolver.solve(b);
-    let sol;
-
-    if (this._structuredPoissonSolver) {
-      sol = this._structuredPoissonSolver.solve(b).solution;
-    } else {
-      const { Lp, Li, Lx, permutation } = this;
-      const y = new Float64Array(n);
-      for (let i = 0; i < n; i++) y[i] = b[permutation[i]];
-
-      // Forward: L z = y (column-oriented)
-      for (let j = 0; j < n; j++) {
-        y[j] /= Lx[Lp[j]];
-        const yj = y[j];
-        for (let p = Lp[j] + 1; p < Lp[j + 1]; p++) {
-          y[Li[p]] -= Lx[p] * yj;
-        }
-      }
-      // Backward: L^T x = z
-      for (let j = n - 1; j >= 0; j--) {
-        let sum = y[j];
-        for (let p = Lp[j] + 1; p < Lp[j + 1]; p++) {
-          sum -= Lx[p] * y[Li[p]];
-        }
-        y[j] = sum / Lx[Lp[j]];
-      }
-
-      sol = new Float64Array(n);
-      for (let i = 0; i < n; i++) sol[permutation[i]] = y[i];
-    }
+    const sol = this.solveVector(b);
 
     let resSq = 0.0;
     let bSq = 0.0;
@@ -679,10 +700,10 @@ class WasmSparseMultifrontalSolver {
   }
 
   /**
-   * Alias for solve(b).solution
+   * Alias for solveVector(b)
    */
   solveRhs(b) {
-    return this.solve(b).solution;
+    return this.solveVector(b);
   }
 
   denseToCSR(denseMatrix) {

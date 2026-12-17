@@ -43,6 +43,7 @@ const G0 = 9.80665; // standard gravity, m/s^2
 const MU_EARTH = 3.986004418e14; // Earth gravitational parameter, m^3/s^2
 const R_EARTH = 6378137.0; // WGS84 equatorial radius, m
 const R_GEOPOTENTIAL = 6356766.0; // mean Earth radius for geopotential altitude, m
+const OMEGA_EARTH = 7.292115e-5; // Earth sidereal rotation rate, rad/s
 
 const ATM = Object.freeze({
   P0: 101325.0, // sea-level pressure, Pa
@@ -309,6 +310,67 @@ class SixDofDynamics {
       if (!Number.isFinite(params.referenceLengthM) || params.referenceLengthM <= 0)
         missingInputs.push('referenceLengthM');
     }
+
+    let earthRotEnabled = false;
+    let earthOmegaRadS = OMEGA_EARTH;
+    if (params.earthRotation !== undefined && params.earthRotation !== null) {
+      if (typeof params.earthRotation === 'boolean') {
+        earthRotEnabled = params.earthRotation;
+      } else if (typeof params.earthRotation === 'object' && !Array.isArray(params.earthRotation)) {
+        earthRotEnabled = params.earthRotation.enabled !== false;
+        if (params.earthRotation.omegaRadS !== undefined) {
+          if (!Number.isFinite(params.earthRotation.omegaRadS)) {
+            missingInputs.push('finite earthRotation.omegaRadS');
+          } else {
+            earthOmegaRadS = params.earthRotation.omegaRadS;
+          }
+        }
+      } else {
+        missingInputs.push('earthRotation boolean or { enabled, omegaRadS }');
+      }
+    }
+
+    let windCfg = null;
+    if (params.windProfile !== undefined && params.windProfile !== null) {
+      if (typeof params.windProfile !== 'object' || Array.isArray(params.windProfile)) {
+        missingInputs.push('windProfile object');
+      } else {
+        const wp = params.windProfile;
+        const surfaceSpeedMps = wp.surfaceSpeedMps ?? 0;
+        const directionDeg = wp.directionDeg ?? 90;
+        const jetSpeedMps = wp.jetSpeedMps ?? 0;
+        const jetAltM = wp.jetAltM ?? 11500;
+        const jetSigmaM = wp.jetSigmaM ?? 3000;
+        if (
+          !Number.isFinite(surfaceSpeedMps) ||
+          !Number.isFinite(directionDeg) ||
+          !Number.isFinite(jetSpeedMps) ||
+          !Number.isFinite(jetAltM) ||
+          !Number.isFinite(jetSigmaM) ||
+          jetSigmaM <= 0
+        ) {
+          missingInputs.push('finite windProfile fields with jetSigmaM > 0');
+        } else {
+          windCfg = { surfaceSpeedMps, directionDeg, jetSpeedMps, jetAltM, jetSigmaM };
+        }
+      }
+    }
+
+    const massFlowKgS = params.massFlowKgS !== undefined && params.massFlowKgS !== null ? params.massFlowKgS : 0;
+    if (!Number.isFinite(massFlowKgS) || massFlowKgS < 0) {
+      missingInputs.push('non-negative massFlowKgS');
+    }
+    let dryMassKg = params.massKg;
+    if (params.dryMassKg !== undefined && params.dryMassKg !== null) {
+      if (!Number.isFinite(params.dryMassKg) || params.dryMassKg <= 0 || params.dryMassKg > params.massKg) {
+        missingInputs.push('0 < dryMassKg <= massKg');
+      } else {
+        dryMassKg = params.dryMassKg;
+      }
+    } else if (massFlowKgS > 0 && Number.isFinite(params.massKg) && params.massKg > 0) {
+      dryMassKg = Math.max(1e-6, 0.05 * params.massKg);
+    }
+
     if (missingInputs.length > 0) return this.invalidInput(op, missingInputs);
 
     const r0 = [...state.positionM];
@@ -375,12 +437,62 @@ class SixDofDynamics {
     };
 
     const altitudeOf = (r) => (gravityModel === 'constant' ? r[2] : Math.hypot(r[0], r[1], r[2]) - R_EARTH);
+    const massAt = (t) => (massFlowKgS > 0 ? Math.max(dryMassKg, mass - massFlowKgS * t) : mass);
+
+    const relativeAirVelocity = (r, v, altitude) => {
+      if (!earthRotEnabled && !windCfg) return v;
+      let vAx = 0;
+      let vAy = 0;
+      let vAz = 0;
+      if (earthRotEnabled) {
+        vAx += -earthOmegaRadS * r[1];
+        vAy += earthOmegaRadS * r[0];
+      }
+      if (windCfg) {
+        const alt = Math.max(0, altitude);
+        const surf = windCfg.surfaceSpeedMps * Math.min(2.0, Math.pow(Math.max(alt, 10) / 10, 0.14));
+        const jet = windCfg.jetSpeedMps * Math.exp(-Math.pow((alt - windCfg.jetAltM) / windCfg.jetSigmaM, 2));
+        const taper = alt <= 45000 ? 1 : Math.exp(-Math.pow((alt - 45000) / 10000, 2));
+        const wMag = (surf + jet) * taper;
+        if (wMag !== 0) {
+          const azRad = (windCfg.directionDeg * Math.PI) / 180;
+          let eE;
+          let eN;
+          if (gravityModel === 'constant') {
+            eE = [1, 0, 0];
+            eN = [0, 1, 0];
+          } else {
+            const rMag = Math.hypot(r[0], r[1], r[2]) || 1;
+            const eU = [r[0] / rMag, r[1] / rMag, r[2] / rMag];
+            const xy = Math.hypot(r[0], r[1]);
+            if (xy > 1e-9) {
+              eE = [-r[1] / xy, r[0] / xy, 0];
+              eN = cross3(eU, eE);
+            } else {
+              eE = [0, 1, 0];
+              eN = [-1, 0, 0];
+            }
+          }
+          const sA = Math.sin(azRad);
+          const cA = Math.cos(azRad);
+          vAx += wMag * (sA * eE[0] + cA * eN[0]);
+          vAy += wMag * (sA * eE[1] + cA * eN[1]);
+          vAz += wMag * (sA * eE[2] + cA * eN[2]);
+        }
+      }
+      return [v[0] - vAx, v[1] - vAy, v[2] - vAz];
+    };
 
     const derivatives = (t, y) => {
       const r = [y[0], y[1], y[2]];
       const v = [y[3], y[4], y[5]];
       const q = [y[6], y[7], y[8], y[9]];
       const w = [y[10], y[11], y[12]];
+
+      const mNow = massAt(t);
+      const jScale = mNow / mass;
+      const Jnow = jScale === 1 ? J : [Ixx * jScale, Iyy * jScale, Izz * jScale];
+      const JinvNow = jScale === 1 ? Jinv : [1 / Jnow[0], 1 / Jnow[1], 1 / Jnow[2]];
 
       let ax = 0;
       let ay = 0;
@@ -403,9 +515,9 @@ class SixDofDynamics {
           thrust.magnitudeN * thrust.directionBody[2]
         ];
         const fInertial = quatRotate(q, fBody);
-        ax += fInertial[0] / mass;
-        ay += fInertial[1] / mass;
-        az += fInertial[2] / mass;
+        ax += fInertial[0] / mNow;
+        ay += fInertial[1] / mNow;
+        az += fInertial[2] / mNow;
       }
 
       let Mx = 0;
@@ -415,11 +527,13 @@ class SixDofDynamics {
         const altitude = altitudeOf(r);
         const atm = standardAtmosphere1976(altitude);
         if (atm) {
-          const vBody = quatRotate(quatConj(q), v);
+          const vRel = relativeAirVelocity(r, v, altitude);
+          const vBody = quatRotate(quatConj(q), vRel);
           const V = Math.hypot(vBody[0], vBody[1], vBody[2]);
           if (V > 1e-9 && atm.densityKgM3 > 0) {
             const alpha = Math.atan2(vBody[2], vBody[0]);
             const beta = Math.asin(Math.max(-1, Math.min(1, vBody[1] / V)));
+            void beta;
             const mach = V / atm.speedOfSoundM_s;
             const alphaDeg = (alpha * 180) / Math.PI;
             const cl = bilinearCoef(
@@ -459,16 +573,16 @@ class SixDofDynamics {
               -D * (vBody[2] / V) + L * eL[2]
             ];
             const fAeroInertial = quatRotate(q, fAeroBody);
-            ax += fAeroInertial[0] / mass;
-            ay += fAeroInertial[1] / mass;
-            az += fAeroInertial[2] / mass;
+            ax += fAeroInertial[0] / mNow;
+            ay += fAeroInertial[1] / mNow;
+            az += fAeroInertial[2] / mNow;
             My = qbar * refArea * refLength * cm;
           }
         }
       }
 
-      const h = cross3(w, [J[0] * w[0], J[1] * w[1], J[2] * w[2]]);
-      const wDot = [Jinv[0] * (Mx - h[0]), Jinv[1] * (My - h[1]), Jinv[2] * (Mz - h[2])];
+      const h = cross3(w, [Jnow[0] * w[0], Jnow[1] * w[1], Jnow[2] * w[2]]);
+      const wDot = [JinvNow[0] * (Mx - h[0]), JinvNow[1] * (My - h[1]), JinvNow[2] * (Mz - h[2])];
 
       const qDot = quatMul(q, [0, w[0], w[1], w[2]]);
       return [
@@ -504,7 +618,8 @@ class SixDofDynamics {
       const w = [sample.y[10], sample.y[11], sample.y[12]];
       const altitude = altitudeOf(r);
       const atm = standardAtmosphere1976(altitude);
-      const speed = Math.hypot(v[0], v[1], v[2]);
+      const vRel = relativeAirVelocity(r, v, altitude);
+      const speed = Math.hypot(vRel[0], vRel[1], vRel[2]);
       const mach = atm && atm.speedOfSoundM_s > 0 ? speed / atm.speedOfSoundM_s : 0;
       return {
         timeS: sample.t,
@@ -554,15 +669,25 @@ class SixDofDynamics {
     const energyStart = energyOf(samples[0]);
     const energyEnd = energyOf(samples[samples.length - 1]);
 
+    const verticalVelOf = (sample) => {
+      if (gravityModel === 'constant') return sample.velocityM_s[2];
+      const r = sample.positionM;
+      const v = sample.velocityM_s;
+      const rMag = Math.hypot(r[0], r[1], r[2]);
+      return rMag > 0 ? (r[0] * v[0] + r[1] * v[1] + r[2] * v[2]) / rMag : 0;
+    };
+
     const events = { apogee: null, impact: null };
     for (let k = 0; k < samples.length - 1; k++) {
       const a = samples[k];
       const b = samples[k + 1];
-      if (!events.apogee && a.velocityM_s[2] > 0 && b.velocityM_s[2] <= 0) {
-        const f = a.velocityM_s[2] / (a.velocityM_s[2] - b.velocityM_s[2]);
+      const va = verticalVelOf(a);
+      const vb = verticalVelOf(b);
+      if (!events.apogee && va > 0 && vb <= 0) {
+        const f = va / (va - vb);
         const tEvent = a.timeS + f * dt;
         const altEvent = a.altitudeM + f * (b.altitudeM - a.altitudeM);
-        const vEvent = a.velocityM_s[2] + f * (b.velocityM_s[2] - a.velocityM_s[2]);
+        const vEvent = va + f * (vb - va);
         events.apogee = {
           detected: true,
           timeS: tEvent,
@@ -587,7 +712,7 @@ class SixDofDynamics {
         events.impact = {
           detected: true,
           timeS: tEvent,
-          altitudeM: position[2],
+          altitudeM: altitudeOf(position),
           positionM: position,
           velocityM_s: velocity,
           stepIndex: k
@@ -614,10 +739,14 @@ class SixDofDynamics {
         thrustType: thrustConst ? 'constant' : thrustProfile ? 'profile' : 'none'
       },
       assumptions: [
-        'Rigid body; diagonal inertia tensor (zero products of inertia); no propellant depletion (constant mass)',
+        massFlowKgS > 0
+          ? `Rigid body; diagonal inertia tensor scaled by m(t)/m0; propellant depletion rate ${massFlowKgS} kg/s down to dryMassKg ${dryMassKg} kg`
+          : 'Rigid body; diagonal inertia tensor (zero products of inertia); no propellant depletion (constant mass)',
         `Gravity model: ${gravityModel === 'constant' ? 'flat-earth constant g0 = 9.80665 m/s^2' : 'inverse-square central field mu = 3.986004418e14 m^3/s^2'}`,
         'US Standard Atmosphere 1976 (0-86 km) for density/temperature/sound speed; above 86 km treated as vacuum',
-        'Aerodynamic CL/CD/Cm table is bilinearly interpolated over angle of attack and Mach with clamped edges; no rotation derivatives, wind, or aeroelastic coupling',
+        earthRotEnabled || windCfg
+          ? `Aerodynamic CL/CD/Cm table interpolated over alpha and Mach using air-relative velocity (${[earthRotEnabled ? 'co-rotating atmosphere' : null, windCfg ? 'altitude wind profile' : null].filter(Boolean).join(' + ')})`
+          : 'Aerodynamic CL/CD/Cm table is bilinearly interpolated over angle of attack and Mach with clamped edges; no rotation derivatives, wind, or aeroelastic coupling',
         'Thrust acts through the center of gravity (no thrust moment); direction is in the body frame',
         'Fixed-step RK4 (ODESolvers.solveRK4) with post-hoc stability and event detection on sampled states'
       ],

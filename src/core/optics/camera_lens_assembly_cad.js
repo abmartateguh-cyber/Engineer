@@ -67,7 +67,9 @@ function solveLinearSystem(A, b) {
       throw new Error('solveLinearSystem: singular normal matrix (pupil sampling insufficient)');
     }
     if (piv !== col) {
-      const tmp = m[piv]; m[piv] = m[col]; m[col] = tmp;
+      const tmp = m[piv];
+      m[piv] = m[col];
+      m[col] = tmp;
     }
     for (let r = col + 1; r < n; r++) {
       const f = m[r][col] / m[col][col];
@@ -115,7 +117,7 @@ const GLASS_LIBRARY = {
       [1.01046945, 103.560653]
     ],
     dNdTPerK: 1.2e-6, // dn/dT, approximate SCHOTT datasheet value (~20C, 588nm, abs)
-    ctePerK: 7.1e-6   // linear CTE, datasheet 20-300C mean
+    ctePerK: 7.1e-6 // linear CTE, datasheet 20-300C mean
   },
   // SCHOTT SF2 catalogue anchors: n(d)=1.64769, V(d)=33.85; F-d share of F-C
   // dispersion split 0.716 (normal-glass partial dispersion, documented estimate).
@@ -161,12 +163,12 @@ function refractiveIndex(material, lambdaUm) {
   let n2 = 1;
   if (entry.kind === 'published') {
     for (let k = 0; k < entry.terms.length; k++) {
-      n2 += entry.terms[k][0] * l2 / (l2 - entry.terms[k][1]);
+      n2 += (entry.terms[k][0] * l2) / (l2 - entry.terms[k][1]);
     }
   } else {
     const B = entry.model.B;
     for (let k = 0; k < entry.model.poles.length; k++) {
-      n2 += B[k] * l2 / (l2 - entry.model.poles[k]);
+      n2 += (B[k] * l2) / (l2 - entry.model.poles[k]);
     }
   }
   return Math.sqrt(n2);
@@ -182,29 +184,29 @@ const RAW_PRESCRIPTIONS = {
     stopSurfaceIndex: 3, // 0-based: air plane between the front flint and the central positive
     rows: [
       // [Rmm, thicknessMm, material, semiDiameterMm]
-      [   53.0, 6.0, 'NBK7', 15.0], // front positive meniscus, convex front
-      [  180.0, 0.5, 'air',  14.5],
-      [  -48.0, 2.4, 'SF2',  12.5], // negative flint meniscus, concave front
-      [  250.0, 6.0, 'air',  12.0], // STOP plane
-      [   45.0, 9.0, 'NBK7', 12.0], // central positive, biconvex
-      [  -45.0, 2.2, 'air',  11.5],
-      [   70.0, 8.0, 'NBK7', 11.5], // second central positive
-      [  -38.0, 2.0, 'air',  11.0],
-      [  140.0, 3.0, 'SF2',  11.0], // rear flint meniscus (same-sign radii, negative power)
-      [   55.0, 0.4, 'air',  11.0],
-      [   85.0, 7.0, 'NBK7', 11.5], // rear positive
-      [  -65.0, 15.0, 'air', 11.0]  // last surface; thickness holds nominal back focus
+      [53.0, 6.0, 'NBK7', 15.0], // front positive meniscus, convex front
+      [180.0, 0.5, 'air', 14.5],
+      [-48.0, 2.4, 'SF2', 12.5], // negative flint meniscus, concave front
+      [250.0, 6.0, 'air', 12.0], // STOP plane
+      [45.0, 9.0, 'NBK7', 12.0], // central positive, biconvex
+      [-45.0, 2.2, 'air', 11.5],
+      [70.0, 8.0, 'NBK7', 11.5], // second central positive
+      [-38.0, 2.0, 'air', 11.0],
+      [140.0, 3.0, 'SF2', 11.0], // rear flint meniscus (same-sign radii, negative power)
+      [55.0, 0.4, 'air', 11.0],
+      [85.0, 7.0, 'NBK7', 11.5], // rear positive
+      [-65.0, 15.0, 'air', 11.0] // last surface; thickness holds nominal back focus
     ]
   },
   'cooke-triplet': {
     stopSurfaceIndex: 3, // air plane at the rear of the negative flint
     rows: [
-      [   38.0, 4.5, 'NBK7', 12.0],
-      [ -240.0, 11.0, 'air', 11.0],
-      [  -32.0, 2.0, 'SF2',   8.5],
-      [   38.0, 9.0, 'air',   8.5], // STOP plane
-      [   55.0, 6.5, 'NBK7',  9.5],
-      [  -32.0, 16.0, 'air',  9.5]  // last surface; nominal back focus in thickness
+      [38.0, 4.5, 'NBK7', 12.0],
+      [-240.0, 11.0, 'air', 11.0],
+      [-32.0, 2.0, 'SF2', 8.5],
+      [38.0, 9.0, 'air', 8.5], // STOP plane
+      [55.0, 6.5, 'NBK7', 9.5],
+      [-32.0, 16.0, 'air', 9.5] // last surface; nominal back focus in thickness
     ]
   }
 };
@@ -226,7 +228,7 @@ function surfacesFromRows(rows, stopSurfaceIndex) {
 }
 
 function cloneSurfaces(surfaces) {
-  return surfaces.map(s => ({
+  return surfaces.map((s) => ({
     Rmm: s.Rmm,
     thicknessMm: s.thicknessMm,
     material: s.material,
@@ -248,7 +250,10 @@ function cloneSurfaces(surfaces) {
  * @returns {{eflMm:number, bflMm:number}}
  */
 function paraxialScaleProperties(surfaces, lambdaUm, dTC) {
-  let y = 1, u = 0, n = 1, yAtLastVertex = 1;
+  let y = 1,
+    u = 0,
+    n = 1,
+    yAtLastVertex = 1;
   for (let i = 0; i < surfaces.length; i++) {
     const s = surfaces[i];
     const entry = s.material === 'air' ? null : GLASS_LIBRARY[s.material];
@@ -273,7 +278,6 @@ function paraxialScaleProperties(surfaces, lambdaUm, dTC) {
   const bflMm = -yAtLastVertex / u;
   return { eflMm, bflMm };
 }
-
 
 // ---------------------------------------------------------------------------
 // CameraLensAssemblyCad: the assembly-level API built on the helpers above.
@@ -374,7 +378,8 @@ class CameraLensAssemblyCad {
       const tiltY = s.tiltDegY || 0;
       if (tiltY) {
         const th = -(tiltY * Math.PI) / 180;
-        const ct = Math.cos(th), sn = Math.sin(th);
+        const ct = Math.cos(th),
+          sn = Math.sin(th);
         P = [P[0] * ct + P[2] * sn, P[1], -P[0] * sn + P[2] * ct];
         d = [d[0] * ct + d[2] * sn, d[1], -d[0] * sn + d[2] * ct];
       }
@@ -395,17 +400,95 @@ class CameraLensAssemblyCad {
       const nrm = this._surfaceNormalAt(P, s, zk, shiftMmX);
       const nRight = s.material === 'air' ? 1.0 : refractiveIndex(s.material, wavelengthUm);
       const dRef = CameraLensAssemblyCad.refract(d, nLeft, nRight, nrm);
-      if (!dRef) { vignetted = true; return null; } // TIR blocks the ray
+      if (!dRef) {
+        vignetted = true;
+        return null;
+      } // TIR blocks the ray
       d = dRef;
       if (tiltY) {
         const th2 = (tiltY * Math.PI) / 180;
-        const c2 = Math.cos(th2), sn2 = Math.sin(th2);
+        const c2 = Math.cos(th2),
+          sn2 = Math.sin(th2);
         P = [P[0] * c2 + P[2] * sn2, P[1], -P[0] * sn2 + P[2] * c2];
         d = [d[0] * c2 + d[2] * sn2, d[1], -d[0] * sn2 + d[2] * c2];
       }
       nLeft = nRight;
     }
     return { P, d, nLeft, opl, vignetted };
+  }
+
+  /**
+   * Sequential trace that ALSO records the full 3D path: the entrance point,
+   * every surface crossing (real sagged-surface intersections, same engine as
+   * traceOne) and finally the intersection with the image plane. Used by the
+   * camera CAD generator to draw genuine traced ray geometry instead of
+   * decorative straight lines.
+   * @param {object[]} surfaces sequential surface list
+   * @param {number} fieldDeg field angle in degrees
+   * @param {number} px pupil x (normalised, real skew coordinate)
+   * @param {number} py pupil y (normalised)
+   * @param {number} wavelengthUm
+   * @param {number} imagePlaneZMm image plane z (default: paraxial BFL plane)
+   * @returns {{points: number[][], blocked: boolean, opl: number, imagePoint: number[]}}
+   *   blocked=true when the ray is vignetted/clipped/TIR — no fabricated path.
+   */
+  traceRayPath(surfaces, fieldDeg, px, py, wavelengthUm, imagePlaneZMm) {
+    const rad = (fieldDeg * Math.PI) / 180;
+    const s0 = surfaces[0];
+    const pupilR = s0.semiDiameterMm;
+    const zStart = Math.min(0, s0.Rmm) - (s0.irregAmpMm ? Math.abs(s0.irregAmpMm) : 0);
+    let P = [pupilR * px, pupilR * py, zStart];
+    let d = [Math.sin(rad), 0, Math.cos(rad)];
+    let nLeft = 1.0;
+    let opl = 0; // real optical path length accumulation (mm), n * |segment|
+    const points = [[P[0], P[1], P[2]]];
+    const zkArr = [0];
+    for (let i = 1; i < surfaces.length; i++) zkArr.push(zkArr[i - 1] + surfaces[i - 1].thicknessMm);
+    for (let i = 0; i < surfaces.length; i++) {
+      const s = surfaces[i];
+      const zk = zkArr[i];
+      const shiftMmX = (s.shiftUmX || 0) * 1e-3;
+      const tiltY = s.tiltDegY || 0;
+      if (tiltY) {
+        const th = -(tiltY * Math.PI) / 180;
+        const ct = Math.cos(th),
+          sn = Math.sin(th);
+        P = [P[0] * ct + P[2] * sn, P[1], -P[0] * sn + P[2] * ct];
+        d = [d[0] * ct + d[2] * sn, d[1], -d[0] * sn + d[2] * ct];
+      }
+      if (i > 0 || s.Rmm !== 0 || s.irregAmpMm) {
+        const hit = this._surfaceCrossing(P, d, s, zk, shiftMmX, i === 0 ? 0 : 1e-9);
+        if (!hit) return { points, blocked: true, opl: 0, imagePoint: null };
+        opl += nLeft * this._segLen(P, hit); // OPL through the real media heights
+        P = hit;
+        points.push([P[0], P[1], P[2]]);
+      }
+      if (Math.hypot(P[0] - shiftMmX, P[1]) > s.semiDiameterMm + 1e-12) {
+        return { points, blocked: true, opl: 0, imagePoint: null };
+      }
+      const nrm = this._surfaceNormalAt(P, s, zk, shiftMmX);
+      const nRight = s.material === 'air' ? 1.0 : refractiveIndex(s.material, wavelengthUm);
+      const dRef = CameraLensAssemblyCad.refract(d, nLeft, nRight, nrm);
+      if (!dRef) return { points, blocked: true, opl: 0, imagePoint: null };
+      d = dRef;
+      if (tiltY) {
+        const th2 = (tiltY * Math.PI) / 180;
+        const c2 = Math.cos(th2),
+          sn2 = Math.sin(th2);
+        P = [P[0] * c2 + P[2] * sn2, P[1], -P[0] * sn2 + P[2] * c2];
+        d = [d[0] * c2 + d[2] * sn2, d[1], -d[0] * sn2 + d[2] * c2];
+      }
+      nLeft = nRight;
+    }
+    const zImage =
+      imagePlaneZMm !== undefined ? imagePlaneZMm : zkArr[zkArr.length - 1] + surfaces[surfaces.length - 1].thicknessMm; // fall back to paraxial BFL sum handled by caller
+    if (Math.abs(d[2]) < 1e-13) return { points, blocked: true, opl: 0, imagePoint: null };
+    const t = (zImage - P[2]) / d[2];
+    const imagePoint = [P[0] + t * d[0], P[1] + t * d[1], zImage];
+    points.push(imagePoint);
+    // Documented success return includes the OPL (now actually accumulated):
+    // the real media path plus the in-air (nLeft) run to the image plane.
+    return { points, blocked: false, opl: opl + nLeft * this._segLen(P, imagePoint), imagePoint };
   }
 
   /**
@@ -430,14 +513,17 @@ class CameraLensAssemblyCad {
     let t;
     if (s.Rmm !== 0) {
       const Cz = zk + s.Rmm;
-      const Ox = P[0] - shiftMmX, Oy = P[1], Oz = P[2] - Cz;
+      const Ox = P[0] - shiftMmX,
+        Oy = P[1],
+        Oz = P[2] - Cz;
       const b = Ox * d[0] + Oy * d[1] + Oz * d[2]; // half the linear term of |O + t d|^2 = R^2
       const c = Ox * Ox + Oy * Oy + Oz * Oz - s.Rmm * s.Rmm;
       const disc = b * b - c;
       if (disc < 0) return null; // misses the sphere entirely
       const sq = Math.sqrt(disc);
-      const tNear = -b - sq, tFar = -b + sq;
-      t = tNear >= tMin ? tNear : (tFar >= tMin ? tFar : null);
+      const tNear = -b - sq,
+        tFar = -b + sq;
+      t = tNear >= tMin ? tNear : tFar >= tMin ? tFar : null;
       if (t === null) return null;
       // Newton refinement of f(t) = t^2 + 2 b t + c starting from the closed
       // form (clears floating-point rounding near grazing/tangency)
@@ -459,7 +545,9 @@ class CameraLensAssemblyCad {
     // Newton iteration on g(t) = z(t) - sag(x(t), y(t)) against the real figure
     // (base sphere/plane + irregularity term), seeded with the base root.
     for (let k = 0; k < 32; k++) {
-      const x = P[0] + t * d[0], y = P[1] + t * d[1], z = P[2] + t * d[2];
+      const x = P[0] + t * d[0],
+        y = P[1] + t * d[1],
+        z = P[2] + t * d[2];
       const sg = this._surfaceSagAndGrad(s, x, y, zk, shiftMmX);
       const g = z - sg.z;
       if (Math.abs(g) < 1e-13) break;
@@ -468,7 +556,9 @@ class CameraLensAssemblyCad {
       t -= g / gp;
       if (!(t >= tMin)) return null;
     }
-    const xEnd = P[0] + t * d[0], yEnd = P[1] + t * d[1], zEnd = P[2] + t * d[2];
+    const xEnd = P[0] + t * d[0],
+      yEnd = P[1] + t * d[1],
+      zEnd = P[2] + t * d[2];
     const gEnd = zEnd - this._surfaceSagAndGrad(s, xEnd, yEnd, zk, shiftMmX).z;
     if (!(Math.abs(gEnd) < 1e-9)) return null; // did not converge: blocked (honest)
     return [xEnd, yEnd, zEnd];
@@ -486,22 +576,23 @@ class CameraLensAssemblyCad {
     const xr = x - shiftMmX;
     const r2 = xr * xr + y * y;
     let z = zk;
-    let gx = 0, gy = 0;
+    let gx = 0,
+      gy = 0;
     if (s.Rmm !== 0) {
       const R = s.Rmm;
       const sgn = R > 0 ? 1 : -1;
       const root = Math.sqrt(Math.max(R * R - r2, 0)); // crossing points stay inside the sphere domain
       z = zk + R - sgn * root;
       const denom = root > 1e-15 ? root : 1e-15;
-      gx = sgn * xr / denom;
-      gy = sgn * y / denom;
+      gx = (sgn * xr) / denom;
+      gy = (sgn * y) / denom;
     }
     if (s.irregAmpMm) {
       const sd = s.semiDiameterMm;
       const sd2 = sd * sd;
-      z += s.irregAmpMm * (xr * xr - y * y) / sd2;
-      gx += 2 * s.irregAmpMm * xr / sd2;
-      gy += -2 * s.irregAmpMm * y / sd2;
+      z += (s.irregAmpMm * (xr * xr - y * y)) / sd2;
+      gx += (2 * s.irregAmpMm * xr) / sd2;
+      gy += (-2 * s.irregAmpMm * y) / sd2;
     }
     return { z, gx, gy };
   }
@@ -516,8 +607,11 @@ class CameraLensAssemblyCad {
     const { gx, gy } = this._surfaceSagAndGrad(s, P[0], P[1], zk, shiftMmX);
     const norm = Math.sqrt(gx * gx + gy * gy + 1);
     const nrm = [gx / norm, gy / norm, -1 / norm];
-    if (nrm[2] > 0) { // defensive orientation: normal must oppose the ray
-      nrm[0] = -nrm[0]; nrm[1] = -nrm[1]; nrm[2] = -nrm[2];
+    if (nrm[2] > 0) {
+      // defensive orientation: normal must oppose the ray
+      nrm[0] = -nrm[0];
+      nrm[1] = -nrm[1];
+      nrm[2] = -nrm[2];
     }
     return nrm;
   }
@@ -529,14 +623,26 @@ class CameraLensAssemblyCad {
    *   gridPoints counts the attempted pupil samples (traced + vignetted) — the
    *   grid-set identity used to assert matched base/perturbed retraces.
    */
-  traceRays({
-    fieldDeg = 0,
-    wavelengthsUm = [this.designLambdaUm],
-    pupilGrid = 6,
-    imagePlaneZMm
-  } = {}) {
+  traceRays({ fieldDeg = 0, wavelengthsUm = [this.designLambdaUm], pupilGrid = 6, imagePlaneZMm } = {}) {
+    // The pupil-grid spot sampling is deliberately MONOCHROMATIC: the old
+    // `wavelengthsUm[ix + N]` handled multi-wavelength arrays by silently
+    // picking the wavelength per pupil COLUMN index (a column-i trap, not
+    // physics). Multi-line work must go through the per-line callers
+    // (_mtf50Polychromatic) or repeated traceRays calls — fail closed here.
+    if (!Array.isArray(wavelengthsUm) || wavelengthsUm.length !== 1) {
+      throw new Error(
+        'traceRays: pupil-grid sampling is monochromatic; pass exactly one wavelength' +
+          (wavelengthsUm && wavelengthsUm.length > 1
+            ? ' (got ' + wavelengthsUm.length + ' — sample one traceRays call per line)'
+            : '')
+      );
+    }
+    const designWavelengthUm = wavelengthsUm[0];
     const prop = paraxialScaleProperties(this.surfaces, this.designLambdaUm, 0);
-    const zImage = imagePlaneZMm !== undefined ? imagePlaneZMm : this.surfaces.slice(0, -1).reduce((a, s) => a + s.thicknessMm, 0) + prop.bflMm;
+    const zImage =
+      imagePlaneZMm !== undefined
+        ? imagePlaneZMm
+        : this.surfaces.slice(0, -1).reduce((a, s) => a + s.thicknessMm, 0) + prop.bflMm;
     const rays = [];
     let vignettedCount = 0;
     let gridPoints = 0;
@@ -544,22 +650,32 @@ class CameraLensAssemblyCad {
     const N = pupilGrid;
     for (let ix = -N; ix <= N; ix++) {
       for (let iy = -N; iy <= N; iy++) {
-        const px = ix / N, py = iy / N;
+        const px = ix / N,
+          py = iy / N;
         if (px * px + py * py > 1) continue;
         gridPoints++;
-        const lam = wavelengthsUm[ix + N + 0] || wavelengthsUm[0];
-        const ray = this.traceOne(this.surfaces, fieldDeg, px, py, lam);
-        if (!ray) { vignettedCount++; continue; }
+        const ray = this.traceOne(this.surfaces, fieldDeg, px, py, designWavelengthUm);
+        if (!ray) {
+          vignettedCount++;
+          continue;
+        }
         // propagate to the paraxial image plane
-        if (Math.abs(ray.d[2]) < 1e-13) { vignettedCount++; continue; }
+        if (Math.abs(ray.d[2]) < 1e-13) {
+          vignettedCount++;
+          continue;
+        }
         const t = (zImage - ray.P[2]) / ray.d[2];
         ray.I = [ray.P[0] + t * ray.d[0], ray.P[1] + t * ray.d[1], zImage];
         rays.push(ray);
       }
     }
     // RMS spot vs the centroid (mm)
-    let cx = 0, cy = 0;
-    for (const r of rays) { cx += r.I[0]; cy += r.I[1]; }
+    let cx = 0,
+      cy = 0;
+    for (const r of rays) {
+      cx += r.I[0];
+      cy += r.I[1];
+    }
     cx /= Math.max(rays.length, 1);
     cy /= Math.max(rays.length, 1);
     let s2 = 0;
@@ -600,7 +716,16 @@ class CameraLensAssemblyCad {
    *   zernikeCoefficientsUm: number[], regularized: boolean}}
    */
   _otfFromPupil(fieldDeg, wavelengthUm, pupilSamples) {
-    const { fft2d } = require('../math/fft_spatial');
+    const fftMod =
+      typeof require === 'function'
+        ? require('../math/fft_spatial')
+        : typeof window !== 'undefined' && window.FftSpatial
+          ? window.FftSpatial
+          : null;
+    if (!fftMod || typeof fftMod.fft2d !== 'function') {
+      throw new Error('CameraLensAssemblyCad._otfFromPupil requires fft2d');
+    }
+    const { fft2d } = fftMod;
     const prop = paraxialScaleProperties(this.surfaces, this.designLambdaUm, 0);
     const reconstruction = this._opdGrid(fieldDeg, wavelengthUm, pupilSamples);
     const M = reconstruction.fftSize;
@@ -631,7 +756,7 @@ class CameraLensAssemblyCad {
         for (let a = 0; a < actTerms.length; a++) {
           opdUm += C[a] * this._zernikePolar(actTerms[a][0], actTerms[a][1], rho, theta);
         }
-        const phase = (2 * Math.PI / wavelengthUm) * opdUm;
+        const phase = ((2 * Math.PI) / wavelengthUm) * opdUm;
         const idx = row * M + col;
         pre[idx] = Math.cos(phase);
         pim[idx] = Math.sin(phase);
@@ -750,16 +875,24 @@ class CameraLensAssemblyCad {
 
     const chief = this.traceOne(this.surfaces, fieldDeg, 0, 0, wavelengthUm);
     if (!chief) throw new Error('_opdGrid: chief ray blocked (check stop/prescription)');
-    const oplChief = chief.opl + (this.surfaces[this.surfaces.length - 1].material === 'air' ? 1.0 : refractiveIndex(this.surfaces[this.surfaces.length - 1].material, wavelengthUm)) * this._segLen(chief.P, focus);
+    const oplChief =
+      chief.opl +
+      (this.surfaces[this.surfaces.length - 1].material === 'air'
+        ? 1.0
+        : refractiveIndex(this.surfaces[this.surfaces.length - 1].material, wavelengthUm)) *
+        this._segLen(chief.P, focus);
 
     for (let ix = -N; ix <= N; ix++) {
       for (let iy = -N; iy <= N; iy++) {
-        const px = ix / N, py = iy / N;
+        const px = ix / N,
+          py = iy / N;
         if (px * px + py * py > 1) continue;
         const ray = this.traceOne(this.surfaces, fieldDeg, px, py, wavelengthUm);
         if (!ray) continue;
-        const nLast = this.surfaces[this.surfaces.length - 1].material === 'air'
-          ? 1.0 : refractiveIndex(this.surfaces[this.surfaces.length - 1].material, wavelengthUm);
+        const nLast =
+          this.surfaces[this.surfaces.length - 1].material === 'air'
+            ? 1.0
+            : refractiveIndex(this.surfaces[this.surfaces.length - 1].material, wavelengthUm);
         const oplRay = ray.opl + nLast * this._segLen(ray.P, focus);
         const opdUm = (oplRay - oplChief) * 1000; // um
         samples.push({
@@ -773,12 +906,10 @@ class CameraLensAssemblyCad {
     }
     // active (light-passing) pupil radius and normalization: the max radius
     // among surviving samples sets the vignette-clipped working aperture edge
-    const pupilRadiusMm = samples.length
-      ? Math.max(...samples.map((sp) => Math.hypot(sp.pxMm, sp.pyMm)))
-      : 0;
+    const pupilRadiusMm = samples.length ? Math.max(...samples.map((sp) => Math.hypot(sp.pxMm, sp.pyMm))) : 0;
     const coords = samples.map((s) => {
       const D = 2 * pupilRadiusMm || 1;
-      const rho = 2 * Math.hypot(s.pxMm, s.pyMm) / D;
+      const rho = (2 * Math.hypot(s.pxMm, s.pyMm)) / D;
       return { rho: Math.min(rho, 1), theta: Math.atan2(s.pyMm, s.pxMm) };
     });
     const opds = samples.map((s) => s.opdUm);
@@ -811,9 +942,13 @@ class CameraLensAssemblyCad {
       for (let i = 0; i < G[a].length; i++) s2 += G[a][i] * opds[i];
       bv[a] = s2;
     }
-    let coeffs, regularized = false;
+    let coeffs,
+      regularized = false;
     try {
-      coeffs = solveLinearSystem(Nm.map((r) => Array.from(r)), Array.from(bv));
+      coeffs = solveLinearSystem(
+        Nm.map((r) => Array.from(r)),
+        Array.from(bv)
+      );
     } catch (e) {
       if (!/singular normal matrix/.test((e && e.message) || '')) throw e;
       // Regularization, applied ONLY when the normal matrix is exactly
@@ -868,10 +1003,16 @@ class CameraLensAssemblyCad {
     let out = 0;
     for (let k = 0; k <= (n - Math.abs(m)) / 2; k++) {
       const c = Math.pow(-1, k) * Math.pow(rho, n - 2 * k);
-      out += (this._factorial(n - k) / (this._factorial(k) * this._factorial((n + Math.abs(m)) / 2 - k) * this._factorial((n - Math.abs(m)) / 2 - k))) * c;
+      out +=
+        (this._factorial(n - k) /
+          (this._factorial(k) *
+            this._factorial((n + Math.abs(m)) / 2 - k) *
+            this._factorial((n - Math.abs(m)) / 2 - k))) *
+        c;
     }
-    const cs = Math.cos(m * theta), sn = Math.sin(Math.abs(m) * theta);
-    const mNorm = (n === 0 && m === 0) ? 1 : Math.sqrt(2) * 1.0;
+    const cs = Math.cos(m * theta),
+      sn = Math.sin(Math.abs(m) * theta);
+    const mNorm = n === 0 && m === 0 ? 1 : Math.sqrt(2) * 1.0;
     return m >= 0 ? mNorm * out * cs : mNorm * out * sn;
   }
 
@@ -911,7 +1052,9 @@ class CameraLensAssemblyCad {
     const baseMtf50 = this._mtf50Polychromatic(this.surfaces);
     const assertSameGrid = (r, tag) => {
       if (!r || r.gridPoints !== base.gridPoints) {
-        throw new Error('toleranceSensitivity: pupil grid set mismatch (' + tag + ') — refusing to difference sampling artifacts');
+        throw new Error(
+          'toleranceSensitivity: pupil grid set mismatch (' + tag + ') — refusing to difference sampling artifacts'
+        );
       }
     };
     const retrace = (surfaces2, tag) => {
@@ -945,31 +1088,52 @@ class CameraLensAssemblyCad {
       const entries = [];
       // radius perturbation: paraxial dEFL + real retrace response
       let s2 = cloneSurfaces(this.surfaces);
-      s2[i].Rmm *= (1 + radiusFrac * (s2[i].Rmm > 0 ? 1 : -1));
+      s2[i].Rmm *= 1 + radiusFrac * (s2[i].Rmm > 0 ? 1 : -1);
       const eflR = paraxialScaleProperties(s2, this.designLambdaUm, 0).eflMm;
       const rR = retrace(s2, 'R/' + i);
-      entries.push({ perturbation: 'R', value: radiusFrac, dEflPct: (100 * (eflR - baseEfl)) / baseEfl, ...entryFields(rR, this._mtf50Polychromatic(s2)) });
+      entries.push({
+        perturbation: 'R',
+        value: radiusFrac,
+        dEflPct: (100 * (eflR - baseEfl)) / baseEfl,
+        ...entryFields(rR, this._mtf50Polychromatic(s2))
+      });
       // thickness perturbation: paraxial dEFL + real retrace response
       s2 = cloneSurfaces(this.surfaces);
       s2[i].thicknessMm += thicknessUm / 1000;
       const eflT = paraxialScaleProperties(s2, this.designLambdaUm, 0).eflMm;
       const rT = retrace(s2, 't/' + i);
-      entries.push({ perturbation: 't', value: thicknessUm, dEflPct: (100 * (eflT - baseEfl)) / baseEfl, ...entryFields(rT, this._mtf50Polychromatic(s2)) });
+      entries.push({
+        perturbation: 't',
+        value: thicknessUm,
+        dEflPct: (100 * (eflT - baseEfl)) / baseEfl,
+        ...entryFields(rT, this._mtf50Polychromatic(s2))
+      });
       // decenter (lateral vertex/element shift): REAL retrace through traceOne
       const decSurfs = cloneSurfaces(this.surfaces).map((ss, idx) =>
-        idx === i ? { ...ss, shiftUmX: decenterUm } : ss);
+        idx === i ? { ...ss, shiftUmX: decenterUm } : ss
+      );
       const decResult = retrace(decSurfs, 'decenter/' + i);
-      entries.push({ perturbation: 'decenter', value: decenterUm, ...entryFields(decResult, this._mtf50Polychromatic(decSurfs)) });
+      entries.push({
+        perturbation: 'decenter',
+        value: decenterUm,
+        ...entryFields(decResult, this._mtf50Polychromatic(decSurfs))
+      });
       // tilt (rotation about y): REAL retrace with the tilted frame transform
-      const tiltSurfs = cloneSurfaces(this.surfaces).map((ss, idx) =>
-        idx === i ? { ...ss, tiltDegY: tiltDeg } : ss);
+      const tiltSurfs = cloneSurfaces(this.surfaces).map((ss, idx) => (idx === i ? { ...ss, tiltDegY: tiltDeg } : ss));
       const tiltResult = retrace(tiltSurfs, 'tilt/' + i);
-      entries.push({ perturbation: 'tilt', value: tiltDeg, ...entryFields(tiltResult, this._mtf50Polychromatic(tiltSurfs)) });
+      entries.push({
+        perturbation: 'tilt',
+        value: tiltDeg,
+        ...entryFields(tiltResult, this._mtf50Polychromatic(tiltSurfs))
+      });
       // irregularity: REAL surface-figure retrace (wired irregFr, see above)
-      const irrSurfs = cloneSurfaces(this.surfaces).map((ss, idx) =>
-        idx === i ? { ...ss, irregAmpMm } : ss);
+      const irrSurfs = cloneSurfaces(this.surfaces).map((ss, idx) => (idx === i ? { ...ss, irregAmpMm } : ss));
       const irrResult = retrace(irrSurfs, 'irregularity/' + i);
-      entries.push({ perturbation: 'irregularity', value: irregFr, ...entryFields(irrResult, this._mtf50Polychromatic(irrSurfs)) });
+      entries.push({
+        perturbation: 'irregularity',
+        value: irregFr,
+        ...entryFields(irrResult, this._mtf50Polychromatic(irrSurfs))
+      });
       table.push({ surface: i, entries });
     }
     return {
@@ -1047,8 +1211,21 @@ class CameraLensAssemblyCad {
   }
 
   /** VCM actuator: RK4 of m z'' + c z' + k z = B I L. */
-  vcmStroke({ currentProfile = [{ tMs: 0, currentA: 0 }, { tMs: 5, currentA: 30 }], dtUs = 50, B = 0.55, mass = 0.045e-3, k = 45, c = 0.002, lensStrokeLimitMm = 0.35 } = {}) {
-    const mu0 = mass, ck = k, cc = c;
+  vcmStroke({
+    currentProfile = [
+      { tMs: 0, currentA: 0 },
+      { tMs: 5, currentA: 30 }
+    ],
+    dtUs = 50,
+    B = 0.55,
+    mass = 0.045e-3,
+    k = 45,
+    c = 0.002,
+    lensStrokeLimitMm = 0.35
+  } = {}) {
+    const mu0 = mass,
+      ck = k,
+      cc = c;
     const interp = (tMs) => {
       const pts = currentProfile.slice().sort((a, b) => a.tMs - b.tMs);
       if (tMs <= pts[0].tMs) return pts[0].currentA;
@@ -1062,11 +1239,13 @@ class CameraLensAssemblyCad {
     };
     const tEndMs = currentProfile[currentProfile.length - 1].tMs + 15;
     const dt = dtUs * 1e-6; // s
-    const steps = Math.ceil((tEndMs / 1000) / dt);
+    const steps = Math.ceil(tEndMs / 1000 / dt);
     const LForce = 0.02; // effective coil length (m), documented default
     const stroke = [];
-    let z = 0, v = 0;
-    let settleFrom = null;
+    let z = 0,
+      v = 0;
+    let settleFrom = null; // time of the LAST entry into the settling band
+    let lastBandExitMs = null; // time the band was last left (diagnostics)
     const target = interp(currentProfile[currentProfile.length - 1].tMs + 8);
     const zTarget = (B * target * LForce) / ck; // static deflection the F=k z maps to
     for (let s = 0; s < steps; s++) {
@@ -1075,42 +1254,75 @@ class CameraLensAssemblyCad {
       const F = B * I * LForce;
       const acc = (zz, vv) => (F - cc * vv - ck * zz) / mu0;
       // RK4 on (z, v)
-      const k1z = v, k1v = acc(z, v);
-      const k2z = v + (dt / 2) * k1v, k2v = acc(z + (dt / 2) * k1z, v + (dt / 2) * k1v);
-      const k3z = v + (dt / 2) * k2v, k3v = acc(z + (dt / 2) * k2z, v + (dt / 2) * k2v);
-      const k4z = v + dt * k3v, k4v = acc(z + dt * k3z, v + dt * k3v);
+      const k1z = v,
+        k1v = acc(z, v);
+      const k2z = v + (dt / 2) * k1v,
+        k2v = acc(z + (dt / 2) * k1z, v + (dt / 2) * k1v);
+      const k3z = v + (dt / 2) * k2v,
+        k3v = acc(z + (dt / 2) * k2z, v + (dt / 2) * k2v);
+      const k4z = v + dt * k3v,
+        k4v = acc(z + dt * k3z, v + dt * k3v);
       z += (dt / 6) * (k1z + 2 * k2z + 2 * k3z + k4z);
       v += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
       stroke.push({ tMs: +((s * dtUs) / 1000).toFixed(5), zUm: +(z * 1e6).toFixed(4), currentA: I });
-      const late = s * dtUs * 1e-3 > (currentProfile[currentProfile.length - 1].tMs - 3);
-      const err = Math.abs(Math.abs(z) - Math.abs(zTarget));
-      if (lastSettleCheck(late, err, settleFrom, tMs)) settleFrom = settleFrom || tMs;
+      const late = s * dtUs * 1e-3 > currentProfile[currentProfile.length - 1].tMs - 3;
+      // Signed error vs the static target (the old |‖z‖ − ‖zTarget‖| accepted
+      // a wrong-sign excursion of matching magnitude).
+      const err = Math.abs(z - zTarget);
+      if (late) {
+        if (err > 0.5e-6) {
+          settleFrom = null; // left the band: the hold restarts at the next re-entry
+          lastBandExitMs = tMs;
+        } else if (settleFrom === null) {
+          settleFrom = tMs; // (re-)entered the band: remember the LATEST entry
+        }
+      }
       void lensStrokeLimitMm;
     }
-    function lastSettleCheck(late, err, sf, tMs) {
-      void sf; void tMs;
-      return late && err < 0.5e-6;
-    }
+    const endTMs = ((steps - 1) * dtUs) / 1000;
     return {
       strokeUm: stroke,
       zTargetUm: zTarget * 1e6,
       settledUmErr: 0.5,
-      settlingTimeMs: settleFrom,
+      // Settling metric: the duration the output has been held continuously
+      // inside the ±0.5 µm band at the end of the window (measured from the
+      // LAST band entry). null = the band is NOT held at window end (never
+      // entered, or a re-exit happened after the last entry) — the old
+      // first-entry accumulation reported times that ringing immediately
+      // reneged on.
+      settlingTimeMs: settleFrom === null ? null : +(endTMs - settleFrom).toFixed(5),
+      lastBandExitMs,
       finalZUm: stroke[stroke.length - 1].zUm,
       validationLevel: 'experimental'
     };
   }
 
-  /** Thermal soak focal shift: retrace with scaled geometry + dn/dT. */
+  /**
+   * Thermal soak focal shift: retrace with per-material CTE-scaled geometry
+   * (radii AND thickness scale as 1 + CTE·ΔT) + dn/dT via the dTC offset hook.
+   * Temperatures are Celsius and the CTE/dn/dT offsets reference the 20 C
+   * design point (dTC = T − 20). APPROXIMATED model — documented simplification:
+   * media without a GLASS_LIBRARY CTE entry (incl. air rows, a stand-in for
+   * the uniform-barrel air-gap expansion) soak with the 7.1e-6 default; no
+   * element-level CTE wedges or chassis mounts are modeled.
+   */
   thermalSoakShift({ tRangeC = [-20, 60], steps = 9 } = {}) {
+    const T_REF_C = 20; // design temperature the CTE/dn/dT offsets reference
+    const CTE_DEFAULT_PER_K = 7.1e-6; // N-BK7 default for media without a table entry
     const out = [];
     for (let i = 0; i < steps; i++) {
       const T = tRangeC[0] + ((tRangeC[1] - tRangeC[0]) * i) / (steps - 1);
-      // retrace with the agent helper's dTC hook (dn/dT inside)
-      const prop = paraxialScaleProperties(this.surfaces, this.designLambdaUm, T);
-      // CTE-scaled radii/thickness handled via the approximated retrace below
-      const surfacesScaled = cloneSurfaces(this.surfaces).map((s) => ({ ...s, Rmm: s.Rmm * (1 + 7.1e-6 * T) }));
-      const propCte = paraxialScaleProperties(surfacesScaled, this.designLambdaUm, T);
+      const dTC = T - T_REF_C;
+      // retrace with the dn/dT offset hook (inside paraxialScaleProperties)
+      const prop = paraxialScaleProperties(this.surfaces, this.designLambdaUm, dTC);
+      // CTE-scaled radii/thickness: per-material linear CTE from GLASS_LIBRARY
+      // (N-BK7 7.1e-6, SF2 8.4e-6, COP 8.0e-5, PMMA 7.0e-5 per K).
+      const surfacesScaled = cloneSurfaces(this.surfaces).map((s) => {
+        const ctePerK = GLASS_LIBRARY[s.material] ? GLASS_LIBRARY[s.material].ctePerK : CTE_DEFAULT_PER_K;
+        const scale = 1 + ctePerK * dTC;
+        return { ...s, Rmm: s.Rmm * scale, thicknessMm: s.thicknessMm * scale };
+      });
+      const propCte = paraxialScaleProperties(surfacesScaled, this.designLambdaUm, dTC);
       out.push({
         tempC: +T.toFixed(2),
         eflMm: +prop.eflMm.toFixed(4),
@@ -1146,7 +1358,10 @@ class CameraLensAssemblyCad {
     revolve('spacer-2', ringRows(frontR * 0.65, 0.5));
     // aperture blade stack pivot positions at F-numbers 2.8..11
     const fStops = [2.8, 4, 5.6, 8, 11];
-    revolve('aperture-blades', fStops.map((fN) => [(efl / (2 * fN)) * 1.2, (fN - 2.8) * 0.15]));
+    revolve(
+      'aperture-blades',
+      fStops.map((fN) => [(efl / (2 * fN)) * 1.2, (fN - 2.8) * 0.15])
+    );
     // wireframe: coarse revolve lattice of the front ring
     const seg = 16;
     for (let a = 0; a <= seg; a++) {
@@ -1159,16 +1374,24 @@ class CameraLensAssemblyCad {
       for (let z = 0; z < 12; z++) {
         const base = a * 13;
         out.wireframe.edges.push([base + z, base + z + 1]);
-        out.wireframe.edges.push([base + z, ((a + 1) * 13) + z]);
+        out.wireframe.edges.push([base + z, (a + 1) * 13 + z]);
       }
     }
     return out;
   }
 }
 
-module.exports = {
+const _cameraLensExports = {
   CameraLensAssemblyCad,
   refractiveIndex,
   GLASS_LIBRARY,
   RAW_PRESCRIPTIONS
 };
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = _cameraLensExports;
+}
+if (typeof window !== 'undefined') {
+  window.CameraLensAssemblyCad = CameraLensAssemblyCad;
+  window.OmniCameraLensAssemblyCad = _cameraLensExports;
+}

@@ -126,6 +126,44 @@ class PlantEngineAdapter extends EngineAdapter {
             'Feed mole fractions must be finite, non-negative, and sum to one'
           );
         }
+        // Validate must catch everything execute() needs from PengRobinsonEOS:
+        // per-component Tc/Pc/omega plus source/license provenance, and an N x N
+        // finite k_ij matrix. (Placed after the checks above to preserve their
+        // established error ordering.)
+        const invalidComponent = params.components.find(
+          (component) =>
+            typeof component.name !== 'string' ||
+            component.name.trim().length === 0 ||
+            !Number.isFinite(component.criticalTemperatureK) ||
+            component.criticalTemperatureK <= 0 ||
+            !Number.isFinite(component.criticalPressurePa) ||
+            component.criticalPressurePa <= 0 ||
+            !Number.isFinite(component.acentricFactor) ||
+            !component.provenance ||
+            typeof component.provenance.source !== 'string' ||
+            component.provenance.source.trim().length === 0 ||
+            typeof component.provenance.license !== 'string' ||
+            component.provenance.license.trim().length === 0
+        );
+        if (invalidComponent) {
+          throw new OmniError(
+            OmniErrorCode.INVALID_INPUT,
+            'solve_vle_flash requires explicit component property records with name, critical temperature/pressure, acentric factor, and source/license provenance'
+          );
+        }
+        const n = params.components.length;
+        if (
+          !Array.isArray(params.k_ij) ||
+          params.k_ij.length !== n ||
+          params.k_ij.some(
+            (row) => !Array.isArray(row) || row.length !== n || row.some((value) => !Number.isFinite(value))
+          )
+        ) {
+          throw new OmniError(
+            OmniErrorCode.INVALID_INPUT,
+            'solve_vle_flash requires an NxN finite k_ij matrix matching the component count'
+          );
+        }
         break;
       }
       case 'calculate_nrtl_activity': {
@@ -664,17 +702,14 @@ class PlantEngineAdapter extends EngineAdapter {
         if (Number.isFinite(outputData.vaporFraction)) {
           quantities.vaporFraction = Quantity.from(outputData.vaporFraction, '1').toJSON();
         }
-        if (Number.isFinite(outputData.joukovskySurgeHeadM)) {
-          quantities.joukovskySurgeHead = Quantity.from(outputData.joukovskySurgeHeadM, 'm').toJSON();
+        if (Number.isFinite(outputData.joukowskySurgeHeadM)) {
+          quantities.joukowskySurgeHead = Quantity.from(outputData.joukowskySurgeHeadM, 'm').toJSON();
         }
-        if (Number.isFinite(outputData.specificEnthalpyKJkg)) {
-          quantities.specificEnthalpy = Quantity.from(outputData.specificEnthalpyKJkg, 'kJ').toJSON();
+        if (Number.isFinite(outputData.QHminKW)) {
+          quantities.hotUtilityTarget = Quantity.from(outputData.QHminKW, 'kW').toJSON();
         }
-        if (Number.isFinite(outputData.hotUtilityTargetKW)) {
-          quantities.hotUtilityTarget = Quantity.from(outputData.hotUtilityTargetKW, 'kW').toJSON();
-        }
-        if (Number.isFinite(outputData.coldUtilityTargetKW)) {
-          quantities.coldUtilityTarget = Quantity.from(outputData.coldUtilityTargetKW, 'kW').toJSON();
+        if (Number.isFinite(outputData.QCminKW)) {
+          quantities.coldUtilityTarget = Quantity.from(outputData.QCminKW, 'kW').toJSON();
         }
         outputData.inputSha256 = inputHash;
         outputData.validationRecord = validationRecord.toJSON();

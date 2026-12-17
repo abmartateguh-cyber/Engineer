@@ -250,16 +250,19 @@ class FVMNavierStokes3D {
     this.faces = [];
     this.stepCount = 0;
 
-    // Per-substep wall-friction cache. The automatic wall-law solve is
-    // transcendental and is the dominant per-substep cost; within one
-    // substep the (u,v,w,rho,wallDistance) inputs are invariant, so the
-    // solved friction state is reused by all consumers (SST closure, omega
-    // wall value, momentum wall drag). The cache is keyed by a substep
-    // token that step() increments per substep; calls outside step() (tests,
-    // post-step reporting, token 0) always solve fresh, so a stale entry
-    // can never be served.
+    // Per-substep wall-friction cache (flat arrays keyed by cell id and monotonic substep token).
     this._wallStepToken = 0;
-    this._wallCache = null;
+    this._wallCacheArmed = false;
+    this._wallCacheToken = null;
+    this._wallCacheState = null;
+    this._interiorFaces = null;
+    this._inletFaces = null;
+    this._outletFaces = null;
+    this._wallFaces = null;
+    this._nonWallBoundaryFaces = null;
+    this._wallCells = null;
+    this._cacheCellsLen = -1;
+    this._cacheFacesLen = -1;
   }
 
   /**
@@ -452,27 +455,92 @@ class FVMNavierStokes3D {
     // distance between the two cells of an internal face. These are pure
     // memoizations of values the loops recomputed every substep; results are
     // bit-identical.
-    for (const face of this.faces) {
-      face.aAx = face.area * face.normal.x;
-      face.aAy = face.area * face.normal.y;
-      face.aAz = face.area * face.normal.z;
-      if (face.neighborId >= 0) {
-        const owner = this.cells[face.ownerId];
-        const neighbor = this.cells[face.neighborId];
-        face.dist =
-          Math.hypot(
-            neighbor.centroid.x - owner.centroid.x,
-            neighbor.centroid.y - owner.centroid.y,
-            neighbor.centroid.z - owner.centroid.z
-          ) || 1e-6;
-      }
-    }
+    this._interiorFaces = null;
+    this._wallStartX = undefined;
+    this._ensureFaceCaches();
 
     return {
       cellCount: this.cells.length,
       faceCount: this.faces.length,
       volume: lx * ly * lz
     };
+  }
+
+  /**
+   * Builds cached pre-split face lists and direct owner/neighbor/wall-face
+   * links when cells or faces have been created or resized. Pure memoization of
+   * existing topology; results are identical to scanning this.faces linearly.
+   */
+  _ensureFaceCaches() {
+    const cells = this.cells;
+    const faces = this.faces;
+    const nCells = cells.length;
+    const nFaces = faces.length;
+    if (this._cacheCellsLen === nCells && this._cacheFacesLen === nFaces && this._interiorFaces) {
+      return;
+    }
+
+    const interior = [];
+    const inlet = [];
+    const outlet = [];
+    const wall = [];
+    const nonWallBoundary = [];
+    const wallCells = [];
+    let wallMinX = Infinity;
+
+    for (let i = 0; i < nCells; i++) {
+      cells[i]._wallFace = null;
+    }
+
+    for (let i = 0; i < nFaces; i++) {
+      const f = faces[i];
+      const o = cells[f.ownerId];
+      f._owner = o;
+      if (f.aAx === undefined) {
+        f.aAx = f.area * f.normal.x;
+        f.aAy = f.area * f.normal.y;
+        f.aAz = f.area * f.normal.z;
+      }
+      if (f.neighborId >= 0) {
+        const nb = cells[f.neighborId];
+        f._neighbor = nb;
+        if (f.dist === undefined) {
+          f.dist =
+            Math.hypot(
+              nb.centroid.x - o.centroid.x,
+              nb.centroid.y - o.centroid.y,
+              nb.centroid.z - o.centroid.z
+            ) || 1e-6;
+        }
+        interior.push(f);
+      } else {
+        f._neighbor = null;
+        if (f.boundaryType === 'wall') {
+          wall.push(f);
+          if (o && !o._wallFace) {
+            o._wallFace = f;
+            wallCells.push(o);
+          }
+          if (f.centroid.x < wallMinX) wallMinX = f.centroid.x;
+        } else {
+          nonWallBoundary.push(f);
+          if (f.boundaryType === 'inlet') inlet.push(f);
+          else if (f.boundaryType === 'outlet') outlet.push(f);
+        }
+      }
+    }
+
+    this._interiorFaces = interior;
+    this._inletFaces = inlet;
+    this._outletFaces = outlet;
+    this._wallFaces = wall;
+    this._nonWallBoundaryFaces = nonWallBoundary;
+    this._wallCells = wallCells;
+    if (this._wallStartX === undefined) {
+      this._wallStartX = wallMinX;
+    }
+    this._cacheCellsLen = nCells;
+    this._cacheFacesLen = nFaces;
   }
 
   /**
@@ -497,10 +565,19 @@ class FVMNavierStokes3D {
    */
   _wallTangentialSpeed(cell, face = null) {
     let wallFace = face;
-    if (!wallFace && Array.isArray(cell.faceIndices)) {
-      wallFace = cell.faceIndices
-        .map((faceIndex) => this.faces[faceIndex])
-        .find((candidate) => candidate?.boundaryType === 'wall' && candidate.ownerId === cell.id);
+    if (!wallFace) {
+      if (cell._wallFace !== undefined) {
+        wallFace = cell._wallFace;
+      } else if (Array.isArray(cell.faceIndices)) {
+        const fidx = cell.faceIndices;
+        for (let k = 0; k < fidx.length; k++) {
+          const candidate = this.faces[fidx[k]];
+          if (candidate?.boundaryType === 'wall' && candidate.ownerId === cell.id) {
+            wallFace = candidate;
+            break;
+          }
+        }
+      }
     }
     const speed = Math.hypot(cell.u, cell.v, cell.w);
     if (!wallFace?.normal) return speed;
@@ -604,25 +681,33 @@ class FVMNavierStokes3D {
   _wallFrictionState(cell, face = null) {
     const rho = cell.rho;
     const wallDistance = cell.wallDistance;
+    const muLam = this.mu_lam;
+    const kappa = this.kappa;
     if (
-      ![rho, wallDistance, cell.u, cell.v, cell.w, this.mu_lam, this.kappa].every(Number.isFinite) ||
+      !Number.isFinite(rho) ||
+      !Number.isFinite(wallDistance) ||
+      !Number.isFinite(cell.u) ||
+      !Number.isFinite(cell.v) ||
+      !Number.isFinite(cell.w) ||
+      !Number.isFinite(muLam) ||
+      !Number.isFinite(kappa) ||
       rho <= 0 ||
       wallDistance < 0 ||
-      this.mu_lam <= 0 ||
-      this.kappa <= 0
+      muLam <= 0 ||
+      kappa <= 0
     ) {
       throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM wall treatment received an invalid flow state', {
         cellId: cell.id,
         densityKgM3: rho,
         wallDistanceM: wallDistance,
         velocityMPerS: [cell.u, cell.v, cell.w],
-        laminarViscosityPaS: this.mu_lam,
-        kappa: this.kappa
+        laminarViscosityPaS: muLam,
+        kappa
       });
     }
 
     const y = Math.max(1e-6, wallDistance);
-    const nu = this.mu_lam / rho;
+    const nu = muLam / rho;
     const tangentialSpeed = this._wallTangentialSpeed(cell, face);
     if (!Number.isFinite(nu) || nu <= 0 || !Number.isFinite(tangentialSpeed)) {
       throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM wall treatment produced invalid kinematic inputs', {
@@ -640,45 +725,37 @@ class FVMNavierStokes3D {
     }
 
     const viscousTauPerDensity = (nu * tangentialSpeed) / y;
-    const EEff = this._wallLawEffectiveConstant(cell);
-    const wallLawTerms = (uTau) => {
-      const yPlus = (y * uTau) / nu;
-      if (yPlus <= 5.0) {
-        return { yPlus, tauPerDensity: viscousTauPerDensity, derivativePerDensity: 0 };
-      }
-
-      const E = EEff || 9.8;
-      const logDenominator = Math.log(E * yPlus);
-      if (!Number.isFinite(logDenominator) || logDenominator <= 0) {
-        return { yPlus, tauPerDensity: Infinity, derivativePerDensity: -Infinity };
-      }
-      const logTauPerDensity = Math.pow((this.kappa * tangentialSpeed) / logDenominator, 2);
-      const logTauDerivativePerDensity = (-2.0 * logTauPerDensity) / (logDenominator * uTau);
-      if (yPlus >= 30.0) {
-        return {
-          yPlus,
-          tauPerDensity: logTauPerDensity,
-          derivativePerDensity: logTauDerivativePerDensity
-        };
-      }
-
-      const blend = (yPlus - 5.0) / 25.0;
-      const blendDerivative = y / (25.0 * nu);
-      return {
-        yPlus,
-        tauPerDensity: (1.0 - blend) * viscousTauPerDensity + blend * logTauPerDensity,
-        derivativePerDensity:
-          blendDerivative * (logTauPerDensity - viscousTauPerDensity) + blend * logTauDerivativePerDensity
-      };
-    };
-    const residual = (uTau) => uTau * uTau - wallLawTerms(uTau).tauPerDensity;
+    const E = this._wallLawEffectiveConstant(cell) || 9.8;
+    const yOverNu = y / nu;
+    const blendDerivFactor = y / (25.0 * nu);
+    const kappaUtan = kappa * tangentialSpeed;
 
     let lower = 0;
     let upper = Math.max(tangentialSpeed, Math.sqrt(viscousTauPerDensity));
-    let upperResidual = residual(upper);
-    for (let iteration = 0; upperResidual <= 0 && iteration < 64; iteration++) {
+    let upperResidual = NaN;
+    for (let iteration = 0; iteration <= 64; iteration++) {
+      const yp = yOverNu * upper;
+      let tauPerDensity;
+      if (yp <= 5.0) {
+        tauPerDensity = viscousTauPerDensity;
+      } else {
+        const logDenom = Math.log(E * yp);
+        if (!Number.isFinite(logDenom) || logDenom <= 0) {
+          tauPerDensity = Infinity;
+        } else {
+          const ratio = kappaUtan / logDenom;
+          const logTau = ratio * ratio;
+          if (yp >= 30.0) {
+            tauPerDensity = logTau;
+          } else {
+            const blend = (yp - 5.0) / 25.0;
+            tauPerDensity = (1.0 - blend) * viscousTauPerDensity + blend * logTau;
+          }
+        }
+      }
+      upperResidual = upper * upper - tauPerDensity;
+      if (upperResidual > 0 || iteration === 64) break;
       upper *= 2;
-      upperResidual = residual(upper);
     }
     if (!Number.isFinite(upperResidual) || upperResidual <= 0) {
       throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM wall-law friction velocity could not be bracketed', {
@@ -693,9 +770,34 @@ class FVMNavierStokes3D {
     let uTau = Math.min(Math.sqrt(viscousTauPerDensity), upper);
     let converged = false;
     for (let iteration = 0; iteration < 24; iteration++) {
-      const terms = wallLawTerms(uTau);
-      const currentResidual = uTau * uTau - terms.tauPerDensity;
-      const scale = Math.max(uTau * uTau, terms.tauPerDensity, Number.MIN_VALUE);
+      const yp = yOverNu * uTau;
+      let tauPerDensity;
+      let derivPerDensity;
+      if (yp <= 5.0) {
+        tauPerDensity = viscousTauPerDensity;
+        derivPerDensity = 0;
+      } else {
+        const logDenom = Math.log(E * yp);
+        if (!Number.isFinite(logDenom) || logDenom <= 0) {
+          tauPerDensity = Infinity;
+          derivPerDensity = -Infinity;
+        } else {
+          const ratio = kappaUtan / logDenom;
+          const logTau = ratio * ratio;
+          const logDeriv = (-2.0 * logTau) / (logDenom * uTau);
+          if (yp >= 30.0) {
+            tauPerDensity = logTau;
+            derivPerDensity = logDeriv;
+          } else {
+            const blend = (yp - 5.0) / 25.0;
+            tauPerDensity = (1.0 - blend) * viscousTauPerDensity + blend * logTau;
+            derivPerDensity = blendDerivFactor * (logTau - viscousTauPerDensity) + blend * logDeriv;
+          }
+        }
+      }
+      const uTauSq = uTau * uTau;
+      const currentResidual = uTauSq - tauPerDensity;
+      const scale = Math.max(uTauSq, tauPerDensity, Number.MIN_VALUE);
       if (Number.isFinite(currentResidual) && Math.abs(currentResidual) <= 1e-13 * scale) {
         converged = true;
         break;
@@ -704,7 +806,7 @@ class FVMNavierStokes3D {
       if (currentResidual > 0) upper = uTau;
       else lower = uTau;
 
-      const derivative = 2.0 * uTau - terms.derivativePerDensity;
+      const derivative = 2.0 * uTau - derivPerDensity;
       let next = uTau - currentResidual / derivative;
       if (!Number.isFinite(next) || next <= lower || next >= upper) next = 0.5 * (lower + upper);
       uTau = next;
@@ -712,16 +814,35 @@ class FVMNavierStokes3D {
     if (!converged) {
       for (let iteration = 0; iteration < 40; iteration++) {
         const midpoint = 0.5 * (lower + upper);
-        if (residual(midpoint) > 0) upper = midpoint;
+        const yp = yOverNu * midpoint;
+        let tauPerDensity;
+        if (yp <= 5.0) {
+          tauPerDensity = viscousTauPerDensity;
+        } else {
+          const logDenom = Math.log(E * yp);
+          if (!Number.isFinite(logDenom) || logDenom <= 0) {
+            tauPerDensity = Infinity;
+          } else {
+            const ratio = kappaUtan / logDenom;
+            const logTau = ratio * ratio;
+            if (yp >= 30.0) {
+              tauPerDensity = logTau;
+            } else {
+              const blend = (yp - 5.0) / 25.0;
+              tauPerDensity = (1.0 - blend) * viscousTauPerDensity + blend * logTau;
+            }
+          }
+        }
+        if (midpoint * midpoint - tauPerDensity > 0) upper = midpoint;
         else lower = midpoint;
       }
       uTau = 0.5 * (lower + upper);
     }
 
-    const { yPlus } = wallLawTerms(uTau);
+    const yPlus = yOverNu * uTau;
     const tauW = rho * uTau * uTau;
     const regime = yPlus <= 5.0 ? 'viscous_sublayer' : yPlus <= 30.0 ? 'buffer_layer' : 'log_law';
-    if (![uTau, yPlus, tauW].every(Number.isFinite) || uTau <= 0 || tauW < 0) {
+    if (!Number.isFinite(uTau) || !Number.isFinite(yPlus) || !Number.isFinite(tauW) || uTau <= 0 || tauW < 0) {
       throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM wall-law solve produced an invalid friction state', {
         cellId: cell.id,
         frictionVelocityMPerS: uTau,
@@ -754,27 +875,20 @@ class FVMNavierStokes3D {
   _wallFrictionStateAllYPlus(cell, y, nu, tangentialSpeed) {
     const rho = cell.rho;
     const kappa = this.kappa;
-    const blendUPlus = (yp) => {
-      const a = Math.exp(-yp / 11.0);
-      const b = Math.exp(-0.33 * yp);
-      return (1.0 / kappa) * Math.log(1.0 + kappa * yp) + 7.8 * (1.0 - a - (yp / 11.0) * b);
-    };
-    const blendUDeriv = (yp) => {
-      const a = Math.exp(-yp / 11.0);
-      const b = Math.exp(-0.33 * yp);
-      return 1.0 / (1.0 + kappa * yp) + 7.8 * ((a - b) / 11.0 + 0.33 * (yp / 11.0) * b);
-    };
-    const residual = (uTau) => {
-      const yp = (y * uTau) / nu;
-      return uTau * blendUPlus(yp) - tangentialSpeed;
-    };
+    const invKappa = 1.0 / kappa;
+    const yOverNu = y / nu;
 
     let lower = 0;
     let upper = Math.max(tangentialSpeed, Math.sqrt((nu * tangentialSpeed) / y));
-    let upperResidual = residual(upper);
-    for (let iteration = 0; upperResidual <= 0 && iteration < 64; iteration++) {
+    let upperResidual = NaN;
+    for (let iteration = 0; iteration <= 64; iteration++) {
+      const yp = yOverNu * upper;
+      const a = Math.exp(-yp / 11.0);
+      const b = Math.exp(-0.33 * yp);
+      const uPlus = invKappa * Math.log(1.0 + kappa * yp) + 7.8 * (1.0 - a - (yp / 11.0) * b);
+      upperResidual = upper * uPlus - tangentialSpeed;
+      if (upperResidual > 0 || iteration === 64) break;
       upper *= 2;
-      upperResidual = residual(upper);
     }
     if (!Number.isFinite(upperResidual) || upperResidual <= 0) {
       throw new OmniError(
@@ -793,10 +907,15 @@ class FVMNavierStokes3D {
     let uTau = Math.min(Math.sqrt((nu * tangentialSpeed) / y), upper);
     let converged = false;
     for (let iteration = 0; iteration < 30; iteration++) {
-      const currentResidual = residual(uTau);
+      const yp = yOverNu * uTau;
+      const a = Math.exp(-yp / 11.0);
+      const b = Math.exp(-0.33 * yp);
+      const ypDiv11 = yp / 11.0;
+      const uPlus = invKappa * Math.log(1.0 + kappa * yp) + 7.8 * (1.0 - a - ypDiv11 * b);
+      const currentResidual = uTau * uPlus - tangentialSpeed;
       const scale = Math.max(
         tangentialSpeed,
-        uTau * Math.abs(uTau) > 0 ? uTau * blendUPlus((y * uTau) / nu) : 0,
+        uTau * Math.abs(uTau) > 0 ? uTau * uPlus : 0,
         Number.MIN_VALUE
       );
       if (Number.isFinite(currentResidual) && Math.abs(currentResidual) <= 1e-12 * scale) {
@@ -805,8 +924,8 @@ class FVMNavierStokes3D {
       }
       if (currentResidual > 0) upper = uTau;
       else lower = uTau;
-      const yp = (y * uTau) / nu;
-      const derivative = blendUPlus(yp) + uTau * blendUDeriv(yp) * (y / nu);
+      const uDeriv = 1.0 / (1.0 + kappa * yp) + 7.8 * ((a - b) / 11.0 + 0.33 * ypDiv11 * b);
+      const derivative = uPlus + uTau * uDeriv * yOverNu;
       let next = uTau - currentResidual / derivative;
       if (!Number.isFinite(next) || next <= lower || next >= upper) next = 0.5 * (lower + upper);
       uTau = next;
@@ -814,18 +933,34 @@ class FVMNavierStokes3D {
     if (!converged) {
       for (let iteration = 0; iteration < 60; iteration++) {
         const midpoint = 0.5 * (lower + upper);
-        if (residual(midpoint) > 0) upper = midpoint;
+        const yp = yOverNu * midpoint;
+        const a = Math.exp(-yp / 11.0);
+        const b = Math.exp(-0.33 * yp);
+        const uPlus = invKappa * Math.log(1.0 + kappa * yp) + 7.8 * (1.0 - a - (yp / 11.0) * b);
+        if (midpoint * uPlus - tangentialSpeed > 0) upper = midpoint;
         else lower = midpoint;
       }
       uTau = 0.5 * (lower + upper);
     }
 
-    const yPlus = (y * uTau) / nu;
+    const yPlus = yOverNu * uTau;
     const tauW = rho * uTau * uTau;
-    const uPlus = blendUPlus(yPlus);
-    const dTauDu = (rho * 2.0 * uTau) / (uPlus + yPlus * blendUDeriv(yPlus));
+    const a = Math.exp(-yPlus / 11.0);
+    const b = Math.exp(-0.33 * yPlus);
+    const yPlusDiv11 = yPlus / 11.0;
+    const uPlus = invKappa * Math.log(1.0 + kappa * yPlus) + 7.8 * (1.0 - a - yPlusDiv11 * b);
+    const uDeriv = 1.0 / (1.0 + kappa * yPlus) + 7.8 * ((a - b) / 11.0 + 0.33 * yPlusDiv11 * b);
+    const dTauDu = (rho * 2.0 * uTau) / (uPlus + yPlus * uDeriv);
     const regime = yPlus <= 5.0 ? 'viscous_sublayer' : yPlus <= 30.0 ? 'buffer_layer' : 'log_law';
-    if (![uTau, yPlus, tauW, dTauDu].every(Number.isFinite) || uTau <= 0 || tauW < 0 || !(dTauDu > 0)) {
+    if (
+      !Number.isFinite(uTau) ||
+      !Number.isFinite(yPlus) ||
+      !Number.isFinite(tauW) ||
+      !Number.isFinite(dTauDu) ||
+      uTau <= 0 ||
+      tauW < 0 ||
+      !(dTauDu > 0)
+    ) {
       throw new OmniError(
         OmniErrorCode.NUMERICAL_FAILURE,
         'FVM all-y+ wall-law solve produced an invalid friction state',
@@ -842,22 +977,48 @@ class FVMNavierStokes3D {
   }
 
   /**
+   * Advances the monotonic wall-cache token and arms the per-substep cache.
+   */
+  _armWallCache() {
+    this._wallStepToken++;
+    if (this._wallStepToken >= 0x7fffffff) {
+      this._wallStepToken = 1;
+      if (this._wallCacheToken) this._wallCacheToken.fill(0);
+    }
+    this._wallCacheArmed = true;
+  }
+
+  /**
    * Wall-friction state with per-substep caching. When step() has armed the
-   * cache (this._wallCacheActive), the first solve per wall cell within the
+   * cache (this._wallCacheArmed), the first solve per wall cell within the
    * substep is reused by all subsequent consumers; otherwise a fresh solve is
    * performed (identical to the uncached behavior).
    */
   _wallFrictionCached(cell, face = null) {
-    const token = this._wallStepToken;
-    if (token === 0 || !this._wallCache) {
+    if (!this._wallCacheArmed) {
       return this._wallFrictionState(cell, face);
     }
-    const entry = this._wallCache.get(cell.id);
-    if (entry && entry.token === token) {
-      return entry.state;
+    const token = this._wallStepToken;
+    const id = cell.id;
+    let tokens = this._wallCacheToken;
+    let states = this._wallCacheState;
+    const needed = Math.max(this.cells.length, id + 1);
+    if (!tokens || tokens.length < needed) {
+      const nextTokens = new Int32Array(needed);
+      const nextStates = new Array(needed);
+      if (tokens) {
+        nextTokens.set(tokens);
+        for (let i = 0; i < states.length; i++) nextStates[i] = states[i];
+      }
+      this._wallCacheToken = tokens = nextTokens;
+      this._wallCacheState = states = nextStates;
+    }
+    if (tokens[id] === token) {
+      return states[id];
     }
     const state = this._wallFrictionState(cell, face);
-    this._wallCache.set(cell.id, { token, state });
+    tokens[id] = token;
+    states[id] = state;
     return state;
   }
 
@@ -916,10 +1077,12 @@ class FVMNavierStokes3D {
    * value participates in the wall-adjacent cell gradient).
    */
   computeGradients() {
+    this._ensureFaceCaches();
     const cells = this.cells;
-    const faces = this.faces;
+    const nCells = cells.length;
 
-    for (const c of cells) {
+    for (let i = 0; i < nCells; i++) {
+      const c = cells[i];
       c.gradU.x = 0;
       c.gradU.y = 0;
       c.gradU.z = 0;
@@ -937,100 +1100,121 @@ class FVMNavierStokes3D {
       c.gradOmega.z = 0;
     }
 
-    for (const f of faces) {
-      const o = cells[f.ownerId];
+    const interiorFaces = this._interiorFaces;
+    const nInt = interiorFaces.length;
+    for (let i = 0; i < nInt; i++) {
+      const f = interiorFaces[i];
+      const o = f._owner;
+      const n = f._neighbor;
       const ax = f.aAx;
       const ay = f.aAy;
       const az = f.aAz;
 
-      if (f.neighborId >= 0) {
-        const n = cells[f.neighborId];
-        const uf = 0.5 * (o.u + n.u);
-        const vf = 0.5 * (o.v + n.v);
-        const wf = 0.5 * (o.w + n.w);
-        const kf = 0.5 * (o.k + n.k);
-        const of_ = 0.5 * (o.omega + n.omega);
+      const uf = 0.5 * (o.u + n.u);
+      const vf = 0.5 * (o.v + n.v);
+      const wf = 0.5 * (o.w + n.w);
+      const kf = 0.5 * (o.k + n.k);
+      const of_ = 0.5 * (o.omega + n.omega);
 
-        const gx = uf * ax;
-        const gy = uf * ay;
-        const gz = uf * az;
-        o.gradU.x += gx;
-        o.gradU.y += gy;
-        o.gradU.z += gz;
-        n.gradU.x -= gx;
-        n.gradU.y -= gy;
-        n.gradU.z -= gz;
+      const gx = uf * ax;
+      const gy = uf * ay;
+      const gz = uf * az;
+      o.gradU.x += gx;
+      o.gradU.y += gy;
+      o.gradU.z += gz;
+      n.gradU.x -= gx;
+      n.gradU.y -= gy;
+      n.gradU.z -= gz;
 
-        const vx = vf * ax;
-        const vy = vf * ay;
-        const vz = vf * az;
-        o.gradV.x += vx;
-        o.gradV.y += vy;
-        o.gradV.z += vz;
-        n.gradV.x -= vx;
-        n.gradV.y -= vy;
-        n.gradV.z -= vz;
+      const vx = vf * ax;
+      const vy = vf * ay;
+      const vz = vf * az;
+      o.gradV.x += vx;
+      o.gradV.y += vy;
+      o.gradV.z += vz;
+      n.gradV.x -= vx;
+      n.gradV.y -= vy;
+      n.gradV.z -= vz;
 
-        const wx = wf * ax;
-        const wy = wf * ay;
-        const wz = wf * az;
-        o.gradW.x += wx;
-        o.gradW.y += wy;
-        o.gradW.z += wz;
-        n.gradW.x -= wx;
-        n.gradW.y -= wy;
-        n.gradW.z -= wz;
+      const wx = wf * ax;
+      const wy = wf * ay;
+      const wz = wf * az;
+      o.gradW.x += wx;
+      o.gradW.y += wy;
+      o.gradW.z += wz;
+      n.gradW.x -= wx;
+      n.gradW.y -= wy;
+      n.gradW.z -= wz;
 
-        const kx = kf * ax;
-        const ky = kf * ay;
-        const kz = kf * az;
-        o.gradK.x += kx;
-        o.gradK.y += ky;
-        o.gradK.z += kz;
-        n.gradK.x -= kx;
-        n.gradK.y -= ky;
-        n.gradK.z -= kz;
+      const kx = kf * ax;
+      const ky = kf * ay;
+      const kz = kf * az;
+      o.gradK.x += kx;
+      o.gradK.y += ky;
+      o.gradK.z += kz;
+      n.gradK.x -= kx;
+      n.gradK.y -= ky;
+      n.gradK.z -= kz;
 
-        const ox = of_ * ax;
-        const oy = of_ * ay;
-        const oz = of_ * az;
-        o.gradOmega.x += ox;
-        o.gradOmega.y += oy;
-        o.gradOmega.z += oz;
-        n.gradOmega.x -= ox;
-        n.gradOmega.y -= oy;
-        n.gradOmega.z -= oz;
-      } else {
-        // Boundary face. Zero-gradient ghost except walls (Dirichlet k=0,
-        // omega=omega_wall) so gradients near the wall feel the wall BCs.
-        let kf = o.k;
-        let of_ = o.omega;
-        if (f.boundaryType === 'wall') {
-          kf = 0;
-          of_ = this.wallOmega(o);
-        }
-        const uf = o.u;
-        const vf = o.v;
-        const wf = o.w;
-        o.gradU.x += uf * ax;
-        o.gradU.y += uf * ay;
-        o.gradU.z += uf * az;
-        o.gradV.x += vf * ax;
-        o.gradV.y += vf * ay;
-        o.gradV.z += vf * az;
-        o.gradW.x += wf * ax;
-        o.gradW.y += wf * ay;
-        o.gradW.z += wf * az;
-        o.gradK.x += kf * ax;
-        o.gradK.y += kf * ay;
-        o.gradK.z += kf * az;
-        o.gradOmega.x += of_ * ax;
-        o.gradOmega.y += of_ * ay;
-        o.gradOmega.z += of_ * az;
-      }
+      const ox = of_ * ax;
+      const oy = of_ * ay;
+      const oz = of_ * az;
+      o.gradOmega.x += ox;
+      o.gradOmega.y += oy;
+      o.gradOmega.z += oz;
+      n.gradOmega.x -= ox;
+      n.gradOmega.y -= oy;
+      n.gradOmega.z -= oz;
     }
 
-    for (const c of cells) {
+    const wallFaces = this._wallFaces;
+    for (let i = 0; i < wallFaces.length; i++) {
+      const f = wallFaces[i];
+      const o = f._owner;
+      const ax = f.aAx;
+      const ay = f.aAy;
+      const az = f.aAz;
+      const of_ = this.wallOmega(o);
+      o.gradU.x += o.u * ax;
+      o.gradU.y += o.u * ay;
+      o.gradU.z += o.u * az;
+      o.gradV.x += o.v * ax;
+      o.gradV.y += o.v * ay;
+      o.gradV.z += o.v * az;
+      o.gradW.x += o.w * ax;
+      o.gradW.y += o.w * ay;
+      o.gradW.z += o.w * az;
+      o.gradOmega.x += of_ * ax;
+      o.gradOmega.y += of_ * ay;
+      o.gradOmega.z += of_ * az;
+    }
+
+    const nonWallFaces = this._nonWallBoundaryFaces;
+    for (let i = 0; i < nonWallFaces.length; i++) {
+      const f = nonWallFaces[i];
+      const o = f._owner;
+      const ax = f.aAx;
+      const ay = f.aAy;
+      const az = f.aAz;
+      o.gradU.x += o.u * ax;
+      o.gradU.y += o.u * ay;
+      o.gradU.z += o.u * az;
+      o.gradV.x += o.v * ax;
+      o.gradV.y += o.v * ay;
+      o.gradV.z += o.v * az;
+      o.gradW.x += o.w * ax;
+      o.gradW.y += o.w * ay;
+      o.gradW.z += o.w * az;
+      o.gradK.x += o.k * ax;
+      o.gradK.y += o.k * ay;
+      o.gradK.z += o.k * az;
+      o.gradOmega.x += o.omega * ax;
+      o.gradOmega.y += o.omega * ay;
+      o.gradOmega.z += o.omega * az;
+    }
+
+    for (let i = 0; i < nCells; i++) {
+      const c = cells[i];
       const invV = 1.0 / Math.max(1e-12, c.volume);
       c.gradU.x *= invV;
       c.gradU.y *= invV;
@@ -1081,9 +1265,19 @@ class FVMNavierStokes3D {
    */
   prepareSSTTurbulence() {
     const cells = this.cells;
-    for (const c of cells) {
+    const nCells = cells.length;
+    for (let i = 0; i < nCells; i++) {
+      const c = cells[i];
       if (
-        ![c.u, c.v, c.w, c.p, c.rho, c.k, c.omega, c.nut, c.volume].every(Number.isFinite) ||
+        !Number.isFinite(c.u) ||
+        !Number.isFinite(c.v) ||
+        !Number.isFinite(c.w) ||
+        !Number.isFinite(c.p) ||
+        !Number.isFinite(c.rho) ||
+        !Number.isFinite(c.k) ||
+        !Number.isFinite(c.omega) ||
+        !Number.isFinite(c.nut) ||
+        !Number.isFinite(c.volume) ||
         c.rho <= 0 ||
         c.k <= 0 ||
         c.omega <= 0 ||
@@ -1101,12 +1295,28 @@ class FVMNavierStokes3D {
     }
     this.computeGradients();
 
+    const muLam = this.mu_lam;
+    const sigmaW2 = this.sigma_w2;
+    const twoSigmaW2 = 2.0 * sigmaW2;
+    const fourSigmaW2 = 4.0 * sigmaW2;
+    const betaStar = this.beta_star;
+    const a1 = this.a1;
+    const kappa = this.kappa;
+    const beta1 = this.beta1;
+    const beta2 = this.beta2;
+    const gamma1 = this.gamma1;
+    const gamma2 = this.gamma2;
+
     // Pass 1: closure (F1/F2, nu_t), production/dissipation sources.
-    for (const c of cells) {
-      const nu = this.mu_lam / c.rho;
+    for (let i = 0; i < nCells; i++) {
+      const c = cells[i];
+      const nu = muLam / c.rho;
       const y = Math.max(1e-6, c.wallDistance);
+      const invY = 1.0 / y;
+      const invY2 = invY * invY;
       const k = c.k;
       const om = c.omega;
+      const invOm = 1.0 / om;
 
       // Strain-rate magnitude from the actual velocity gradients.
       const Sxx = c.gradU.x;
@@ -1119,30 +1329,26 @@ class FVMNavierStokes3D {
       const sMag = Math.sqrt(sMag2);
 
       const dotGrad = c.gradK.x * c.gradOmega.x + c.gradK.y * c.gradOmega.y + c.gradK.z * c.gradOmega.z;
-      const cdKw = Math.max(2.0 * this.sigma_w2 * (1.0 / om) * dotGrad, 1e-10);
+      const cdKw = Math.max(twoSigmaW2 * invOm * dotGrad, 1e-10);
 
-      const term1 = Math.sqrt(k) / (this.beta_star * om * y);
-      const term2 = (500.0 * nu) / (y * y * om);
-      const arg1 = Math.min(Math.max(term1, term2), (4.0 * this.sigma_w2 * k) / (cdKw * y * y));
-      const F1 = Math.tanh(Math.pow(arg1, 4));
+      const term1 = Math.sqrt(k) / (betaStar * om * y);
+      const term2 = (500.0 * nu * invY2) * invOm;
+      const arg1 = Math.min(Math.max(term1, term2), (fourSigmaW2 * k * invY2) / cdKw);
+      const arg1Sq = arg1 * arg1;
+      const F1 = Math.tanh(arg1Sq * arg1Sq);
       const arg2 = Math.max(2.0 * term1, term2);
-      const F2 = Math.tanh(Math.pow(arg2, 2));
+      const F2 = Math.tanh(arg2 * arg2);
 
-      const denom = Math.max(this.a1 * om, sMag * F2);
-      let nut = (this.a1 * k) / (denom || 1e-6);
-      // High-Re wall function: in the wall-adjacent cell with its center
-      // outside the viscous sublayer, the eddy viscosity is pinned to the
-      // equilibrium log-layer value nu_t = kappa * u_tau * y (standard wall
-      // function for momentum; ensures the wall shear and the first-cell
-      // velocity are consistent with the log law).
+      const denom = Math.max(a1 * om, sMag * F2);
+      let nut = (a1 * k) / (denom || 1e-6);
       if (c._hasWallFace) {
         const uTau = this.estimateUTau(c);
         if ((y * uTau) / nu > 11.0) {
-          nut = this.kappa * uTau * y;
+          nut = kappa * uTau * y;
         }
       }
       c.nut = Math.min(1.0, nut);
-      if (![c.nut, sMag, F1, F2].every(Number.isFinite) || c.nut < 0) {
+      if (!Number.isFinite(c.nut) || !Number.isFinite(sMag) || !Number.isFinite(F1) || !Number.isFinite(F2) || c.nut < 0) {
         throw new OmniError(
           OmniErrorCode.NUMERICAL_FAILURE,
           'FVM SST closure produced a non-finite or negative state',
@@ -1157,23 +1363,16 @@ class FVMNavierStokes3D {
       }
 
       let pk = nut * sMag2;
-      const dk = this.beta_star * k * om;
+      const dk = betaStar * k * om;
       if (pk > 10.0 * dk) pk = 10.0 * dk; // standard production limiter P_k <= 10 D_k
 
-      const beta = F1 * this.beta1 + (1.0 - F1) * this.beta2;
-      const gamma = F1 * this.gamma1 + (1.0 - F1) * this.gamma2;
+      const oneMinusF1 = 1.0 - F1;
+      const beta = F1 * beta1 + oneMinusF1 * beta2;
+      const gamma = F1 * gamma1 + oneMinusF1 * gamma2;
       let pOm = gamma * sMag2;
       const dOm = beta * om * om;
-      // Standard SST production limiter applied to the omega equation as well:
-      // P_omega <= 10 D_omega. Without it, an over-shoot of the strain-rate
-      // magnitude (e.g. in the developing wall layer) runs the explicit omega
-      // update away to non-finite values.
       if (pOm > 10.0 * dOm) pOm = 10.0 * dOm;
-      // SST cross-diffusion. In the explicit integration the negative part is
-      // clipped (positivity-preserving treatment): unclipped, a negative CD
-      // can collapse omega to its lower bound in the freestream, which drives
-      // the eddy viscosity to nonphysical values.
-      const cd = Math.max(2.0 * (1.0 - F1) * this.sigma_w2 * (1.0 / om) * dotGrad, 0.0);
+      const cd = Math.max(twoSigmaW2 * oneMinusF1 * invOm * dotGrad, 0.0);
 
       c._pk = pk;
       c._dk = dk;
@@ -1192,92 +1391,114 @@ class FVMNavierStokes3D {
     if (!Number.isFinite(dt) || dt <= 0) {
       throw new OmniError(OmniErrorCode.INVALID_INPUT, 'FVM SST update requires a positive finite time step');
     }
+    this._ensureFaceCaches();
     const cells = this.cells;
+    const nCells = cells.length;
     if (!prepared) this.prepareSSTTurbulence();
 
+    const muLam = this.mu_lam;
+    const sigmaK1 = this.sigma_k1;
+    const sigmaK2 = this.sigma_k2;
+    const sigmaW1 = this.sigma_w1;
+    const sigmaW2 = this.sigma_w2;
+    const betaStar = this.beta_star;
+    const sqrtBetaStar = Math.sqrt(betaStar);
+    const kappa = this.kappa;
+    const projUn = this.projection && this._projUn ? this._projUn : null;
+    const kIn = this.getKInlet();
+    const omIn = this.getOmegaInlet();
+    const lastInletV = this.lastInletVelocity;
+
     // Pass 2: face fluxes (upwind convection + central-difference diffusion).
-    for (const f of this.faces) {
-      const o = cells[f.ownerId];
-      const nuO = this.mu_lam / Math.max(1e-9, o.rho);
-
-      if (f.neighborId >= 0) {
-        const n = cells[f.neighborId];
-        const un =
-          this.projection && this._projUn
-            ? this._projUn[f.id]
-            : 0.5 * ((o.u + n.u) * f.normal.x + (o.v + n.v) * f.normal.y + (o.w + n.w) * f.normal.z);
-        let kUp, omUp;
-        if (un >= 0) {
-          kUp = o.k;
-          omUp = o.omega;
-        } else {
-          kUp = n.k;
-          omUp = n.omega;
-        }
-        // Kinematic transport form (incompressible limit): the k/omega
-        // production, dissipation and diffusion terms are kinematic, so the
-        // convective flux is un * phi * A (density is not carried).
-        const convK = un * kUp * f.area;
-        const convOm = un * omUp * f.area;
-
-        const dist = f.dist || 1e-6;
-        const f1Face = 0.5 * (o._f1 + n._f1);
-        const sigmaK = f1Face * this.sigma_k1 + (1.0 - f1Face) * this.sigma_k2;
-        const sigmaW = f1Face * this.sigma_w1 + (1.0 - f1Face) * this.sigma_w2;
-        const nutFace = 0.5 * (o.nut + n.nut);
-        const gammaK = nuO + sigmaK * nutFace;
-        const gammaW = nuO + sigmaW * nutFace;
-        const diffK = gammaK * ((n.k - o.k) / dist) * f.area;
-        const diffOm = gammaW * ((n.omega - o.omega) / dist) * f.area;
-
-        // F is the total flux leaving the owner through the face (convective
-        // upwind + diffusive central difference), matching the momentum face
-        // loop convention: res(owner) -= flux, res(neighbor) += flux.
-        const fluxK = convK - diffK;
-        const fluxOm = convOm - diffOm;
-        o.resK -= fluxK;
-        n.resK += fluxK;
-        o.resOmega -= fluxOm;
-        n.resOmega += fluxOm;
-      } else if (f.boundaryType === 'inlet') {
-        // Inlet: prescribed k/omega are advected into the domain (source).
-        const kIn = this.getKInlet();
-        const omIn = this.getOmegaInlet();
-        const un = this.lastInletVelocity * f.normal.x;
-        o.resK += un * kIn * f.area;
-        o.resOmega += un * omIn * f.area;
-      } else if (f.boundaryType === 'outlet') {
-        // Outlet: outflow convection (owner loses k/omega), zero-gradient diffusion.
-        const un = o.u * f.normal.x + o.v * f.normal.y + o.w * f.normal.z;
-        o.resK -= un * o.k * f.area;
-        o.resOmega -= un * o.omega * f.area;
-      } else if (f.boundaryType === 'wall') {
-        // Wall: convective flux (small) plus diffusive flux toward the wall
-        // Dirichlet values (k_wall = 0, omega_wall = automatic wall treatment).
-        const un = o.u * f.normal.x + o.v * f.normal.y + o.w * f.normal.z;
-        const y = Math.max(1e-6, o.wallDistance);
-        const omegaWall = this.wallOmega(o);
-        const sigmaK = o._f1 * this.sigma_k1 + (1.0 - o._f1) * this.sigma_k2;
-        const sigmaW = o._f1 * this.sigma_w1 + (1.0 - o._f1) * this.sigma_w2;
-        const gammaK = nuO + sigmaK * o.nut;
-        const gammaW = nuO + sigmaW * o.nut;
-        const fluxK = un * o.k * f.area - gammaK * ((0 - o.k) / y) * f.area;
-        const fluxOm = un * o.omega * f.area - gammaW * ((omegaWall - o.omega) / y) * f.area;
-        o.resK -= fluxK;
-        o.resOmega -= fluxOm;
+    const interiorFaces = this._interiorFaces;
+    const nInt = interiorFaces.length;
+    for (let i = 0; i < nInt; i++) {
+      const f = interiorFaces[i];
+      const o = f._owner;
+      const n = f._neighbor;
+      const nuO = muLam / Math.max(1e-9, o.rho);
+      const area = f.area;
+      const un = projUn
+        ? projUn[f.id]
+        : 0.5 * ((o.u + n.u) * f.normal.x + (o.v + n.v) * f.normal.y + (o.w + n.w) * f.normal.z);
+      let kUp;
+      let omUp;
+      if (un >= 0) {
+        kUp = o.k;
+        omUp = o.omega;
+      } else {
+        kUp = n.k;
+        omUp = n.omega;
       }
-      // symmetry: zero-flux, nothing to add.
+      const unArea = un * area;
+      const convK = unArea * kUp;
+      const convOm = unArea * omUp;
+
+      const dist = f.dist || 1e-6;
+      const f1Face = 0.5 * (o._f1 + n._f1);
+      const oneMinusF1 = 1.0 - f1Face;
+      const sigmaK = f1Face * sigmaK1 + oneMinusF1 * sigmaK2;
+      const sigmaW = f1Face * sigmaW1 + oneMinusF1 * sigmaW2;
+      const nutFace = 0.5 * (o.nut + n.nut);
+      const gammaK = nuO + sigmaK * nutFace;
+      const gammaW = nuO + sigmaW * nutFace;
+      const areaOverDist = area / dist;
+      const diffK = gammaK * (n.k - o.k) * areaOverDist;
+      const diffOm = gammaW * (n.omega - o.omega) * areaOverDist;
+
+      const fluxK = convK - diffK;
+      const fluxOm = convOm - diffOm;
+      o.resK -= fluxK;
+      n.resK += fluxK;
+      o.resOmega -= fluxOm;
+      n.resOmega += fluxOm;
+    }
+
+    const inletFaces = this._inletFaces;
+    for (let i = 0; i < inletFaces.length; i++) {
+      const f = inletFaces[i];
+      const o = f._owner;
+      const un = lastInletV * f.normal.x;
+      const unArea = un * f.area;
+      o.resK += unArea * kIn;
+      o.resOmega += unArea * omIn;
+    }
+
+    const outletFaces = this._outletFaces;
+    for (let i = 0; i < outletFaces.length; i++) {
+      const f = outletFaces[i];
+      const o = f._owner;
+      const un = o.u * f.normal.x + o.v * f.normal.y + o.w * f.normal.z;
+      const unArea = un * f.area;
+      o.resK -= unArea * o.k;
+      o.resOmega -= unArea * o.omega;
+    }
+
+    const wallFaces = this._wallFaces;
+    for (let i = 0; i < wallFaces.length; i++) {
+      const f = wallFaces[i];
+      const o = f._owner;
+      const nuO = muLam / Math.max(1e-9, o.rho);
+      const un = o.u * f.normal.x + o.v * f.normal.y + o.w * f.normal.z;
+      const y = Math.max(1e-6, o.wallDistance);
+      const omegaWall = this.wallOmega(o);
+      const oneMinusF1 = 1.0 - o._f1;
+      const sigmaK = o._f1 * sigmaK1 + oneMinusF1 * sigmaK2;
+      const sigmaW = o._f1 * sigmaW1 + oneMinusF1 * sigmaW2;
+      const gammaK = nuO + sigmaK * o.nut;
+      const gammaW = nuO + sigmaW * o.nut;
+      const area = f.area;
+      const areaOverY = area / y;
+      const fluxK = un * o.k * area - gammaK * (0 - o.k) * areaOverY;
+      const fluxOm = un * o.omega * area - gammaW * (omegaWall - o.omega) * areaOverY;
+      o.resK -= fluxK;
+      o.resOmega -= fluxOm;
     }
 
     // Pass 3: update with the momentum substep dt.
-    // The dissipation (sink) terms are integrated semi-implicitly (backward
-    // Euler closed-form for the k/omega sinks), which is standard practice for
-    // k-omega-type models and removes the explicit stiffness that otherwise
-    // drives wall-adjacent k/omega to non-finite values.
-    for (const c of cells) {
-      // In local time-stepping mode each cell advances with its own dt
-      // (perCellDt indexed by cell id); otherwise the single global dt is
-      // used for every cell (legacy behavior).
+    for (let i = 0; i < nCells; i++) {
+      const c = cells[i];
+      const invVol = 1.0 / c.volume;
       let dtc = perCellDt ? perCellDt[c.id] : dt;
       if (!Number.isFinite(dtc) || dtc <= 0) {
         throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM SST update received an invalid per-cell time step', {
@@ -1285,20 +1506,13 @@ class FVMNavierStokes3D {
           dtS: dtc
         });
       }
+      const kSource = c.resK * invVol + c._pk;
+      const omSource = c.resOmega * invVol + c._pOm + c._cd;
       if (perCellDt) {
-        // Stability-preserving local time-step clamp for the explicit
-        // k/omega sources and fluxes: the cell's turbulence step is reduced
-        // so the explicit numerator changes k/omega by at most ~50% of their
-        // current value in one step (standard explicit source/transport
-        // stability; positivity follows). This only slows the pseudo-time
-        // advancement of stiff turbulence states; it does not alter the
-        // steady-state fixed point or the model constants.
-        const kRate = c.resK / c.volume + c._pk;
-        const omRate = c.resOmega / c.volume + c._pOm + c._cd;
-        if (kRate < 0) dtc = Math.min(dtc, (0.5 * c.k) / -kRate);
-        if (kRate > 0) dtc = Math.min(dtc, (0.5 * c.k) / kRate);
-        if (omRate < 0) dtc = Math.min(dtc, (0.5 * c.omega) / -omRate);
-        if (omRate > 0) dtc = Math.min(dtc, (0.5 * c.omega) / omRate);
+        if (kSource < 0) dtc = Math.min(dtc, (0.5 * c.k) / -kSource);
+        else if (kSource > 0) dtc = Math.min(dtc, (0.5 * c.k) / kSource);
+        if (omSource < 0) dtc = Math.min(dtc, (0.5 * c.omega) / -omSource);
+        else if (omSource > 0) dtc = Math.min(dtc, (0.5 * c.omega) / omSource);
         if (!Number.isFinite(dtc) || dtc <= 0) {
           throw new OmniError(
             OmniErrorCode.NUMERICAL_FAILURE,
@@ -1309,14 +1523,9 @@ class FVMNavierStokes3D {
       }
       const kOld = c.k;
       const omOld = c.omega;
-      const kNum = kOld + dtc * (c.resK / c.volume + c._pk);
-      const omNum = omOld + dtc * (c.resOmega / c.volume + c._pOm + c._cd);
-      let kNew = kNum / (1.0 + dtc * (this.beta_star * omOld));
-      // The omega sink D_omega = beta omega^2 is linearized in the implicit
-      // factor about the old state: (1 + dt beta omega_old) omega_new. Using
-      // the quadratic sink value itself in the denominator would
-      // over-stabilize large omega (collapsing it to the floor) and
-      // under-stabilize small omega.
+      const kNum = kOld + dtc * kSource;
+      const omNum = omOld + dtc * omSource;
+      let kNew = kNum / (1.0 + dtc * (betaStar * omOld));
       let omNew = omNum / (1.0 + dtc * c._dOmLin);
       if (!Number.isFinite(kNew) || !Number.isFinite(omNew)) {
         throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM SST update produced a non-finite turbulence state', {
@@ -1326,15 +1535,11 @@ class FVMNavierStokes3D {
         });
       }
       if (c._hasWallFace) {
-        // Automatic wall treatment: when the first cell center lies outside the
-        // viscous sublayer (y+ > 11) the wall-adjacent k/omega are pinned to the
-        // high-Re (log-layer) wall-function values, as is standard for wall
-        // functions; otherwise the omega floor from the low-Re formula applies.
-        const nu = this.mu_lam / Math.max(1e-9, c.rho);
+        const nu = muLam / Math.max(1e-9, c.rho);
         const uTau = this.estimateUTau(c);
         if ((c.wallDistance * uTau) / nu > 11.0) {
-          kNew = (uTau * uTau) / Math.sqrt(this.beta_star);
-          omNew = uTau / (Math.sqrt(this.beta_star) * this.kappa * c.wallDistance);
+          kNew = (uTau * uTau) / sqrtBetaStar;
+          omNew = uTau / (sqrtBetaStar * kappa * c.wallDistance);
         } else {
           const w = this.wallOmega(c);
           if (omNew < w) omNew = w;
@@ -1354,8 +1559,8 @@ class FVMNavierStokes3D {
       c.k = kNew;
       c.omega = omNew;
       if (c._hasInletFace) {
-        c.k = this.getKInlet();
-        c.omega = this.getOmegaInlet();
+        c.k = kIn;
+        c.omega = omIn;
         if (!Number.isFinite(c.k) || !Number.isFinite(c.omega) || c.k <= 0 || c.omega <= 0) {
           throw new OmniError(OmniErrorCode.INVALID_INPUT, 'FVM inlet turbulence inputs must be positive and finite', {
             cellId: c.id,
@@ -1647,66 +1852,78 @@ class FVMNavierStokes3D {
    * single maximum.
    */
   _fillDiffusionRates(rateArr) {
-    for (const face of this.faces) {
-      const owner = this.cells[face.ownerId];
-      if (face.neighborId >= 0) {
-        const neighbor = this.cells[face.neighborId];
-        const distance = face.dist;
-        if (!Number.isFinite(distance) || distance <= 0) {
-          throw new OmniError(
-            OmniErrorCode.NUMERICAL_FAILURE,
-            'FVM diffusion stability estimate found invalid face spacing',
-            {
-              faceId: face.id,
-              distanceM: distance
-            }
-          );
-        }
-        const nutOwner = owner.nut;
-        const nutNeighbor = neighbor.nut;
-        if (![nutOwner, nutNeighbor].every(Number.isFinite) || nutOwner < 0 || nutNeighbor < 0) {
-          throw new OmniError(
-            OmniErrorCode.NUMERICAL_FAILURE,
-            'FVM diffusion stability estimate found invalid eddy viscosity',
-            {
-              faceId: face.id,
-              ownerNutM2PerS: nutOwner,
-              neighborNutM2PerS: nutNeighbor
-            }
-          );
-        }
+    this._ensureFaceCaches();
+    const muLam = this.mu_lam;
+    const spongeLen = this.outflowSpongeLength;
+    const hasSponge = spongeLen > 0;
+    const spongeStart = this._lx - spongeLen;
+    const spongeStrength = this.outflowSpongeStrength;
 
-        let spongeFactor = 1.0;
-        if (this.outflowSpongeLength > 0) {
-          const xIn = face.centroid.x - (this._lx - this.outflowSpongeLength);
-          if (xIn > 0) {
-            const lam = Math.min(1.0, xIn / this.outflowSpongeLength);
-            spongeFactor += this.outflowSpongeStrength * lam * lam;
+    const interiorFaces = this._interiorFaces;
+    for (let k = 0; k < interiorFaces.length; k++) {
+      const face = interiorFaces[k];
+      const owner = face._owner;
+      const neighbor = face._neighbor;
+      const distance = face.dist;
+      if (!Number.isFinite(distance) || distance <= 0) {
+        throw new OmniError(
+          OmniErrorCode.NUMERICAL_FAILURE,
+          'FVM diffusion stability estimate found invalid face spacing',
+          {
+            faceId: face.id,
+            distanceM: distance
           }
-        }
-        const effectiveMomentumViscosity = (this.mu_lam + owner.rho * nutOwner) * spongeFactor;
-        const nuOwner = effectiveMomentumViscosity / owner.rho;
-        const nuNeighbor = effectiveMomentumViscosity / neighbor.rho;
-        const nuKOmega = Math.max(this.mu_lam / owner.rho, this.mu_lam / neighbor.rho) + 0.5 * (nutOwner + nutNeighbor);
-        const upperBoundDiffusivity = Math.max(nuOwner, nuNeighbor, nuKOmega);
-        const conductance = (upperBoundDiffusivity * face.area) / distance;
-        rateArr[owner.id] += conductance / owner.volume;
-        rateArr[neighbor.id] += conductance / neighbor.volume;
-      } else if (face.boundaryType === 'wall') {
-        if (!Number.isFinite(owner.nut) || owner.nut < 0) {
-          throw new OmniError(
-            OmniErrorCode.NUMERICAL_FAILURE,
-            'FVM wall diffusion estimate found invalid eddy viscosity',
-            {
-              cellId: owner.id,
-              turbulentViscosityM2PerS: owner.nut
-            }
-          );
-        }
-        const distance = Math.max(1e-6, owner.wallDistance);
-        const diffusivity = this.mu_lam / owner.rho + owner.nut;
-        rateArr[owner.id] += (diffusivity * face.area) / (owner.volume * distance);
+        );
       }
+      const nutOwner = owner.nut;
+      const nutNeighbor = neighbor.nut;
+      if (!Number.isFinite(nutOwner) || !Number.isFinite(nutNeighbor) || nutOwner < 0 || nutNeighbor < 0) {
+        throw new OmniError(
+          OmniErrorCode.NUMERICAL_FAILURE,
+          'FVM diffusion stability estimate found invalid eddy viscosity',
+          {
+            faceId: face.id,
+            ownerNutM2PerS: nutOwner,
+            neighborNutM2PerS: nutNeighbor
+          }
+        );
+      }
+
+      let spongeFactor = 1.0;
+      if (hasSponge) {
+        const xIn = face.centroid.x - spongeStart;
+        if (xIn > 0) {
+          const lam = Math.min(1.0, xIn / spongeLen);
+          spongeFactor += spongeStrength * lam * lam;
+        }
+      }
+      const effectiveMomentumViscosity = (muLam + owner.rho * nutOwner) * spongeFactor;
+      const nuOwner = effectiveMomentumViscosity / owner.rho;
+      const nuNeighbor = effectiveMomentumViscosity / neighbor.rho;
+      const nuKOmega = Math.max(muLam / owner.rho, muLam / neighbor.rho) + 0.5 * (nutOwner + nutNeighbor);
+      const upperBoundDiffusivity = Math.max(nuOwner, nuNeighbor, nuKOmega);
+      const conductance = (upperBoundDiffusivity * face.area) / distance;
+      rateArr[owner.id] += conductance / owner.volume;
+      rateArr[neighbor.id] += conductance / neighbor.volume;
+    }
+
+    const wallFaces = this._wallFaces;
+    for (let k = 0; k < wallFaces.length; k++) {
+      const face = wallFaces[k];
+      const owner = face._owner;
+      if (!Number.isFinite(owner.nut) || owner.nut < 0) {
+        throw new OmniError(
+          OmniErrorCode.NUMERICAL_FAILURE,
+          'FVM wall diffusion estimate found invalid eddy viscosity',
+          {
+            cellId: owner.id,
+            turbulentViscosityM2PerS: owner.nut
+          }
+        );
+      }
+      const distance = Math.max(1e-6, owner.wallDistance);
+      const diffusivity = muLam / owner.rho + owner.nut;
+      rateArr[owner.id] += (diffusivity * face.area) / (owner.volume * distance);
     }
   }
 
@@ -1743,21 +1960,40 @@ class FVMNavierStokes3D {
     const pRef = 101325.0;
     const targetDt = 0.0005;
     this.lastInletVelocity = inletVelocity;
+    this._ensureFaceCaches();
 
     if (this.localTimeStepping) {
-      // Local (pseudo-) time stepping for steady-state marching: each of the
-      // requested steps is one sweep in which every cell advances with its own
-      // CFL-based dt (see _ltsSweep). When the incompressible pressure
-      // projection is also enabled, the momentum/SST transport advance with
-      // per-cell dt and one projection correction (using the characteristic
-      // pseudo-time step) is applied per sweep, enforcing discrete continuity
-      // on stretched low-Mach meshes. The legacy global time-marching loop
-      // below is untouched when this option is off.
+      // Local (pseudo-) time stepping for steady-state marching
       for (let s = 0; s < steps; s++) {
         this.stepCount++;
         this._ltsSweep(inletVelocity, fluxScheme);
       }
     } else {
+      const cells = this.cells;
+      const nCells = cells.length;
+      const interiorFaces = this._interiorFaces;
+      const nInt = interiorFaces.length;
+      const inletFaces = this._inletFaces;
+      const outletFaces = this._outletFaces;
+      const wallFaces = this._wallFaces;
+      const { omegaMRF } = this;
+      const hasMRF = omegaMRF.x * omegaMRF.x + omegaMRF.y * omegaMRF.y + omegaMRF.z * omegaMRF.z >= 1e-12;
+      const gamma = this.gamma;
+      const muLam = this.mu_lam;
+      const kappa = this.kappa;
+      const spongeLen = this.outflowSpongeLength;
+      const hasSponge = spongeLen > 0;
+      const spongeStart = this._lx - spongeLen;
+      const spongeStrength = this.outflowSpongeStrength;
+      const rampLen = this.wallDragRampLength;
+      const wallStartX = this._wallStartX;
+      const useTwoLayer = this.twoLayerAllYPlus;
+      const projection = this.projection;
+      const rGasScale = 0.05 * (this.R_gas * 0.1);
+      const useRoeOrAusm = fluxScheme === 'roe' || fluxScheme === 'ausm' || fluxScheme === 'ausm_plus';
+      const useRoe = fluxScheme === 'roe';
+      const convectiveOnly = this.cflBasis === 'convective';
+
       for (let s = 0; s < steps; s++) {
         this.stepCount++;
 
@@ -1771,19 +2007,19 @@ class FVMNavierStokes3D {
               { stepCount: this.stepCount, elapsedTimeS: elapsed, targetTimeStepS: targetDt }
             );
           }
-          // Arm the per-substep wall-friction cache. Tangential velocity,
-          // density and wall distance are invariant within a substep, so all
-          // consumers (SST closure, omega wall value, momentum wall drag) share
-          // one friction solve per wall cell.
-          this._wallStepToken++;
-          if (!this._wallCache) this._wallCache = new Map();
+          // Arm the per-substep wall-friction cache.
+          this._armWallCache();
           this.prepareSSTTurbulence();
           let maxWaveSpeed = 1e-6;
           let minCellSize = Infinity;
-          for (const cell of this.cells) {
+          for (let i = 0; i < nCells; i++) {
+            const cell = cells[i];
             const speed = Math.hypot(cell.u, cell.v, cell.w);
-            const waveSpeed =
-              this.cflBasis === 'convective' ? speed : Math.sqrt((this.gamma * cell.p) / cell.rho) + speed;
+            // cflBasis 'convective': standstill cells (speed <= 0) previously
+            // threw as an invalid cell state; a zero convective speed is a
+            // valid quiescent state, so floor it at 1e-6 (same floor as the
+            // maxWaveSpeed accumulator below). Non-finite speeds still throw.
+            const waveSpeed = convectiveOnly ? Math.max(speed, 1e-6) : Math.sqrt((gamma * cell.p) / cell.rho) + speed;
             const cellSize = cell._minEdge || Math.cbrt(cell.volume);
             if (!Number.isFinite(waveSpeed) || waveSpeed <= 0 || !Number.isFinite(cellSize) || cellSize <= 0) {
               throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM CFL estimate received invalid cell state', {
@@ -1795,15 +2031,10 @@ class FVMNavierStokes3D {
             if (waveSpeed > maxWaveSpeed) maxWaveSpeed = waveSpeed;
             if (cellSize < minCellSize) minCellSize = cellSize;
           }
-          // In projection mode the transport is carried by the stored
-          // Rhie-Chow face velocities, which can transiently exceed the cell
-          // velocities; the convective CFL must be based on the largest face
-          // velocity magnitude or the explicit advection of momentum/scalars
-          // violates its own stability limit.
-          if (this.projection && this._projUn) {
-            for (const face of this.faces) {
-              if (face.neighborId < 0) continue;
-              const w = Math.abs(this._projUn[face.id]);
+          const projUn = projection ? this._projUn : null;
+          if (projUn) {
+            for (let k = 0; k < nInt; k++) {
+              const w = Math.abs(projUn[interiorFaces[k].id]);
               if (w > maxWaveSpeed) maxWaveSpeed = w;
             }
           }
@@ -1826,65 +2057,41 @@ class FVMNavierStokes3D {
           sub++;
 
           // 1. Update k-omega SST turbulence transport equations (explicit, dt)
-          // (SST closure was already prepared above; passing prepared = true
-          // avoids the redundant second gradient computation).
           this.updateSSTTurbulence(dt, null, true);
 
-          // 2. Accumulate fluxes across all faces
-          for (const face of this.faces) {
-            const cellL = this.cells[face.ownerId];
+          // 2. Accumulate fluxes across all faces (inlet BCs first so interior faces
+          // touching inlet cells observe the prescribed inlet velocity, matching
+          // original topology face order).
+          for (let k = 0; k < inletFaces.length; k++) {
+            const face = inletFaces[k];
+            const cellL = face._owner;
+            cellL.u = inletVelocity;
+            const mDot = cellL.rho * inletVelocity * face.area;
+            cellL.resMass += mDot;
+            cellL.resMomX += mDot * inletVelocity;
+          }
 
-            if (face.neighborId >= 0) {
-              const cellR = this.cells[face.neighborId];
-              let massFlux;
-              let pressureForce;
-              if (fluxScheme === 'roe') {
-                const riemann = this.solveRoeRiemannFlux(cellL, cellR, face.normal, face.area);
-                massFlux = riemann.massFlux;
-                pressureForce = riemann.pressureForce;
-              } else if (fluxScheme === 'ausm' || fluxScheme === 'ausm_plus') {
-                const riemann = this.solveAUSMPlusFlux(cellL, cellR, face.normal, face.area);
-                massFlux = riemann.massFlux;
-                pressureForce = riemann.pressureForce;
-              } else {
-                if (!this._fluxScratch) this._fluxScratch = new Float64Array(2);
-                this._hllcFluxScalar(
-                  cellL,
-                  cellR,
-                  face.normal.x,
-                  face.normal.y,
-                  face.normal.z,
-                  face.area,
-                  this._fluxScratch
-                );
-                massFlux = this._fluxScratch[0];
-                pressureForce = this._fluxScratch[1];
-              }
-
-              if (!this.projection) {
+          if (useRoeOrAusm) {
+            for (let k = 0; k < nInt; k++) {
+              const face = interiorFaces[k];
+              const cellL = face._owner;
+              const cellR = face._neighbor;
+              const riemann = useRoe
+                ? this.solveRoeRiemannFlux(cellL, cellR, face.normal, face.area)
+                : this.solveAUSMPlusFlux(cellL, cellR, face.normal, face.area);
+              const massFlux = riemann.massFlux;
+              const pressureForce = riemann.pressureForce;
+              if (!projection) {
                 cellL.resMass -= massFlux;
                 cellR.resMass += massFlux;
               }
-
-              // In projection mode the momentum predictor carries the current
-              // cell-centered pressure gradient (interpolated face pressure), so
-              // the projection correction phi is only the pressure INCREMENT
-              // (small at stationarity) rather than the full pressure. This
-              // keeps the near-wall velocity correction bounded on stretched
-              // meshes (1/V amplification of the full-pressure correction was
-              // the source of the projection-mode blowups).
-              const gaugePressureForce = this.projection
-                ? (0.5 * (cellL.p + cellR.p) - pRef) * face.area
-                : pressureForce - pRef * face.area;
-              // The convective mass flux uses the stored Rhie-Chow face velocity
-              // when the projection is active, so the transported velocity field
-              // is the continuity-satisfying one (the face flux carries the
-              // projected flow; averaging cell velocities would reintroduce the
-              // collocated inconsistency).
-              const convectiveMassFlux =
-                this.projection && this._projUn
-                  ? 0.5 * (cellL.rho + cellR.rho) * this._projUn[face.id] * face.area
-                  : massFlux;
+              const area = face.area;
+              const gaugePressureForce = projection
+                ? (0.5 * (cellL.p + cellR.p) - pRef) * area
+                : pressureForce - pRef * area;
+              const convectiveMassFlux = projUn
+                ? 0.5 * (cellL.rho + cellR.rho) * projUn[face.id] * area
+                : massFlux;
               const momFluxX = convectiveMassFlux * 0.5 * (cellL.u + cellR.u) + gaugePressureForce * face.normal.x;
               const momFluxY = convectiveMassFlux * 0.5 * (cellL.v + cellR.v) + gaugePressureForce * face.normal.y;
               const momFluxZ = convectiveMassFlux * 0.5 * (cellL.w + cellR.w) + gaugePressureForce * face.normal.z;
@@ -1896,23 +2103,19 @@ class FVMNavierStokes3D {
               cellL.resMomZ -= momFluxZ;
               cellR.resMomZ += momFluxZ;
 
-              // Viscous diffusion flux: F_visc = -mu * grad(u) . n * A,
-              // approximated with central differences across the face. The
-              // diffusive contribution to the owner residual mirrors the scalar
-              // transport convention: the owner gains mu (u_N - u_P)/d A and the
-              // neighbor loses it (momentum diffuses from fast to slow cells).
               const dist = face.dist || 1e-6;
-              let muEff = this.mu_lam + cellL.rho * cellL.nut;
-              if (this.outflowSpongeLength > 0) {
-                const xIn = face.centroid.x - (this._lx - this.outflowSpongeLength);
+              let muEff = muLam + cellL.rho * cellL.nut;
+              if (hasSponge) {
+                const xIn = face.centroid.x - spongeStart;
                 if (xIn > 0) {
-                  const lam = Math.min(1.0, xIn / this.outflowSpongeLength);
-                  muEff *= 1.0 + this.outflowSpongeStrength * lam * lam;
+                  const lam = Math.min(1.0, xIn / spongeLen);
+                  muEff *= 1.0 + spongeStrength * lam * lam;
                 }
               }
-              const viscX = ((muEff * (cellR.u - cellL.u)) / dist) * face.area;
-              const viscY = ((muEff * (cellR.v - cellL.v)) / dist) * face.area;
-              const viscZ = ((muEff * (cellR.w - cellL.w)) / dist) * face.area;
+              const invDistArea = (muEff / dist) * area;
+              const viscX = invDistArea * (cellR.u - cellL.u);
+              const viscY = invDistArea * (cellR.v - cellL.v);
+              const viscZ = invDistArea * (cellR.w - cellL.w);
 
               cellL.resMomX += viscX;
               cellR.resMomX -= viscX;
@@ -1920,105 +2123,168 @@ class FVMNavierStokes3D {
               cellR.resMomY -= viscY;
               cellL.resMomZ += viscZ;
               cellR.resMomZ -= viscZ;
-            } else if (face.boundaryType === 'inlet') {
-              cellL.u = inletVelocity;
-              const mDot = cellL.rho * inletVelocity * face.area;
-              cellL.resMass += mDot;
-              cellL.resMomX += mDot * inletVelocity;
-            } else if (face.boundaryType === 'outlet') {
-              // Pressure-outlet boundary: extrapolate cell velocity to the face,
-              // prescribe back-pressure, and accumulate the convective mass/momentum flux.
-              // Outflow leaves the owner cell, mirroring the interior owner-face convention.
-              const pBack = Number.isFinite(face.bcPressure) ? face.bcPressure : 101325.0;
-              const un = cellL.u * face.normal.x + cellL.v * face.normal.y + cellL.w * face.normal.z;
-              const mDot = cellL.rho * un * face.area;
-              const gaugePressureForce = (pBack - pRef) * face.area;
-              cellL.resMass -= mDot;
-              cellL.resMomX -= mDot * cellL.u + gaugePressureForce * face.normal.x;
-              cellL.resMomY -= mDot * cellL.v + gaugePressureForce * face.normal.y;
-              cellL.resMomZ -= mDot * cellL.w + gaugePressureForce * face.normal.z;
-            } else if (face.boundaryType === 'wall') {
-              // In projection mode the wall shear is applied semi-implicitly in
-              // the cell update loop (see comment below) instead of as an
-              // explicit force impulse; the explicit impulse on the thin
-              // first cells of stretched meshes is not covered by the diffusion
-              // CFL estimate and reverses the near-wall velocity each substep.
-              if (!this.projection) {
-                const wall = this.evaluateWallBoundary(cellL, face);
-                let dragRamp = 1.0;
-                if (this.wallDragRampLength > 0) {
-                  if (this._wallStartX === undefined) {
-                    let xMin = Infinity;
-                    for (const wf of this.faces) {
-                      if (wf.boundaryType === 'wall' && wf.centroid.x < xMin) xMin = wf.centroid.x;
-                    }
-                    this._wallStartX = xMin;
-                  }
-                  const xLocal = Math.max(0, face.centroid.x - this._wallStartX);
-                  dragRamp = Math.min(1.0, xLocal / this.wallDragRampLength);
-                }
-                cellL.resMomX -= wall.tauW * face.area * dragRamp;
+            }
+          } else {
+            for (let k = 0; k < nInt; k++) {
+              const face = interiorFaces[k];
+              const cellL = face._owner;
+              const cellR = face._neighbor;
+              const nx = face.normal.x;
+              const ny = face.normal.y;
+              const nz = face.normal.z;
+              const area = face.area;
+
+              const uL = cellL.u;
+              const vL = cellL.v;
+              const wL = cellL.w;
+              const rhoL = cellL.rho;
+              const pL = cellL.p;
+
+              const uR = cellR.u;
+              const vR = cellR.v;
+              const wR = cellR.w;
+              const rhoR = cellR.rho;
+              const pR = cellR.p;
+
+              const unL = uL * nx + vL * ny + wL * nz;
+              const unR = uR * nx + vR * ny + wR * nz;
+              const aL = Math.sqrt((gamma * pL) / rhoL);
+              const aR = Math.sqrt((gamma * pR) / rhoR);
+              const SL = Math.min(unL - aL, unR - aR);
+              const SR = Math.max(unL + aL, unR + aR);
+              const num = pR - pL + rhoL * unL * (SL - unL) - rhoR * unR * (SR - unR);
+              const den = rhoL * (SL - unL) - rhoR * (SR - unR);
+              const SM = Math.abs(den) > 1e-9 ? num / den : 0.5 * (unL + unR);
+              let massFlux;
+              let pressureForce;
+              if (SL >= 0.0) {
+                massFlux = rhoL * unL * area;
+                pressureForce = pL * area;
+              } else if (SR <= 0.0) {
+                massFlux = rhoR * unR * area;
+                pressureForce = pR * area;
+              } else if (SM >= 0.0) {
+                const rhoStarL = (rhoL * (SL - unL)) / (SL - SM);
+                massFlux = rhoStarL * SM * area;
+                pressureForce = (pL + rhoL * (SL - unL) * (SM - unL)) * area;
+              } else {
+                const rhoStarR = (rhoR * (SR - unR)) / (SR - SM);
+                massFlux = rhoStarR * SM * area;
+                pressureForce = (pR + rhoR * (SR - unR) * (SM - unR)) * area;
               }
+
+              if (!projection) {
+                cellL.resMass -= massFlux;
+                cellR.resMass += massFlux;
+              }
+
+              const gaugePressureForce = projection ? (0.5 * (pL + pR) - pRef) * area : pressureForce - pRef * area;
+              const convectiveMassFlux = projUn ? 0.5 * (rhoL + rhoR) * projUn[face.id] * area : massFlux;
+              const momFluxX = convectiveMassFlux * 0.5 * (uL + uR) + gaugePressureForce * nx;
+              const momFluxY = convectiveMassFlux * 0.5 * (vL + vR) + gaugePressureForce * ny;
+              const momFluxZ = convectiveMassFlux * 0.5 * (wL + wR) + gaugePressureForce * nz;
+
+              cellL.resMomX -= momFluxX;
+              cellR.resMomX += momFluxX;
+              cellL.resMomY -= momFluxY;
+              cellR.resMomY += momFluxY;
+              cellL.resMomZ -= momFluxZ;
+              cellR.resMomZ += momFluxZ;
+
+              const dist = face.dist || 1e-6;
+              let muEff = muLam + rhoL * cellL.nut;
+              if (hasSponge) {
+                const xIn = face.centroid.x - spongeStart;
+                if (xIn > 0) {
+                  const lam = Math.min(1.0, xIn / spongeLen);
+                  muEff *= 1.0 + spongeStrength * lam * lam;
+                }
+              }
+              const invDistArea = (muEff / dist) * area;
+              const viscX = invDistArea * (uR - uL);
+              const viscY = invDistArea * (vR - vL);
+              const viscZ = invDistArea * (wR - wL);
+
+              cellL.resMomX += viscX;
+              cellR.resMomX -= viscX;
+              cellL.resMomY += viscY;
+              cellR.resMomY -= viscY;
+              cellL.resMomZ += viscZ;
+              cellR.resMomZ -= viscZ;
+            }
+          }
+
+          for (let k = 0; k < outletFaces.length; k++) {
+            const face = outletFaces[k];
+            const cellL = face._owner;
+            const pBack = Number.isFinite(face.bcPressure) ? face.bcPressure : 101325.0;
+            const un = cellL.u * face.normal.x + cellL.v * face.normal.y + cellL.w * face.normal.z;
+            const mDot = cellL.rho * un * face.area;
+            const gaugePressureForce = (pBack - pRef) * face.area;
+            cellL.resMass -= mDot;
+            cellL.resMomX -= mDot * cellL.u + gaugePressureForce * face.normal.x;
+            cellL.resMomY -= mDot * cellL.v + gaugePressureForce * face.normal.y;
+            cellL.resMomZ -= mDot * cellL.w + gaugePressureForce * face.normal.z;
+          }
+
+          if (!projection) {
+            for (let k = 0; k < wallFaces.length; k++) {
+              const face = wallFaces[k];
+              const cellL = face._owner;
+              const wall = this.evaluateWallBoundary(cellL, face);
+              let dragRamp = 1.0;
+              if (rampLen > 0) {
+                const xLocal = Math.max(0, face.centroid.x - wallStartX);
+                dragRamp = Math.min(1.0, xLocal / rampLen);
+              }
+              cellL.resMomX -= wall.tauW * face.area * dragRamp;
             }
           }
 
           // 3. Update cell states with MRF source and relaxation
-          for (const cell of this.cells) {
-            const mrf = this.computeMRFSource(cell);
+          for (let i = 0; i < nCells; i++) {
+            const cell = cells[i];
+            let fx = 0;
+            let fy = 0;
+            let fz = 0;
+            if (hasMRF) {
+              const mrf = this.computeMRFSource(cell);
+              fx = mrf.fx;
+              fy = mrf.fy;
+              fz = mrf.fz;
+            }
             const invMass = dt / (cell.rho * cell.volume);
 
-            // Semi-implicit wall shear in projection mode: the explicit drag
-            // impulse on the thin near-wall cells of stretched meshes (not
-            // covered by the diffusion CFL estimate) is replaced by an implicit
-            // factor 1/(1 + dt*C) applied to the tangential velocity, with C
-            // the linearized wall-model friction derivative d(tau_w)/dU_t scaled
-            // by A/(rho V). This keeps the near-wall update stable and physical.
             let denomTan = 1;
-            let wallFaceForDrag = null;
-            if (this.projection && cell._hasWallFace) {
-              for (const fidx of cell.faceIndices) {
-                const f = this.faces[fidx];
-                if (f.boundaryType === 'wall' && f.ownerId === cell.id) {
-                  wallFaceForDrag = f;
-                  break;
-                }
+            const wallFaceForDrag = projection && cell._hasWallFace ? cell._wallFace : null;
+            if (wallFaceForDrag) {
+              let ramp = 1;
+              if (rampLen > 0) {
+                const xLocal = Math.max(0, wallFaceForDrag.centroid.x - wallStartX);
+                ramp = Math.min(1.0, xLocal / rampLen);
               }
-              if (wallFaceForDrag) {
-                let ramp = 1;
-                if (this.wallDragRampLength > 0) {
-                  if (this._wallStartX === undefined) {
-                    let xMin = Infinity;
-                    for (const wf of this.faces) {
-                      if (wf.boundaryType === 'wall' && wf.centroid.x < xMin) xMin = wf.centroid.x;
-                    }
-                    this._wallStartX = xMin;
-                  }
-                  const xLocal = Math.max(0, wallFaceForDrag.centroid.x - this._wallStartX);
-                  ramp = Math.min(1.0, xLocal / this.wallDragRampLength);
-                }
-                const wall = this.evaluateWallBoundary(cell, wallFaceForDrag);
-                const yW = Math.max(1e-6, cell.wallDistance);
-                const viscC = this.mu_lam / yW;
-                let dTauDu;
-                if (this.twoLayerAllYPlus && wall.dTauDu > 0) {
-                  dTauDu = wall.dTauDu;
-                } else if (wall.uTau > 0 && wall.yPlus > 5) {
-                  const E = this._wallLawEffectiveConstant(cell) || 9.8;
-                  const logArg = Math.log(E * wall.yPlus);
-                  const logC = (2 * cell.rho * wall.uTau * this.kappa) / (logArg + 1);
-                  const blend = Math.min(1, Math.max(0, (wall.yPlus - 5) / 25));
-                  dTauDu = (1 - blend) * viscC + blend * logC;
-                } else {
-                  dTauDu = viscC;
-                }
-                const Cm = (dTauDu * wallFaceForDrag.area * ramp) / (cell.rho * cell.volume);
-                denomTan = 1 + dt * Cm;
+              const wall = this.evaluateWallBoundary(cell, wallFaceForDrag);
+              const yW = Math.max(1e-6, cell.wallDistance);
+              const viscC = muLam / yW;
+              let dTauDu;
+              if (useTwoLayer && wall.dTauDu > 0) {
+                dTauDu = wall.dTauDu;
+              } else if (wall.uTau > 0 && wall.yPlus > 5) {
+                const E = this._wallLawEffectiveConstant(cell) || 9.8;
+                const logArg = Math.log(E * wall.yPlus);
+                const logC = (2 * cell.rho * wall.uTau * kappa) / (logArg + 1);
+                const blend = Math.min(1, Math.max(0, (wall.yPlus - 5) / 25));
+                dTauDu = (1 - blend) * viscC + blend * logC;
+              } else {
+                dTauDu = viscC;
               }
+              const Cm = (dTauDu * wallFaceForDrag.area * ramp) / (cell.rho * cell.volume);
+              denomTan = 1 + dt * Cm;
             }
 
-            let du = 0.5 * invMass * (cell.resMomX + mrf.fx);
-            let dv = 0.5 * invMass * (cell.resMomY + mrf.fy);
-            let dw = 0.5 * invMass * (cell.resMomZ + mrf.fz);
+            let du = 0.5 * invMass * (cell.resMomX + fx);
+            let dv = 0.5 * invMass * (cell.resMomY + fy);
+            let dw = 0.5 * invMass * (cell.resMomZ + fz);
             if (denomTan !== 1 && wallFaceForDrag) {
               const nx = wallFaceForDrag.normal.x;
               const ny = wallFaceForDrag.normal.y;
@@ -2027,39 +2293,30 @@ class FVMNavierStokes3D {
               const utx = cell.u - unOld * nx;
               const uty = cell.v - unOld * ny;
               const utz = cell.w - unOld * nz;
-              const unNew = unOld + (du * nx + dv * ny + dw * nz);
-              const utxNew = (utx + du - (du * nx + dv * ny + dw * nz) * nx) / denomTan;
-              const utyNew = (uty + dv - (du * nx + dv * ny + dw * nz) * ny) / denomTan;
-              const utzNew = (utz + dw - (du * nx + dv * ny + dw * nz) * nz) / denomTan;
-              du = utxNew - utx;
-              dv = utyNew - uty;
-              dw = utzNew - utz;
+              const dUn = du * nx + dv * ny + dw * nz;
+              const unNew = unOld + dUn;
+              const invDenom = 1.0 / denomTan;
+              const utxNew = (utx + du - dUn * nx) * invDenom;
+              const utyNew = (uty + dv - dUn * ny) * invDenom;
+              const utzNew = (utz + dw - dUn * nz) * invDenom;
               const unCorr = unNew - unOld;
-              du += unCorr * nx;
-              dv += unCorr * ny;
-              dw += unCorr * nz;
+              du = utxNew - utx + unCorr * nx;
+              dv = utyNew - uty + unCorr * ny;
+              dw = utzNew - utz + unCorr * nz;
             }
             cell.u += du;
             cell.v += dv;
             cell.w += dw;
 
-            // Pressure continuity relaxation (legacy compressible path); when the
-            // incompressible projection is enabled the pressure correction is
-            // handled by applyPressureProjection below instead. The fixed
-            // increment is retained for backward compatibility; the collocated
-            // explicit pressure-velocity coupling remains a known limitation for
-            // stretched low-Mach boundary-layer meshes (recorded in the NASA TMR
-            // benchmark diagnostics).
-            if (!this.projection) {
-              cell.p += 0.05 * (cell.resMass / cell.volume) * (this.R_gas * 0.1);
+            if (!projection) {
+              cell.p += rGasScale * (cell.resMass / cell.volume);
             }
 
-            // Outflow sponge (Rayleigh damping toward the inflow velocity)
-            if (this.outflowSpongeLength > 0) {
-              const xIn = cell.centroid.x - (this._lx - this.outflowSpongeLength);
+            if (hasSponge) {
+              const xIn = cell.centroid.x - spongeStart;
               if (xIn > 0) {
-                const lam = Math.min(1.0, xIn / this.outflowSpongeLength);
-                const sigma = this.outflowSpongeStrength * lam * lam;
+                const lam = Math.min(1.0, xIn / spongeLen);
+                const sigma = spongeStrength * lam * lam;
                 cell.u -= dt * sigma * (cell.u - inletVelocity);
                 cell.v -= dt * sigma * cell.v;
                 cell.w -= dt * sigma * cell.w;
@@ -2072,36 +2329,43 @@ class FVMNavierStokes3D {
             cell.resMomY = 0.0;
             cell.resMomZ = 0.0;
           }
-          if (this.projection) {
+          if (projection) {
             this.applyPressureProjection(dt, inletVelocity);
           }
 
-          // Wall-function velocity enforcement: pin wall-adjacent cells (y+ > 11)
-          // to the log-law velocity.
+          // Wall-function velocity enforcement
           if (this.wallFunctionVelocityFixed) {
-            for (const face of this.faces) {
-              if (face.boundaryType !== 'wall') continue;
-              const cell = this.cells[face.ownerId];
+            for (let k = 0; k < wallFaces.length; k++) {
+              const face = wallFaces[k];
+              const cell = face._owner;
               const wall = this.evaluateWallBoundary(cell, face);
               if (wall.yPlus <= 11.0) continue;
               const uTau = Math.sqrt(wall.tauW / Math.max(1e-9, cell.rho));
               const E = this._wallLawEffectiveConstant(cell) || 9.8;
-              const uLog = (uTau / this.kappa) * Math.log(E * wall.yPlus);
+              const uLog = (uTau / kappa) * Math.log(E * wall.yPlus);
               const mag = Math.hypot(cell.u, cell.v, cell.w);
               if (mag > 1e-12) {
-                const f = uLog / mag;
-                cell.u *= f;
-                cell.v *= f;
-                cell.w *= f;
+                const factor = uLog / mag;
+                cell.u *= factor;
+                cell.v *= factor;
+                cell.w *= factor;
               } else {
                 cell.u = uLog;
               }
             }
           }
 
-          for (const cell of this.cells) {
+          for (let i = 0; i < nCells; i++) {
+            const cell = cells[i];
             if (
-              ![cell.u, cell.v, cell.w, cell.p, cell.rho, cell.k, cell.omega, cell.nut].every(Number.isFinite) ||
+              !Number.isFinite(cell.u) ||
+              !Number.isFinite(cell.v) ||
+              !Number.isFinite(cell.w) ||
+              !Number.isFinite(cell.p) ||
+              !Number.isFinite(cell.rho) ||
+              !Number.isFinite(cell.k) ||
+              !Number.isFinite(cell.omega) ||
+              !Number.isFinite(cell.nut) ||
               cell.p <= 0 ||
               cell.rho <= 0 ||
               cell.k <= 0 ||
@@ -2127,13 +2391,14 @@ class FVMNavierStokes3D {
     }
 
     // Disarm the wall-friction cache so any post-step call solves fresh.
-    this._wallStepToken = 0;
-    this._wallCache = null;
+    this._wallCacheArmed = false;
 
     // Compute summary metrics
     let maxVel = 0.0;
     let maxNut = 0.0;
-    for (const cell of this.cells) {
+    const cellsSummary = this.cells;
+    for (let i = 0; i < cellsSummary.length; i++) {
+      const cell = cellsSummary[i];
       const vel = Math.sqrt(cell.u * cell.u + cell.v * cell.v + cell.w * cell.w);
       if (vel > maxVel) maxVel = vel;
       if (cell.nut > maxNut) maxNut = cell.nut;
@@ -2142,9 +2407,10 @@ class FVMNavierStokes3D {
     let maxWallCf = 0.0;
     const rhoRef = 1.225;
     const uInfSq = inletVelocity * inletVelocity;
-    for (const face of this.faces) {
-      if (face.boundaryType !== 'wall') continue;
-      const wall = this.evaluateWallBoundary(this.cells[face.ownerId], face);
+    const wallFacesSummary = this._wallFaces;
+    for (let k = 0; k < wallFacesSummary.length; k++) {
+      const face = wallFacesSummary[k];
+      const wall = this.evaluateWallBoundary(face._owner, face);
       if (Number.isFinite(wall.tauW)) {
         const cf = (2.0 * wall.tauW) / (rhoRef * uInfSq);
         if (cf > maxWallCf) maxWallCf = cf;
@@ -2172,17 +2438,25 @@ class FVMNavierStokes3D {
   _computeLocalTimeSteps() {
     const cells = this.cells;
     const n = cells.length;
-    const dtArr = new Float64Array(n);
+    if (!this._ltsDtArr || this._ltsDtArr.length !== n) {
+      this._ltsDtArr = new Float64Array(n);
+    }
+    const dtArr = this._ltsDtArr;
     if (!this._diffusionRates || this._diffusionRates.length !== n) {
       this._diffusionRates = new Float64Array(n);
     }
     const rateArr = this._diffusionRates;
     rateArr.fill(0);
     this._fillDiffusionRates(rateArr);
+    const convectiveOnly = this.cflBasis === 'convective';
+    const gamma = this.gamma;
     for (let i = 0; i < n; i++) {
       const cell = cells[i];
       const speed = Math.hypot(cell.u, cell.v, cell.w);
-      const waveSpeed = this.cflBasis === 'convective' ? speed : Math.sqrt((this.gamma * cell.p) / cell.rho) + speed;
+      // cflBasis 'convective': standstill cells (speed <= 0) previously
+      // threw as an invalid cell state; a zero convective speed is a valid
+      // quiescent state, so floor it at 1e-6. Non-finite speeds still throw.
+      const waveSpeed = convectiveOnly ? Math.max(speed, 1e-6) : Math.sqrt((gamma * cell.p) / cell.rho) + speed;
       const cellSize = cell._minEdge || Math.cbrt(cell.volume);
       if (!Number.isFinite(waveSpeed) || waveSpeed <= 0 || !Number.isFinite(cellSize) || cellSize <= 0) {
         throw new OmniError(OmniErrorCode.NUMERICAL_FAILURE, 'FVM CFL estimate received invalid cell state', {
@@ -2194,7 +2468,7 @@ class FVMNavierStokes3D {
       const dtConv = (0.5 * cellSize) / waveSpeed;
       const rate = rateArr[i];
       const dtDiff = rate > 0 ? 0.5 / rate : Infinity;
-      const dt = Math.min(dtConv, dtDiff);
+      const dt = dtConv < dtDiff ? dtConv : dtDiff;
       if (!Number.isFinite(dt) || dt <= 0) {
         throw new OmniError(
           OmniErrorCode.NUMERICAL_FAILURE,
@@ -2226,12 +2500,13 @@ class FVMNavierStokes3D {
    *     discrete continuity on stretched low-Mach meshes.
    */
   _ltsSweep(inletVelocity, fluxScheme) {
+    this._ensureFaceCaches();
     const pRef = 101325.0;
     const projection = this.projection;
-    this._wallStepToken++;
-    if (!this._wallCache) this._wallCache = new Map();
+    this._armWallCache();
+    const cells = this.cells;
+    const nCells = cells.length;
     if (this.steadyLineRelax) {
-      const nCells = this.cells.length;
       if (!this._ltsRyU || this._ltsRyU.length !== nCells) {
         this._ltsRyU = new Float64Array(nCells);
         this._ltsRyW = new Float64Array(nCells);
@@ -2240,7 +2515,6 @@ class FVMNavierStokes3D {
       this._ltsRyW.fill(0);
     }
     if (this.steadyImplicitWallRelax) {
-      const nCells = this.cells.length;
       if (!this._sirRx || this._sirRx.length !== nCells) {
         this._sirRx = new Float64Array(nCells);
         this._sirRy = new Float64Array(nCells);
@@ -2257,12 +2531,9 @@ class FVMNavierStokes3D {
     this.updateSSTTurbulence(1.0, dtArr, true);
 
     // Characteristic pseudo-time step for the compressible pressure
-    // relaxation: the largest local dt (far-field representative). Near-wall
-    // cells (small dt) relax pressure at their own local pace. In projection
-    // mode the pressure correction is solved by applyLocalPressureProjection
-    // with the per-cell weights (no global step is needed).
+    // relaxation: the largest local dt (far-field representative).
     let dtRef = 0;
-    for (let i = 0; i < dtArr.length; i++) {
+    for (let i = 0; i < nCells; i++) {
       if (dtArr[i] > dtRef) dtRef = dtArr[i];
     }
     if (!Number.isFinite(dtRef) || dtRef <= 0) {
@@ -2272,41 +2543,49 @@ class FVMNavierStokes3D {
       );
     }
 
-    // 4. Accumulate momentum fluxes across all faces. In projection mode the
-    // transport is carried by the stored Rhie-Chow face velocities and the
-    // momentum predictor uses the interpolated cell-centered pressure
-    // gradient; the projection correction phi is only the pressure increment.
-    for (const face of this.faces) {
-      const cellL = this.cells[face.ownerId];
+    // 4. Accumulate momentum fluxes across all faces.
+    const interiorFaces = this._interiorFaces;
+    const nInt = interiorFaces.length;
+    const projUn = projection ? this._projUn : null;
+    const gamma = this.gamma;
+    const muLam = this.mu_lam;
+    const spongeLen = this.outflowSpongeLength;
+    const hasSponge = spongeLen > 0;
+    const spongeStart = this._lx - spongeLen;
+    const spongeStrength = this.outflowSpongeStrength;
 
-      if (face.neighborId >= 0) {
-        const cellR = this.cells[face.neighborId];
-        let massFlux;
-        let pressureForce;
-        if (fluxScheme === 'roe') {
-          const riemann = this.solveRoeRiemannFlux(cellL, cellR, face.normal, face.area);
-          massFlux = riemann.massFlux;
-          pressureForce = riemann.pressureForce;
-        } else if (fluxScheme === 'ausm' || fluxScheme === 'ausm_plus') {
-          const riemann = this.solveAUSMPlusFlux(cellL, cellR, face.normal, face.area);
-          massFlux = riemann.massFlux;
-          pressureForce = riemann.pressureForce;
-        } else {
-          if (!this._fluxScratch) this._fluxScratch = new Float64Array(2);
-          this._hllcFluxScalar(cellL, cellR, face.normal.x, face.normal.y, face.normal.z, face.area, this._fluxScratch);
-          massFlux = this._fluxScratch[0];
-          pressureForce = this._fluxScratch[1];
-        }
+    const inletFaces = this._inletFaces;
+    for (let k = 0; k < inletFaces.length; k++) {
+      const face = inletFaces[k];
+      const cellL = face._owner;
+      cellL.u = inletVelocity;
+      const mDot = cellL.rho * inletVelocity * face.area;
+      if (!projection) cellL.resMass += mDot;
+      cellL.resMomX += mDot * inletVelocity;
+    }
+
+    if (fluxScheme === 'roe' || fluxScheme === 'ausm' || fluxScheme === 'ausm_plus') {
+      const useRoe = fluxScheme === 'roe';
+      for (let k = 0; k < nInt; k++) {
+        const face = interiorFaces[k];
+        const cellL = face._owner;
+        const cellR = face._neighbor;
+        const riemann = useRoe
+          ? this.solveRoeRiemannFlux(cellL, cellR, face.normal, face.area)
+          : this.solveAUSMPlusFlux(cellL, cellR, face.normal, face.area);
+        const massFlux = riemann.massFlux;
+        const pressureForce = riemann.pressureForce;
         if (!projection) {
           cellL.resMass -= massFlux;
           cellR.resMass += massFlux;
         }
-
+        const area = face.area;
         const gaugePressureForce = projection
-          ? (0.5 * (cellL.p + cellR.p) - pRef) * face.area
-          : pressureForce - pRef * face.area;
-        const convectiveMassFlux =
-          projection && this._projUn ? 0.5 * (cellL.rho + cellR.rho) * this._projUn[face.id] * face.area : massFlux;
+          ? (0.5 * (cellL.p + cellR.p) - pRef) * area
+          : pressureForce - pRef * area;
+        const convectiveMassFlux = projUn
+          ? 0.5 * (cellL.rho + cellR.rho) * projUn[face.id] * area
+          : massFlux;
         const momFluxX = convectiveMassFlux * 0.5 * (cellL.u + cellR.u) + gaugePressureForce * face.normal.x;
         const momFluxY = convectiveMassFlux * 0.5 * (cellL.v + cellR.v) + gaugePressureForce * face.normal.y;
         const momFluxZ = convectiveMassFlux * 0.5 * (cellL.w + cellR.w) + gaugePressureForce * face.normal.z;
@@ -2319,17 +2598,18 @@ class FVMNavierStokes3D {
         cellR.resMomZ += momFluxZ;
 
         const dist = face.dist || 1e-6;
-        let muEff = this.mu_lam + cellL.rho * cellL.nut;
-        if (this.outflowSpongeLength > 0) {
-          const xIn = face.centroid.x - (this._lx - this.outflowSpongeLength);
+        let muEff = muLam + cellL.rho * cellL.nut;
+        if (hasSponge) {
+          const xIn = face.centroid.x - spongeStart;
           if (xIn > 0) {
-            const lam = Math.min(1.0, xIn / this.outflowSpongeLength);
-            muEff *= 1.0 + this.outflowSpongeStrength * lam * lam;
+            const lam = Math.min(1.0, xIn / spongeLen);
+            muEff *= 1.0 + spongeStrength * lam * lam;
           }
         }
-        const viscX = ((muEff * (cellR.u - cellL.u)) / dist) * face.area;
-        const viscY = ((muEff * (cellR.v - cellL.v)) / dist) * face.area;
-        const viscZ = ((muEff * (cellR.w - cellL.w)) / dist) * face.area;
+        const invDistArea = (muEff / dist) * area;
+        const viscX = invDistArea * (cellR.u - cellL.u);
+        const viscY = invDistArea * (cellR.v - cellL.v);
+        const viscZ = invDistArea * (cellR.w - cellL.w);
 
         cellL.resMomX += viscX;
         cellR.resMomX -= viscX;
@@ -2337,91 +2617,178 @@ class FVMNavierStokes3D {
         cellR.resMomY -= viscY;
         cellL.resMomZ += viscZ;
         cellR.resMomZ -= viscZ;
-      } else if (face.boundaryType === 'inlet') {
-        cellL.u = inletVelocity;
-        const mDot = cellL.rho * inletVelocity * face.area;
-        if (!projection) cellL.resMass += mDot;
-        cellL.resMomX += mDot * inletVelocity;
-      } else if (face.boundaryType === 'outlet') {
-        const pBack = Number.isFinite(face.bcPressure) ? face.bcPressure : 101325.0;
-        const un = cellL.u * face.normal.x + cellL.v * face.normal.y + cellL.w * face.normal.z;
-        const mDot = cellL.rho * un * face.area;
-        const gaugePressureForce = (pBack - pRef) * face.area;
-        if (!projection) cellL.resMass -= mDot;
-        cellL.resMomX -= mDot * cellL.u + gaugePressureForce * face.normal.x;
-        cellL.resMomY -= mDot * cellL.v + gaugePressureForce * face.normal.y;
-        cellL.resMomZ -= mDot * cellL.w + gaugePressureForce * face.normal.z;
       }
-      // Wall faces: no explicit drag impulse in local time stepping; the
-      // wall shear is applied semi-implicitly in the cell update loop below
-      // (as in the legacy projection path), which is not covered by the
-      // diffusion CFL estimate on thin first cells.
+    } else {
+      for (let k = 0; k < nInt; k++) {
+        const face = interiorFaces[k];
+        const cellL = face._owner;
+        const cellR = face._neighbor;
+        const nx = face.normal.x;
+        const ny = face.normal.y;
+        const nz = face.normal.z;
+        const area = face.area;
+
+        const uL = cellL.u;
+        const vL = cellL.v;
+        const wL = cellL.w;
+        const rhoL = cellL.rho;
+        const pL = cellL.p;
+
+        const uR = cellR.u;
+        const vR = cellR.v;
+        const wR = cellR.w;
+        const rhoR = cellR.rho;
+        const pR = cellR.p;
+
+        const unL = uL * nx + vL * ny + wL * nz;
+        const unR = uR * nx + vR * ny + wR * nz;
+        const aL = Math.sqrt((gamma * pL) / rhoL);
+        const aR = Math.sqrt((gamma * pR) / rhoR);
+        const SL = Math.min(unL - aL, unR - aR);
+        const SR = Math.max(unL + aL, unR + aR);
+        const num = pR - pL + rhoL * unL * (SL - unL) - rhoR * unR * (SR - unR);
+        const den = rhoL * (SL - unL) - rhoR * (SR - unR);
+        const SM = Math.abs(den) > 1e-9 ? num / den : 0.5 * (unL + unR);
+        let massFlux;
+        let pressureForce;
+        if (SL >= 0.0) {
+          massFlux = rhoL * unL * area;
+          pressureForce = pL * area;
+        } else if (SR <= 0.0) {
+          massFlux = rhoR * unR * area;
+          pressureForce = pR * area;
+        } else if (SM >= 0.0) {
+          const rhoStarL = (rhoL * (SL - unL)) / (SL - SM);
+          massFlux = rhoStarL * SM * area;
+          pressureForce = (pL + rhoL * (SL - unL) * (SM - unL)) * area;
+        } else {
+          const rhoStarR = (rhoR * (SR - unR)) / (SR - SM);
+          massFlux = rhoStarR * SM * area;
+          pressureForce = (pR + rhoR * (SR - unR) * (SM - unR)) * area;
+        }
+
+        if (!projection) {
+          cellL.resMass -= massFlux;
+          cellR.resMass += massFlux;
+        }
+
+        const gaugePressureForce = projection ? (0.5 * (pL + pR) - pRef) * area : pressureForce - pRef * area;
+        const convectiveMassFlux = projUn ? 0.5 * (rhoL + rhoR) * projUn[face.id] * area : massFlux;
+        const momFluxX = convectiveMassFlux * 0.5 * (uL + uR) + gaugePressureForce * nx;
+        const momFluxY = convectiveMassFlux * 0.5 * (vL + vR) + gaugePressureForce * ny;
+        const momFluxZ = convectiveMassFlux * 0.5 * (wL + wR) + gaugePressureForce * nz;
+
+        cellL.resMomX -= momFluxX;
+        cellR.resMomX += momFluxX;
+        cellL.resMomY -= momFluxY;
+        cellR.resMomY += momFluxY;
+        cellL.resMomZ -= momFluxZ;
+        cellR.resMomZ += momFluxZ;
+
+        const dist = face.dist || 1e-6;
+        let muEff = muLam + rhoL * cellL.nut;
+        if (hasSponge) {
+          const xIn = face.centroid.x - spongeStart;
+          if (xIn > 0) {
+            const lam = Math.min(1.0, xIn / spongeLen);
+            muEff *= 1.0 + spongeStrength * lam * lam;
+          }
+        }
+        const invDistArea = (muEff / dist) * area;
+        const viscX = invDistArea * (uR - uL);
+        const viscY = invDistArea * (vR - vL);
+        const viscZ = invDistArea * (wR - wL);
+
+        cellL.resMomX += viscX;
+        cellR.resMomX -= viscX;
+        cellL.resMomY += viscY;
+        cellR.resMomY -= viscY;
+        cellL.resMomZ += viscZ;
+        cellR.resMomZ -= viscZ;
+      }
     }
 
-    // 4b. Snapshot the momentum residuals for the implicit wall-normal line
-    // relaxation. The update loop below consumes and zeroes them; the line
-    // relaxation solves its implicit y-systems from these frozen residuals.
+    const outletFaces = this._outletFaces;
+    for (let k = 0; k < outletFaces.length; k++) {
+      const face = outletFaces[k];
+      const cellL = face._owner;
+      const pBack = Number.isFinite(face.bcPressure) ? face.bcPressure : 101325.0;
+      const un = cellL.u * face.normal.x + cellL.v * face.normal.y + cellL.w * face.normal.z;
+      const mDot = cellL.rho * un * face.area;
+      const gaugePressureForce = (pBack - pRef) * face.area;
+      if (!projection) cellL.resMass -= mDot;
+      cellL.resMomX -= mDot * cellL.u + gaugePressureForce * face.normal.x;
+      cellL.resMomY -= mDot * cellL.v + gaugePressureForce * face.normal.y;
+      cellL.resMomZ -= mDot * cellL.w + gaugePressureForce * face.normal.z;
+    }
+
+    // 4b. Snapshot the momentum residuals for the implicit wall-normal line relaxation.
     if (this.steadyImplicitWallRelax) {
-      for (let i = 0; i < this.cells.length; i++) {
-        this._sirRx[i] = this.cells[i].resMomX;
-        this._sirRy[i] = this.cells[i].resMomY;
+      const sirRx = this._sirRx;
+      const sirRy = this._sirRy;
+      for (let i = 0; i < nCells; i++) {
+        const c = cells[i];
+        sirRx[i] = c.resMomX;
+        sirRy[i] = c.resMomY;
       }
     }
 
     // 5. Update cell states with per-cell dt.
-    for (const cell of this.cells) {
-      const dtc = dtArr[cell.id];
-      const mrf = this.computeMRFSource(cell);
+    const { omegaMRF } = this;
+    const hasMRF = omegaMRF.x * omegaMRF.x + omegaMRF.y * omegaMRF.y + omegaMRF.z * omegaMRF.z >= 1e-12;
+    const rampLen = this.wallDragRampLength;
+    const wallStartX = this._wallStartX;
+    const useTwoLayer = this.twoLayerAllYPlus;
+    const kappa = this.kappa;
+    const dpMax = 0.05 * 101325;
+    const pFloor = 0.2 * 101325;
+    const rGasScale = 0.05 * (this.R_gas * 0.1);
+    const invDtRef = 1.0 / dtRef;
+
+    for (let i = 0; i < nCells; i++) {
+      const cell = cells[i];
+      const dtc = dtArr[i];
+      let fx = 0;
+      let fy = 0;
+      let fz = 0;
+      if (hasMRF) {
+        const mrf = this.computeMRFSource(cell);
+        fx = mrf.fx;
+        fy = mrf.fy;
+        fz = mrf.fz;
+      }
       const invMass = dtc / (cell.rho * cell.volume);
 
-      // Semi-implicit wall shear (same formulation as the legacy projection
-      // path, with the cell's own local dt).
       let denomTan = 1;
-      let wallFaceForDrag = null;
-      if (cell._hasWallFace) {
-        for (const fidx of cell.faceIndices) {
-          const f = this.faces[fidx];
-          if (f.boundaryType === 'wall' && f.ownerId === cell.id) {
-            wallFaceForDrag = f;
-            break;
-          }
+      const wallFaceForDrag = cell._hasWallFace ? cell._wallFace : null;
+      if (wallFaceForDrag) {
+        let ramp = 1;
+        if (rampLen > 0) {
+          const xLocal = Math.max(0, wallFaceForDrag.centroid.x - wallStartX);
+          ramp = Math.min(1.0, xLocal / rampLen);
         }
-        if (wallFaceForDrag) {
-          let ramp = 1;
-          if (this.wallDragRampLength > 0) {
-            if (this._wallStartX === undefined) {
-              let xMin = Infinity;
-              for (const wf of this.faces) {
-                if (wf.boundaryType === 'wall' && wf.centroid.x < xMin) xMin = wf.centroid.x;
-              }
-              this._wallStartX = xMin;
-            }
-            const xLocal = Math.max(0, wallFaceForDrag.centroid.x - this._wallStartX);
-            ramp = Math.min(1.0, xLocal / this.wallDragRampLength);
-          }
-          const wall = this.evaluateWallBoundary(cell, wallFaceForDrag);
-          const yW = Math.max(1e-6, cell.wallDistance);
-          const viscC = this.mu_lam / yW;
-          let dTauDu;
-          if (this.twoLayerAllYPlus && wall.dTauDu > 0) {
-            dTauDu = wall.dTauDu;
-          } else if (wall.uTau > 0 && wall.yPlus > 5) {
-            const E = this._wallLawEffectiveConstant(cell) || 9.8;
-            const logArg = Math.log(E * wall.yPlus);
-            const logC = (2 * cell.rho * wall.uTau * this.kappa) / (logArg + 1);
-            const blend = Math.min(1, Math.max(0, (wall.yPlus - 5) / 25));
-            dTauDu = (1 - blend) * viscC + blend * logC;
-          } else {
-            dTauDu = viscC;
-          }
-          const Cm = (dTauDu * wallFaceForDrag.area * ramp) / (cell.rho * cell.volume);
-          denomTan = 1 + dtc * Cm;
+        const wall = this.evaluateWallBoundary(cell, wallFaceForDrag);
+        const yW = Math.max(1e-6, cell.wallDistance);
+        const viscC = muLam / yW;
+        let dTauDu;
+        if (useTwoLayer && wall.dTauDu > 0) {
+          dTauDu = wall.dTauDu;
+        } else if (wall.uTau > 0 && wall.yPlus > 5) {
+          const E = this._wallLawEffectiveConstant(cell) || 9.8;
+          const logArg = Math.log(E * wall.yPlus);
+          const logC = (2 * cell.rho * wall.uTau * kappa) / (logArg + 1);
+          const blend = Math.min(1, Math.max(0, (wall.yPlus - 5) / 25));
+          dTauDu = (1 - blend) * viscC + blend * logC;
+        } else {
+          dTauDu = viscC;
         }
+        const Cm = (dTauDu * wallFaceForDrag.area * ramp) / (cell.rho * cell.volume);
+        denomTan = 1 + dtc * Cm;
       }
 
-      let du = 0.5 * invMass * (cell.resMomX + mrf.fx);
-      let dv = 0.5 * invMass * (cell.resMomY + mrf.fy);
-      let dw = 0.5 * invMass * (cell.resMomZ + mrf.fz);
+      let du = 0.5 * invMass * (cell.resMomX + fx);
+      let dv = 0.5 * invMass * (cell.resMomY + fy);
+      let dw = 0.5 * invMass * (cell.resMomZ + fz);
       if (denomTan !== 1 && wallFaceForDrag) {
         const nx = wallFaceForDrag.normal.x;
         const ny = wallFaceForDrag.normal.y;
@@ -2430,39 +2797,26 @@ class FVMNavierStokes3D {
         const utx = cell.u - unOld * nx;
         const uty = cell.v - unOld * ny;
         const utz = cell.w - unOld * nz;
-        const unNew = unOld + (du * nx + dv * ny + dw * nz);
-        const utxNew = (utx + du - (du * nx + dv * ny + dw * nz) * nx) / denomTan;
-        const utyNew = (uty + dv - (du * nx + dv * ny + dw * nz) * ny) / denomTan;
-        const utzNew = (utz + dw - (du * nx + dv * ny + dw * nz) * nz) / denomTan;
-        du = utxNew - utx;
-        dv = utyNew - uty;
-        dw = utzNew - utz;
+        const dUn = du * nx + dv * ny + dw * nz;
+        const unNew = unOld + dUn;
+        const invDenom = 1.0 / denomTan;
+        const utxNew = (utx + du - dUn * nx) * invDenom;
+        const utyNew = (uty + dv - dUn * ny) * invDenom;
+        const utzNew = (utz + dw - dUn * nz) * invDenom;
         const unCorr = unNew - unOld;
-        du += unCorr * nx;
-        dv += unCorr * ny;
-        dw += unCorr * nz;
+        du = utxNew - utx + unCorr * nx;
+        dv = utyNew - uty + unCorr * ny;
+        dw = utzNew - utz + unCorr * nz;
       }
       cell.u += du;
       cell.v += dv;
       cell.w += dw;
 
       if (!projection) {
-        // Pressure continuity relaxation (legacy compressible path form,
-        // residual-proportional so the steady-state fixed point is unchanged),
-        // scaled by the cell's own pseudo-time step relative to the far-field
-        // reference dt: near-wall cells relax pressure at their own local pace.
-        // The increment is clipped and the pressure bounded below by a
-        // fraction of the reference pressure (standard robustness safeguards,
-        // same magnitude used by the projection path), protecting the
-        // compressible acoustic speed against transient overshoot.
-        const dtScale = dtc / dtRef;
-        const dpMax = 0.05 * 101325;
-        const dp = Math.max(
-          -dpMax,
-          Math.min(dpMax, 0.05 * (cell.resMass / cell.volume) * (this.R_gas * 0.1) * dtScale)
-        );
+        const dtScale = dtc * invDtRef;
+        const dp = Math.max(-dpMax, Math.min(dpMax, rGasScale * (cell.resMass / cell.volume) * dtScale));
         cell.p += dp;
-        if (cell.p < 0.2 * 101325) cell.p = 0.2 * 101325;
+        if (cell.p < pFloor) cell.p = pFloor;
         if (!Number.isFinite(cell.p)) {
           throw new OmniError(
             OmniErrorCode.NUMERICAL_FAILURE,
@@ -2472,12 +2826,11 @@ class FVMNavierStokes3D {
         }
       }
 
-      // Outflow sponge (Rayleigh damping toward the inflow velocity).
-      if (this.outflowSpongeLength > 0) {
-        const xIn = cell.centroid.x - (this._lx - this.outflowSpongeLength);
+      if (hasSponge) {
+        const xIn = cell.centroid.x - spongeStart;
         if (xIn > 0) {
-          const lam = Math.min(1.0, xIn / this.outflowSpongeLength);
-          const sigma = this.outflowSpongeStrength * lam * lam;
+          const lam = Math.min(1.0, xIn / spongeLen);
+          const sigma = spongeStrength * lam * lam;
           cell.u -= dtc * sigma * (cell.u - inletVelocity);
           cell.v -= dtc * sigma * cell.v;
           cell.w -= dtc * sigma * cell.w;
@@ -2490,73 +2843,67 @@ class FVMNavierStokes3D {
       cell.resMomZ = 0.0;
     }
 
-    // 5b. Implicit wall-normal line relaxation (structured y-columns): solve
-    // a tridiagonal system per column for the tangential and wall-normal
-    // momentum corrections from the snapshot residuals (y-diffusion operator,
-    // plus the semi-implicit wall-law drag on the wall cell) and apply with
-    // under-relaxation. Streamwise coupling stays explicit. The correction
-    // vanishes at the discrete fixed point, so the converged state is
-    // unchanged; the implicit y-coupling removes the near-wall acoustic-CFL
-    // pseudo-time throttle and stabilizes the boundary-layer equilibration.
+    // 5b. Implicit wall-normal line relaxation (structured y-columns).
     if (this.steadyImplicitWallRelax) {
       this._relaxWallNormalColumns();
     }
 
-    // 6. No-penetration wall boundary condition: remove the wall-normal
-    // velocity component of wall-adjacent cells (the wall-law tangential
-    // shear is handled semi-implicitly above; the normal component must
-    // vanish). In projection mode this is also re-imposed by the projection.
+    // 6. No-penetration wall boundary condition.
     if (!projection) {
-      for (const cell of this.cells) {
-        if (!cell._hasWallFace) continue;
-        for (const fidx of cell.faceIndices) {
-          const f = this.faces[fidx];
-          if (f.boundaryType === 'wall' && f.ownerId === cell.id) {
-            const nx = f.normal.x;
-            const ny = f.normal.y;
-            const nz = f.normal.z;
-            const un = cell.u * nx + cell.v * ny + cell.w * nz;
-            cell.u -= un * nx;
-            cell.v -= un * ny;
-            cell.w -= un * nz;
-            break;
-          }
-        }
+      const wallCells = this._wallCells;
+      for (let k = 0; k < wallCells.length; k++) {
+        const cell = wallCells[k];
+        const f = cell._wallFace;
+        const nx = f.normal.x;
+        const ny = f.normal.y;
+        const nz = f.normal.z;
+        const un = cell.u * nx + cell.v * ny + cell.w * nz;
+        cell.u -= un * nx;
+        cell.v -= un * ny;
+        cell.w -= un * nz;
       }
     }
 
-    // 7. Pressure projection (projection mode): enforce discrete continuity
-    // with the characteristic pseudo-time step.
+    // 7. Pressure projection (projection mode).
     if (projection) {
       this.applyLocalPressureProjection(dtArr, inletVelocity);
     }
 
     // 7. Wall-function velocity enforcement (same as legacy).
     if (this.wallFunctionVelocityFixed) {
-      for (const face of this.faces) {
-        if (face.boundaryType !== 'wall') continue;
-        const cell = this.cells[face.ownerId];
+      const wallFaces = this._wallFaces;
+      for (let k = 0; k < wallFaces.length; k++) {
+        const face = wallFaces[k];
+        const cell = face._owner;
         const wall = this.evaluateWallBoundary(cell, face);
         if (wall.yPlus <= 11.0) continue;
         const uTau = Math.sqrt(wall.tauW / Math.max(1e-9, cell.rho));
         const E = this._wallLawEffectiveConstant(cell) || 9.8;
-        const uLog = (uTau / this.kappa) * Math.log(E * wall.yPlus);
+        const uLog = (uTau / kappa) * Math.log(E * wall.yPlus);
         const mag = Math.hypot(cell.u, cell.v, cell.w);
         if (mag > 1e-12) {
-          const f = uLog / mag;
-          cell.u *= f;
-          cell.v *= f;
-          cell.w *= f;
+          const factor = uLog / mag;
+          cell.u *= factor;
+          cell.v *= factor;
+          cell.w *= factor;
         } else {
           cell.u = uLog;
         }
       }
     }
 
-    // 8. Finiteness / admissibility check (same criteria as legacy).
-    for (const cell of this.cells) {
+    // 8. Finiteness / admissibility check (zero array allocations).
+    for (let i = 0; i < nCells; i++) {
+      const cell = cells[i];
       if (
-        ![cell.u, cell.v, cell.w, cell.p, cell.rho, cell.k, cell.omega, cell.nut].every(Number.isFinite) ||
+        !Number.isFinite(cell.u) ||
+        !Number.isFinite(cell.v) ||
+        !Number.isFinite(cell.w) ||
+        !Number.isFinite(cell.p) ||
+        !Number.isFinite(cell.rho) ||
+        !Number.isFinite(cell.k) ||
+        !Number.isFinite(cell.omega) ||
+        !Number.isFinite(cell.nut) ||
         cell.p <= 0 ||
         cell.rho <= 0 ||
         cell.k <= 0 ||
@@ -2594,6 +2941,7 @@ class FVMNavierStokes3D {
    * constraint and the pressure field, both handled elsewhere.
    */
   _relaxWallNormalColumns() {
+    this._ensureFaceCaches();
     const nx = this._nx;
     const ny = this._ny;
     const cells = this.cells;
@@ -2615,6 +2963,17 @@ class FVMNavierStokes3D {
     const rhs = this._sirTR;
     const scratch = this._sirTT;
 
+    const faces = this.faces;
+    const yFaceBelow = this._yFaceBelow;
+    const diffRates = this._diffusionRates;
+    const sirRx = this._sirRx;
+    const muLam = this.mu_lam;
+    const kappa = this.kappa;
+    const halfDx = this._dxCell ? 0.5 * this._dxCell : 0;
+    const rampLen = this.wallDragRampLength;
+    const wallStartX = this._wallStartX;
+    const useTwoLayer = this.twoLayerAllYPlus;
+
     for (let ix = 1; ix < nx; ix++) {
       // Assemble the column tridiagonal system for the tangential (u)
       // momentum correction. The inlet column (ix = 0) is excluded: its
@@ -2625,26 +2984,26 @@ class FVMNavierStokes3D {
         const cell = cells[id];
         const rho = Math.max(1e-9, cell.rho);
         const V = cell.volume;
-        let rate = this._diffusionRates ? this._diffusionRates[id] : 0;
+        let rate = diffRates ? diffRates[id] : 0;
         if (!Number.isFinite(rate) || rate <= 0) rate = 0;
         let Dlo = 0;
         let Dhi = 0;
         if (iy > 0) {
-          const f = this.faces[this._yFaceBelow[id]];
+          const f = faces[yFaceBelow[id]];
           if (f && f.neighborId === id) {
             const lo = cells[id - nx];
             const nuEff =
-              this.mu_lam / Math.max(1e-9, 0.5 * (rho + Math.max(1e-9, lo.rho))) + 0.5 * (cell.nut + lo.nut);
+              muLam / Math.max(1e-9, 0.5 * (rho + Math.max(1e-9, lo.rho))) + 0.5 * (cell.nut + lo.nut);
             Dlo = (nuEff * f.area) / (V * f.dist);
           }
         }
         if (iy < ny - 1) {
           const idUp = id + nx;
-          const f = this.faces[this._yFaceBelow[idUp]];
+          const f = faces[yFaceBelow[idUp]];
           if (f && f.neighborId === idUp) {
             const hi = cells[idUp];
             const nuEff =
-              this.mu_lam / Math.max(1e-9, 0.5 * (rho + Math.max(1e-9, hi.rho))) + 0.5 * (cell.nut + hi.nut);
+              muLam / Math.max(1e-9, 0.5 * (rho + Math.max(1e-9, hi.rho))) + 0.5 * (cell.nut + hi.nut);
             Dhi = (nuEff * f.area) / (V * f.dist);
           }
         }
@@ -2653,53 +3012,43 @@ class FVMNavierStokes3D {
         // streamwise coupling that stays explicit remains within its
         // convective CFL (0.5 * dx / |u|).
         const speed = Math.hypot(cell.u, cell.v, cell.w);
-        const dxCfl = this._dxCell && speed > 1e-6 ? (0.5 * this._dxCell) / speed : Infinity;
+        const dxCfl = halfDx > 0 && speed > 1e-6 ? halfDx / speed : Infinity;
         const invDt = Math.max(2.0 * rate, dxCfl > 0 && Number.isFinite(dxCfl) ? 1.0 / dxCfl : 0);
         d[iy] = invDt + Dlo + Dhi;
         l[iy] = iy > 0 ? -Dlo : 0;
         u[iy] = iy < ny - 1 ? -Dhi : 0;
-        rhs[iy] = this._sirRx[id] / (rho * V);
+        rhs[iy] = sirRx[id] / (rho * V);
         if (iy === 0 && cell._hasWallFace) {
           // Semi-implicit wall-law drag (same linearization as the explicit
           // cell update): for a wall face with normal n, the drag force is
           // -Cm * u_tangential; its linearization enters the diagonal and its
           // known part is moved to the RHS.
-          for (const fidx of cell.faceIndices) {
-            const f = this.faces[fidx];
-            if (f.boundaryType === 'wall' && f.ownerId === id) {
-              let ramp = 1;
-              if (this.wallDragRampLength > 0) {
-                if (this._wallStartX === undefined) {
-                  let xMin = Infinity;
-                  for (const wf of this.faces) {
-                    if (wf.boundaryType === 'wall' && wf.centroid.x < xMin) xMin = wf.centroid.x;
-                  }
-                  this._wallStartX = xMin;
-                }
-                const xLocal = Math.max(0, f.centroid.x - this._wallStartX);
-                ramp = Math.min(1.0, xLocal / this.wallDragRampLength);
-              }
-              const wall = this.evaluateWallBoundary(cell, f);
-              const yW = Math.max(1e-6, cell.wallDistance);
-              const viscC = this.mu_lam / yW;
-              let dTauDu;
-              if (this.twoLayerAllYPlus && wall.dTauDu > 0) {
-                dTauDu = wall.dTauDu;
-              } else if (wall.uTau > 0 && wall.yPlus > 5) {
-                const E = this._wallLawEffectiveConstant(cell) || 9.8;
-                const logArg = Math.log(E * wall.yPlus);
-                const logC = (2 * rho * wall.uTau * this.kappa) / (logArg + 1);
-                const blend = Math.min(1, Math.max(0, (wall.yPlus - 5) / 25));
-                dTauDu = (1 - blend) * viscC + blend * logC;
-              } else {
-                dTauDu = viscC;
-              }
-              const Cm = (dTauDu * f.area * ramp) / (rho * V);
-              d[iy] += Cm;
-              const utx = cell.u - (cell.u * f.normal.x + cell.v * f.normal.y + cell.w * f.normal.z) * f.normal.x;
-              rhs[iy] -= Cm * utx;
-              break;
+          const f = cell._wallFace;
+          if (f) {
+            let ramp = 1;
+            if (rampLen > 0) {
+              const xLocal = Math.max(0, f.centroid.x - wallStartX);
+              ramp = Math.min(1.0, xLocal / rampLen);
             }
+            const wall = this.evaluateWallBoundary(cell, f);
+            const yW = Math.max(1e-6, cell.wallDistance);
+            const viscC = muLam / yW;
+            let dTauDu;
+            if (useTwoLayer && wall.dTauDu > 0) {
+              dTauDu = wall.dTauDu;
+            } else if (wall.uTau > 0 && wall.yPlus > 5) {
+              const E = this._wallLawEffectiveConstant(cell) || 9.8;
+              const logArg = Math.log(E * wall.yPlus);
+              const logC = (2 * rho * wall.uTau * kappa) / (logArg + 1);
+              const blend = Math.min(1, Math.max(0, (wall.yPlus - 5) / 25));
+              dTauDu = (1 - blend) * viscC + blend * logC;
+            } else {
+              dTauDu = viscC;
+            }
+            const Cm = (dTauDu * f.area * ramp) / (rho * V);
+            d[iy] += Cm;
+            const utx = cell.u - (cell.u * f.normal.x + cell.v * f.normal.y + cell.w * f.normal.z) * f.normal.x;
+            rhs[iy] -= Cm * utx;
           }
         }
         if (!Number.isFinite(d[iy]) || d[iy] <= 0) return;
@@ -2950,6 +3299,9 @@ class FVMNavierStokes3D {
         this._projP = new Float64Array(n);
         this._projQ = new Float64Array(n);
       }
+      this._ensureFaceCaches();
+      const interiorFaces = this._interiorFaces;
+      const nInt = interiorFaces.length;
       const r = this._projR;
       const z = this._projZ;
       const p = this._projP;
@@ -2958,8 +3310,8 @@ class FVMNavierStokes3D {
       for (let i = 0; i < n; i++) {
         r[i] = outlet[i] ? 0 : rhs[i] - Arow[i] * phi[i];
       }
-      for (const f of faces) {
-        if (f.neighborId < 0) continue;
+      for (let k = 0; k < nInt; k++) {
+        const f = interiorFaces[k];
         const d = D[f.id];
         const o = f.ownerId;
         const nb = f.neighborId;
@@ -2978,8 +3330,8 @@ class FVMNavierStokes3D {
       for (let it = 0; it < iters; it++) {
         // q = L p (outlet Dirichlet rows are pinned to zero)
         for (let i = 0; i < n; i++) q[i] = outlet[i] ? 0 : Arow[i] * p[i];
-        for (const f of faces) {
-          if (f.neighborId < 0) continue;
+        for (let k = 0; k < nInt; k++) {
+          const f = interiorFaces[k];
           const d = D[f.id];
           const o = f.ownerId;
           const nb = f.neighborId;
@@ -3019,12 +3371,13 @@ class FVMNavierStokes3D {
     // correction: un^{n+1}_f = unFlux_f - (dt/rho)(phi_N - phi_P)/d. The
     // face flux used for transport in the next substep is exactly the
     // continuity-satisfying flux: D(un^{n+1}) = D(u*) - (dt/rho) L phi = 0.
-    for (const f of faces) {
-      if (f.neighborId < 0) continue;
-      const o = cells[f.ownerId];
-      const nb = cells[f.neighborId];
-      const dist =
-        Math.hypot(nb.centroid.x - o.centroid.x, nb.centroid.y - o.centroid.y, nb.centroid.z - o.centroid.z) || 1e-6;
+    this._ensureFaceCaches();
+    const interiorFacesCorr = this._interiorFaces;
+    for (let k = 0; k < interiorFacesCorr.length; k++) {
+      const f = interiorFacesCorr[k];
+      const o = f._owner;
+      const nb = f._neighbor;
+      const dist = f.dist || 1e-6;
       const rhoFace = 0.5 * (o.rho + nb.rho);
       faceUn[f.id] -= (dt / Math.max(rhoFace, 1e-9)) * ((phi[nb.id] - phi[o.id]) / dist);
     }
@@ -3295,6 +3648,9 @@ class FVMNavierStokes3D {
         this._projP = new Float64Array(n);
         this._projQ = new Float64Array(n);
       }
+      this._ensureFaceCaches();
+      const interiorFaces = this._interiorFaces;
+      const nInt = interiorFaces.length;
       const r = this._projR;
       const z = this._projZ;
       const p = this._projP;
@@ -3302,8 +3658,8 @@ class FVMNavierStokes3D {
       for (let i = 0; i < n; i++) {
         r[i] = outlet[i] ? 0 : rhs[i] - Arow[i] * phi[i];
       }
-      for (const f of faces) {
-        if (f.neighborId < 0) continue;
+      for (let k = 0; k < nInt; k++) {
+        const f = interiorFaces[k];
         const d = D[f.id];
         const o = f.ownerId;
         const nb = f.neighborId;
@@ -3321,8 +3677,8 @@ class FVMNavierStokes3D {
       const rhsNorm = rhsScale * Math.sqrt(n);
       for (let it = 0; it < iters; it++) {
         for (let i = 0; i < n; i++) q[i] = outlet[i] ? 0 : Arow[i] * p[i];
-        for (const f of faces) {
-          if (f.neighborId < 0) continue;
+        for (let k = 0; k < nInt; k++) {
+          const f = interiorFaces[k];
           const d = D[f.id];
           const o = f.ownerId;
           const nb = f.neighborId;
@@ -3360,10 +3716,12 @@ class FVMNavierStokes3D {
 
     // Correct the stored Rhie-Chow face velocities with the solved pressure
     // correction.
-    for (const f of faces) {
-      if (f.neighborId < 0) continue;
-      const o = cells[f.ownerId];
-      const nb = cells[f.neighborId];
+    this._ensureFaceCaches();
+    const interiorFacesCorr = this._interiorFaces;
+    for (let k = 0; k < interiorFacesCorr.length; k++) {
+      const f = interiorFacesCorr[k];
+      const o = f._owner;
+      const nb = f._neighbor;
       const dist = f.dist || 1e-6;
       const Wf = 0.5 * (w[o.id] + w[nb.id]);
       faceUn[f.id] -= Wf * ((phi[nb.id] - phi[o.id]) / dist);

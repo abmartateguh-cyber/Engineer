@@ -217,7 +217,7 @@ function renderHtml(report) {
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Engineering evidence report — ${escapeHtml(report.projectId)}</title>
 <style>
-  body { font: 14px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #172033; }
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; background: #ffffff; color: #172033; }
   .status { padding: .75rem 1rem; border: 1px solid #a16207; background: #fef3c7; color: #713f12; }
   pre { overflow: auto; padding: 1rem; background: #f3f4f6; }
 </style></head>

@@ -27,6 +27,29 @@
 const G0 = 9.80665;
 const RU = 8314.462618;
 
+/**
+ * Assumed-typical combustion-gas transport properties used by
+ * `bartzStations()` ONLY when the caller supplies no gas properties
+ * (FIP-35). Honesty note: this repo has NO sourced per-propellant
+ * combustion-gas Cp/µ/Pr table — `NasaCeaEquilibrium` computes a
+ * per-mixture chamber cp/Mw (usable via the `cpGas`/`mwGas` options
+ * below), `nasa_rocket_propulsion.calculateBartzRegenerativeCooling`
+ * requires caller-supplied gas properties + source description, and the
+ * per-propellant tables in `rocket_cad_generator.js` /
+ * `spaceship_mission_engine.js` are LIQUID COOLANT properties (fuel-side
+ * coolantMuPaS/coolantCpPoly), not combustion gas — they must not be
+ * relabeled as Bartz gas properties. These defaults are therefore
+ * labeled `assumed-typical` in every station result; they are NOT
+ * per-propellant data and no per-propellant values are invented here.
+ */
+const ASSUMED_BARTZ_GAS_PROPERTIES = Object.freeze({
+  muGasPaS: 1.2e-4,
+  cpGasJKgK: 2200,
+  prandtl: 0.83,
+  source: 'assumed-typical',
+  note: 'No in-repo per-propellant combustion-gas transport table exists; caller must supply muGas/cpGas/Pr (e.g. CEA chamber cp) for propellant-specific Bartz properties.'
+});
+
 class RocketEngineMultiphysics {
   constructor(options = {}) {
     this.tol = options.tol ?? 1e-10;
@@ -78,8 +101,57 @@ class RocketEngineMultiphysics {
   /**
    * Bartz gas-side coefficient along stations with sigma correction.
    * Driving potential uses the adiabatic-wall (recovery ~ Tc) temperature.
+   *
+   * Gas transport properties (FIP-35, per-propellant honesty):
+   *  - `muGas`, `cpGas`, `Pr` caller-supplied → used as-is, labeled
+   *    `caller-supplied` (this is how a caller passes e.g. the per-mixture
+   *    `NasaCeaEquilibrium` chamber cp for methalox/hydrolox/kerolox).
+   *  - `mwGas` (kg/kmol, e.g. CEA chamber Mw) supplied without `cpGas` →
+   *    cpGas derived from the CEA frozen relation cp = γ·R/(γ−1),
+   *    R = RU/Mw (same relation as nasa_cea_equilibrium gammaFrozen).
+   *  - otherwise the ASSUMED_BARTZ_GAS_PROPERTIES defaults apply and are
+   *    labeled `assumed-typical` — no sourced per-propellant gas table
+   *    exists in-repo, so none is fabricated. µ/Pr have no in-repo
+   *    per-propellant source at all and stay assumed unless supplied.
+   * Every station carries the effective values + per-field sources.
    */
-  bartzStations(contour, { pcPa, cStar, Tc, Tw, gamma, muGas = 1.2e-4, cpGas = 2200, Pr = 0.83, xThroat }) {
+  bartzStations(contour, { pcPa, cStar, Tc, Tw, gamma, muGas, cpGas, Pr, mwGas, xThroat }) {
+    if (mwGas !== undefined && (!Number.isFinite(mwGas) || mwGas <= 0)) {
+      throw new RangeError(`bartzStations gas property mwGas must be positive finite, got ${mwGas}.`);
+    }
+    const derivedCpGas =
+      cpGas === undefined && mwGas !== undefined
+        ? (gamma * RU) / (mwGas * (gamma - 1))
+        : undefined;
+    const effMuGas = muGas === undefined ? ASSUMED_BARTZ_GAS_PROPERTIES.muGasPaS : muGas;
+    const effCpGas = cpGas === undefined && derivedCpGas === undefined ? ASSUMED_BARTZ_GAS_PROPERTIES.cpGasJKgK : (cpGas ?? derivedCpGas);
+    const effPr = Pr === undefined ? ASSUMED_BARTZ_GAS_PROPERTIES.prandtl : Pr;
+    for (const [name, value] of [
+      ['muGas', effMuGas],
+      ['cpGas', effCpGas],
+      ['Pr', effPr],
+      ...(mwGas === undefined ? [] : [['mwGas', mwGas]])
+    ]) {
+      if (!Number.isFinite(value) || value <= 0) {
+        throw new RangeError(`bartzStations gas property ${name} must be positive finite, got ${value}.`);
+      }
+    }
+    const gasPropertySources = {
+      muGas: muGas === undefined ? ASSUMED_BARTZ_GAS_PROPERTIES.source : 'caller-supplied',
+      cpGas:
+        cpGas !== undefined
+          ? 'caller-supplied'
+          : derivedCpGas !== undefined
+            ? 'derived-from-gamma+mwGas'
+            : ASSUMED_BARTZ_GAS_PROPERTIES.source,
+      prandtl: Pr === undefined ? ASSUMED_BARTZ_GAS_PROPERTIES.source : 'caller-supplied'
+    };
+    const gasPropertySource =
+      gasPropertySources.muGas === 'caller-supplied' &&
+      gasPropertySources.cpGas === 'caller-supplied' &&
+      gasPropertySources.prandtl === 'caller-supplied'
+        ? 'caller-supplied'
+        : 'mixed (see gasPropertySources)';
     const out = [];
     for (const st of contour.stations) {
       const supersonic = st.x > xThroat;
@@ -89,11 +161,23 @@ class RocketEngineMultiphysics {
       const Rcurv = (Dl / 2) / Math.tan(Math.PI / 6);
       const hg =
         (0.026 / Math.pow(Math.max(Dl, 1e-4), 0.2)) *
-        ((Math.pow(muGas, 0.2) * cpGas) / Math.pow(Pr, 0.6)) *
+        ((Math.pow(effMuGas, 0.2) * effCpGas) / Math.pow(effPr, 0.6)) *
         Math.pow(pcPa / cStar, 0.8) *
         Math.pow(Math.max(Dl / Rcurv, 1e-3), 0.1) *
         sigma;
-      out.push({ x: st.x, r: st.r, M, hg, TAdiabatic: Tc, sigma });
+      out.push({
+        x: st.x,
+        r: st.r,
+        M,
+        hg,
+        TAdiabatic: Tc,
+        sigma,
+        gasMuPaS: effMuGas,
+        gasCpJKgK: effCpGas,
+        gasPrandtl: effPr,
+        gasPropertySource,
+        gasPropertySources: { ...gasPropertySources }
+      });
     }
     return out;
   }
@@ -277,4 +361,4 @@ class RocketEngineMultiphysics {
   }
 }
 
-module.exports = { RocketEngineMultiphysics, G0, RU };
+module.exports = { RocketEngineMultiphysics, G0, RU, ASSUMED_BARTZ_GAS_PROPERTIES };
