@@ -7,7 +7,7 @@ const { AssemblyComponent, AssemblyMateSolver } = require('../src/core/cad/assem
 const { Vector3, Quaternion } = require('../src/core/math/linear_algebra');
 
 // 2. B-Rep Topology
-const { Edge, Vertex, SolidBody } = require('../src/core/cad/brep_topology');
+const { Edge, Vertex, SolidBody, Face } = require('../src/core/cad/brep_topology');
 
 // 3. CSG Mesh Booleans
 const {
@@ -244,6 +244,37 @@ function runCadGeometryCoverageTests() {
     assert.throws(() => {
       EdgeBlender.applyFillet(box, 'nonexistent_edge_id_12345', 1.0);
     }, /Target edge not found/);
+  });
+
+  runTest('EdgeBlender fillet/chamfer: 2-manifold audit + degenerate sweep (suspect #9)', () => {
+    const filletBox = SolidBody.createBox(20, 20, 20);
+    const filletRes = EdgeBlender.applyFillet(filletBox, filletBox.edges[0].id, 1.0);
+    assert.strictEqual(filletRes.blendFacesCount, 16, 'default 8 subdivisions × 2 triangles, none swept');
+    assert.strictEqual(filletRes.degenerateFacesRemoved, 0);
+    assert.strictEqual(filletRes.manifoldAudit.isValid, true, JSON.stringify(filletRes.manifoldAudit));
+    assert.strictEqual(filletRes.manifoldAudit.boundaryEdgeCount, 0);
+    assert.strictEqual(filletRes.manifoldAudit.nonManifoldEdgeCount, 0);
+    assert.strictEqual(filletRes.manifoldAudit.duplicateFaceCount, 0);
+
+    const chamferBox = SolidBody.createBox(20, 20, 20);
+    const chamferRes = EdgeBlender.applyChamfer(chamferBox, chamferBox.edges[0].id, 1.0);
+    assert.strictEqual(chamferRes.chamferFaces.length, 2);
+    assert.strictEqual(chamferRes.degenerateFacesRemoved, 0);
+    assert.strictEqual(chamferRes.manifoldAudit.isValid, true, JSON.stringify(chamferRes.manifoldAudit));
+
+    // Synthetic duplicate (reversed winding) + collapsed collinear faces —
+    // the shapes cap-corner insertion at the 1e-4 match tolerance can
+    // produce — must be swept, counted, and leave the host box valid.
+    const dirty = SolidBody.createBox(10, 10, 10);
+    dirty.faces.push(new Face([...dirty.faces[0].vertices].reverse()));
+    dirty.faces.push(new Face([new Vertex(0, 0, 0), new Vertex(1, 0, 0), new Vertex(2, 0, 0)]));
+    const report = EdgeBlender._dropDegenerateFaces(dirty);
+    assert.strictEqual(report.duplicateFacesRemoved, 1, JSON.stringify(report));
+    assert.strictEqual(report.collapsedFacesRemoved, 1, JSON.stringify(report));
+    assert.strictEqual(report.removedFaces, 2, JSON.stringify(report));
+    const audit = EdgeBlender._auditManifoldness(dirty);
+    assert.strictEqual(audit.isValid, true, JSON.stringify(audit));
+    assert.strictEqual(dirty.faces.length, 6);
   });
 
   // 5. Feature Operations

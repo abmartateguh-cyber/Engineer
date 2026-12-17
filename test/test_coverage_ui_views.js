@@ -302,7 +302,7 @@ global.localStorage = {
 
 // Mock Navigator with GPU (scoped: restored at teardown so later suites
 // in the same process do not observe the leaked mock).
-const __origNavigator = global.navigator;
+const __origNavigatorDesc = Object.getOwnPropertyDescriptor(global, 'navigator');
 try {
   Object.defineProperty(global, 'navigator', {
     value: {
@@ -367,11 +367,27 @@ global.OmniMeasurementHudView = OmniMeasurementHudView;
 function runUiViewsCoverageTests() {
   let passedTests = 0;
   let totalTests = 0;
+  const pendingAsync = [];
 
   function it(name, fn) {
     totalTests++;
     try {
-      fn();
+      const maybePromise = fn();
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        const tracked = maybePromise.then(
+          () => {
+            console.log(`  ✓ PASSED: ${name}`);
+            passedTests++;
+          },
+          (err) => {
+            console.error(`  ✗ FAILED: ${name}`);
+            console.error(`    ${err?.stack || err?.message || err}`);
+            process.exitCode = 1;
+          }
+        );
+        pendingAsync.push(tracked);
+        return;
+      }
       console.log(`  ✓ PASSED: ${name}`);
       passedTests++;
     } catch (err) {
@@ -633,6 +649,45 @@ function runUiViewsCoverageTests() {
     assert.strictEqual(vp.measurePoints.length, 0);
   });
 
+  it('Viewport3D caliper canvas clicks place measure markers and retire the preview line', () => {
+    // Real THREE is loaded in this harness (vendor three.min.js), so the
+    // canvas click raycasts the rendered phone body and _addMeasureMarker
+    // builds real SphereGeometry markers (no stub adaptation needed).
+    const vp = new Viewport3D('viewport-canvas');
+    vp.renderSmartphoneCad(75, 8.2, 160);
+    assert.ok(vp.currentMesh && vp.currentMesh.children.length > 0, 'precondition: smartphone mesh must render');
+    // The mock canvas never runs a render loop, so refresh world matrices
+    // the way a rendered frame would before raycasting.
+    vp.scene.updateMatrixWorld(true);
+    vp.camera.updateMatrixWorld();
+    vp.toggleMeasureTool(true);
+    assert.strictEqual(vp.isMeasuring, true);
+    assert.strictEqual(vp._measureMarkers.length, 0, 'toggle on must start with no markers');
+
+    // First canvas click at the centre anchors one measure point + marker.
+    global.window.dispatchEvent('mousemove', { clientX: 400, clientY: 250 });
+    vp.canvas.dispatchEvent('click', { clientX: 400, clientY: 250 });
+    assert.strictEqual(vp.measurePoints.length, 1, 'first centre click must anchor one measure point');
+    assert.ok(vp._measureMarkers.length >= 1, `first point must place a marker (got ${vp._measureMarkers.length})`);
+    assert.ok('_measurePreviewLine' in vp, 'preview line field must exist on the viewport');
+
+    // Hover while anchored rubber-bands the preview line to the surface.
+    global.window.dispatchEvent('mousemove', { clientX: 420, clientY: 260 });
+    assert.ok(vp._measurePreviewLine !== null, 'hover after anchoring must create the preview line');
+
+    // Second centre-area click completes the measurement: second marker,
+    // dimension line kept, preview line retired, points reset.
+    vp.canvas.dispatchEvent('click', { clientX: 420, clientY: 260 });
+    assert.ok(vp._measureMarkers.length >= 2, `second point must add a second marker (got ${vp._measureMarkers.length})`);
+    assert.ok(vp.measureLine !== null, 'completed measurement must create the dimension line');
+    assert.strictEqual(vp._measurePreviewLine, null, 'preview line must retire after completion');
+
+    assert.doesNotThrow(() => vp._clearMeasureMarkers(), 'clearing markers must not throw');
+    assert.strictEqual(vp._measureMarkers.length, 0);
+    vp.toggleMeasureTool(false);
+    assert.strictEqual(vp.isMeasuring, false);
+  });
+
   it('Viewport3D simulates canvas and window pointer interactions & raycasting', () => {
     const vp = new Viewport3D('viewport-canvas');
     vp.renderSmartphoneCad(75, 8.2, 160);
@@ -757,6 +812,66 @@ function runUiViewsCoverageTests() {
   });
 
   it('SchematicLayoutUI simulates drag spring, pan, zoom wheel, and click selection', () => {
+    // Regression: EDA addComponent cascade, reverse-order hover (topmost wins),
+    // and release-target snap (no spring lag on mouseup).
+    {
+      const edaCanvas = createMockElement('canvas', 'schematic-eda-direct-canvas');
+      elementRegistry.set('schematic-eda-direct-canvas', edaCanvas);
+      const edaUi = new SchematicLayoutUI('schematic-eda-direct-canvas');
+      edaUi.setMode('eda');
+      const first = edaUi.addComponent('CascadeFirst');
+      const second = edaUi.addComponent('CascadeSecond');
+      const third = edaUi.addComponent('CascadeThird');
+      assert(first && second && third, 'addComponent must return the three EDA entities');
+      const cascadePositions = [first.data, second.data, third.data].map((d) => `${d.x},${d.y}`);
+      assert.strictEqual(
+        new Set(cascadePositions).size,
+        3,
+        `EDA cascade positions must be pairwise distinct (got ${cascadePositions.join(' | ')})`
+      );
+
+      // Force the first two cells to overlap exactly; reverse-order
+      // checkHover must resolve to the LAST added (topmost) cell.
+      const overlapX = first.data.x;
+      const overlapY = first.data.y;
+      second.data.x = overlapX;
+      second.data.y = overlapY;
+      const probeX = overlapX + 20;
+      const probeY = overlapY + 30;
+      edaUi.checkHover(probeX, probeY);
+      assert.strictEqual(
+        edaUi.hoveredEntity && edaUi.hoveredEntity.data,
+        second.data,
+        'checkHover at an overlap must hit the last-added (topmost) cell'
+      );
+
+      edaUi.canvas.dispatchEvent('mousedown', { button: 0, clientX: probeX, clientY: probeY });
+      assert.strictEqual(edaUi.draggedEntity, second.data, 'drag must grab the topmost overlapping cell');
+      global.window.dispatchEvent('mousemove', { clientX: probeX + 40, clientY: probeY + 20 });
+      global.window.dispatchEvent('mouseup', {});
+      assert.strictEqual(first.data.x, overlapX, 'overlapped first cell must not move when the topmost cell is dragged');
+      assert.strictEqual(first.data.y, overlapY, 'overlapped first cell must not move (y)');
+      assert.notStrictEqual(second.data.x, overlapX, 'topmost cell must move on drag');
+
+      // Release-target: one far mousemove (+200px) then immediate mouseup must
+      // land on the snapped target, not wherever the spring follower lagged.
+      second.data.x = overlapX;
+      second.data.y = overlapY;
+      edaUi.canvas.dispatchEvent('mousedown', { button: 0, clientX: probeX, clientY: probeY });
+      assert.strictEqual(edaUi.draggedEntity, second.data, 'second drag must re-grab the topmost cell');
+      global.window.dispatchEvent('mousemove', { clientX: probeX + 200, clientY: probeY });
+      global.window.dispatchEvent('mouseup', {});
+      const expectedReleaseX = Math.round((probeX + 200 - (probeX - overlapX)) / 10) * 10;
+      const expectedReleaseY = Math.round((probeY - (probeY - overlapY)) / 10) * 10;
+      assert(
+        Math.abs(second.data.x - expectedReleaseX) <= 10 && Math.abs(second.data.y - expectedReleaseY) <= 10,
+        `release must snap to last target (${expectedReleaseX},${expectedReleaseY}), got (${second.data.x},${second.data.y})`
+      );
+      assert.strictEqual(first.data.x, overlapX, 'first cell must stay put through the release-target drag');
+      assert.strictEqual(first.data.y, overlapY, 'first cell must stay put through the release-target drag (y)');
+      edaUi.destroy();
+    }
+
     const ui = new SchematicLayoutUI('schematic-canvas');
     let selectedCalled = false;
     ui.onSelect = (ent) => {
@@ -867,6 +982,53 @@ function runUiViewsCoverageTests() {
     ui.canvas.dispatchEvent('dblclick', {});
     assert.strictEqual(ui.zoom, 1.0);
     assert.strictEqual(ui.pan.x, 0);
+  });
+
+  it('BlockDiagramUI resets transient drag/pan/selection on clearModel/loadModel and detaches listeners on destroy', () => {
+    const ui = new BlockDiagramUI('block-canvas');
+    ui.loadModel({
+      blocks: [{ id: 'G1', type: 'gain', name: 'Gain', params: { gain: 1 }, x: 50, y: 50 }],
+      connections: []
+    });
+    ui.draggedBlock = ui.blocks[0];
+    ui.isPanning = true;
+    ui.selectedBlock = ui.blocks[0];
+
+    ui.clearModel();
+    assert.strictEqual(ui.draggedBlock, null, 'clearModel resets draggedBlock');
+    assert.strictEqual(ui.isPanning, false, 'clearModel resets isPanning');
+    assert.strictEqual(ui.selectedBlock, null, 'clearModel resets selectedBlock');
+
+    ui.draggedBlock = { id: 'stale' };
+    ui.isPanning = true;
+    ui.selectedBlock = { id: 'stale' };
+    ui.loadModel({
+      blocks: [{ id: 'G2', type: 'gain', name: 'Sum', params: { gain: 2 }, x: 100, y: 80 }],
+      connections: []
+    });
+    assert.strictEqual(ui.draggedBlock, null, 'loadModel resets stale draggedBlock');
+    assert.strictEqual(ui.isPanning, false, 'loadModel resets stale isPanning');
+    assert.strictEqual(ui.selectedBlock, null, 'loadModel resets stale selectedBlock');
+
+    const removed = [];
+    const origWinRemove = global.window.removeEventListener;
+    global.window.removeEventListener = (type, fn) => {
+      removed.push([type, fn]);
+      if (typeof origWinRemove === 'function') origWinRemove.call(global.window, type, fn);
+    };
+    try {
+      ui.destroy();
+      assert(
+        removed.some(([t, f]) => t === 'mousemove' && f === ui._onMouseMove),
+        'destroy removes window mousemove'
+      );
+      assert(
+        removed.some(([t, f]) => t === 'resize' && f === ui._onResize),
+        'destroy removes window resize'
+      );
+    } finally {
+      global.window.removeEventListener = origWinRemove;
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -1576,6 +1738,107 @@ function runUiViewsCoverageTests() {
   });
 
   it('Viewport3D targeted interactive, gizmo, hover, and assembly features', () => {
+    // Regression: fat gizmo hit proxies, axis-world-point purity, and
+    // body-drag promotion (press on a part + >=6px move drags the part
+    // instead of committing a drag-box selection).
+    {
+      const bodyCanvas = createMockElement('canvas', 'viewport-bodydrag-canvas');
+      elementRegistry.set('viewport-bodydrag-canvas', bodyCanvas);
+      const vpBody = new Viewport3D('viewport-bodydrag-canvas');
+      // The Node harness never loads the viewport_gizmos <script>, so the
+      // constructor leaves vp.gizmos null; supply the real gizmo engine
+      // (same options initGizmos passes) so body-drag promotion can move parts.
+      if (!vpBody.gizmos) {
+        const { ViewportGizmos } = require('../src/ui/viewport_gizmos');
+        vpBody.gizmos = new ViewportGizmos({ size: 30, snapDistance: 1.0, snapAngleRad: Math.PI / 24 });
+      }
+      vpBody.buildGizmoVisuals();
+      const proxyAxes = new Set();
+      let proxyCount = 0;
+      vpBody.gizmoGroup.traverse((child) => {
+        if (child.userData && child.userData.isGizmoProxy) {
+          proxyCount++;
+          proxyAxes.add(`${child.userData.gizmoAxis}|${child.userData.gizmoMode}`);
+        }
+      });
+      assert(proxyCount >= 5, `gizmo group must carry >=5 fat hit proxies (got ${proxyCount})`);
+      assert(proxyAxes.has('X|translate') && proxyAxes.has('Y|translate') && proxyAxes.has('Z|translate'),
+        `axis translate proxies must exist for X/Y/Z (got ${[...proxyAxes].join(', ')})`);
+
+      // _gizmoAxisWorldPoint(axis, ray) accepts plain-object vectors and must
+      // keep off-axis coordinates pinned to the gizmo origin (axis purity).
+      if (vpBody.gizmoGroup.position && typeof vpBody.gizmoGroup.position.set === 'function') {
+        vpBody.gizmoGroup.position.set(3, 4, 5);
+      } else {
+        vpBody.gizmoGroup.position = { x: 3, y: 4, z: 5 };
+      }
+      const axisCases = [
+        { axis: 'X', ray: { origin: { x: 0, y: 10, z: 5 }, direction: { x: 0.3, y: -1, z: 0.2 } }, fixed: [null, 4, 5] },
+        { axis: 'Y', ray: { origin: { x: 10, y: 0, z: 10 }, direction: { x: -1, y: 0.2, z: -0.5 } }, fixed: [3, null, 5] },
+        { axis: 'Z', ray: { origin: { x: 10, y: 10, z: 0 }, direction: { x: -0.4, y: -1, z: 0.3 } }, fixed: [3, 4, null] }
+      ];
+      for (const c of axisCases) {
+        const pt = vpBody._gizmoAxisWorldPoint(c.axis, c.ray);
+        assert(Array.isArray(pt) && pt.every(Number.isFinite), `${c.axis} axis point must be finite (got ${pt})`);
+        c.fixed.forEach((want, idx) => {
+          if (want !== null) {
+            assert.strictEqual(pt[idx], want, `${c.axis} axis point[${idx}] must stay on the axis line (got ${pt})`);
+          }
+        });
+      }
+      assert.strictEqual(vpBody._gizmoAxisWorldPoint('CENTER', axisCases[0].ray), null, 'CENTER must have no axis point');
+      assert.strictEqual(
+        vpBody._gizmoAxisWorldPoint('X', { origin: { x: 0, y: 10, z: 5 }, direction: { x: 1, y: 0, z: 0 } }),
+        null,
+        'ray parallel to the axis must yield null'
+      );
+
+      // Body drag: stub only this instance's raycast so the press lands on
+      // the part mesh (gizmo raycast misses), then a +40px move must move it.
+      const bodyPart = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0x888888 })
+      );
+      bodyPart.name = 'BodyDragPart';
+      bodyPart.userData = { partName: 'BodyDragPart' };
+      bodyPart.position.set(5, 6, 7);
+      vpBody.currentMesh = new THREE.Group();
+      vpBody.currentMesh.add(bodyPart);
+      vpBody.scene.add(vpBody.currentMesh);
+      vpBody.gizmoGroup.visible = false;
+      const origBodyIntersect = vpBody.raycaster.intersectObjects;
+      vpBody.raycaster.intersectObjects = (objects) => {
+        if (objects === vpBody.currentMesh.children) {
+          return [{ object: bodyPart, point: new THREE.Vector3(5, 6, 7) }];
+        }
+        return [];
+      };
+      let dragBoxCommits = 0;
+      const origSelectFromDragBox = vpBody._selectFromDragBox && vpBody._selectFromDragBox.bind(vpBody);
+      if (origSelectFromDragBox) {
+        vpBody._selectFromDragBox = () => {
+          dragBoxCommits++;
+          return origSelectFromDragBox();
+        };
+      }
+      const bodyBefore = { x: bodyPart.position.x, y: bodyPart.position.y, z: bodyPart.position.z };
+      vpBody.canvas.dispatchEvent('mousedown', { button: 0, clientX: 200, clientY: 200 });
+      assert.ok(vpBody._bodyDragCandidate, 'press on a part must arm a body-drag candidate');
+      global.window.dispatchEvent('mousemove', { clientX: 240, clientY: 200 });
+      global.window.dispatchEvent('mouseup', {});
+      vpBody.raycaster.intersectObjects = origBodyIntersect;
+      assert.strictEqual(vpBody._bodyDragCandidate, null, 'body-drag candidate must clear on mouseup');
+      assert.strictEqual(dragBoxCommits, 0, 'body drag must not commit a drag-box selection');
+      const bodyDx = bodyPart.position.x - bodyBefore.x;
+      const bodyDy = bodyPart.position.y - bodyBefore.y;
+      const bodyDz = bodyPart.position.z - bodyBefore.z;
+      assert(
+        bodyDx !== 0 || bodyDy !== 0 || bodyDz !== 0,
+        `body drag must move the part (dx=${bodyDx} dy=${bodyDy} dz=${bodyDz})`
+      );
+      assert.ok(bodyDx !== 0 || bodyDy !== 0, 'body drag must move the part in screen x/y');
+    }
+
     const vp = new Viewport3D('viewport-canvas');
 
     // Lines 477 & 516: Call viewport.selectPart(groupWithMesh) and viewport.deselectPart()
@@ -1808,6 +2071,43 @@ function runUiViewsCoverageTests() {
     else delete global.ResizeObserver;
   });
 
+  it('SchematicLayoutUI setMode resets transient state and destroy detaches listeners', () => {
+    const ui = new SchematicLayoutUI('schematic-canvas-res');
+    ui.isDraggingEntity = true;
+    ui.draggedEntity = { id: 'c1', x: 10, y: 20 };
+    ui.isPanning = true;
+    ui.hoveredEntity = { kind: 'cell', data: { id: 'c1' } };
+    ui.selectedEntity = { kind: 'cell', data: { id: 'c1' } };
+
+    ui.setMode('pcb');
+    assert.strictEqual(ui.mode, 'pcb', 'setMode updates active discipline');
+    assert.strictEqual(ui.isDraggingEntity, false, 'setMode resets isDraggingEntity');
+    assert.strictEqual(ui.draggedEntity, null, 'setMode resets draggedEntity');
+    assert.strictEqual(ui.isPanning, false, 'setMode resets isPanning');
+    assert.strictEqual(ui.hoveredEntity, null, 'setMode resets hoveredEntity');
+    assert.strictEqual(ui.selectedEntity, null, 'setMode resets selectedEntity');
+
+    const removed = [];
+    const origWinRemove = global.window.removeEventListener;
+    global.window.removeEventListener = (type, fn) => {
+      removed.push([type, fn]);
+      if (typeof origWinRemove === 'function') origWinRemove.call(global.window, type, fn);
+    };
+    try {
+      ui.destroy();
+      assert(
+        removed.some(([t, f]) => t === 'mousemove' && f === ui._onMouseMove),
+        'destroy removes window mousemove'
+      );
+      assert(
+        removed.some(([t, f]) => t === 'resize' && f === ui._onResize),
+        'destroy removes window resize'
+      );
+    } finally {
+      global.window.removeEventListener = origWinRemove;
+    }
+  });
+
   it('TactileSpringPhysics 2D setValue and 3D setPreset', () => {
     // Line 122: Call new TactileSpringPhysics.TactileSpring2D().setValue(5, 10)
     const spring2d = new TactileSpringPhysics.TactileSpring2D();
@@ -1915,30 +2215,497 @@ function runUiViewsCoverageTests() {
     assert.strictEqual(rafCallbackExecuted, true, 'Line 851: requestAnimationFrame callback executed');
   });
 
-  console.log('\n================================================================');
-  console.log(`   UI VIEWS TEST SUITE COMPLETED: ${passedTests} / ${totalTests} TESTS PASSED`);
-  console.log('================================================================\n');
+  it('BlockDiagramUI supports port-to-port wire drag, CSS scaling, snapped block drag, and callbacks', () => {
+    const scaledCanvas = createMockElement('canvas', 'block-canvas-wiring');
+    scaledCanvas.clientWidth = 800;
+    scaledCanvas.clientHeight = 500;
+    scaledCanvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 400, height: 250 });
+    elementRegistry.set('block-canvas-wiring', scaledCanvas);
 
-  if (__origNavigator !== undefined) {
+    const ui = new BlockDiagramUI('block-canvas-wiring');
+    const selectedHistory = [];
+    let modelChanges = 0;
+    ui.onSelect = (block) => selectedHistory.push(block ? block.id : null);
+    ui.onModelChange = () => {
+      modelChanges++;
+    };
+
+    ui.loadModel({
+      blocks: [
+        { id: 'src', type: 'source_step', name: 'Step', params: { stepTime: 0 }, x: 50, y: 100 },
+        { id: 'dst', type: 'gain', name: 'Gain', params: { k: 2 }, x: 300, y: 100 }
+      ],
+      connections: []
+    });
+
+    // Output port of src is at world (50 + 150, 100 + 75/2) = (200, 137.5)
+    // CSS rect is 0.5x backing canvas at (left: 10, top: 20) -> client = (10 + worldX / 2, 20 + worldY / 2)
+    ui.canvas.dispatchEvent('mousedown', { button: 0, clientX: 110, clientY: 20 + 137.5 / 2 });
+    assert.strictEqual(ui.wiringFrom?.id, 'src', 'Clicking output port begins interactive wire drag');
+    assert.strictEqual(ui.draggedBlock, null);
+    global.window.dispatchEvent('mousemove', { clientX: 135, clientY: 90 });
+    assert.ok(ui.wiringCursor && Math.abs(ui.wiringCursor.x - 250) < 1e-6);
+
+    // Drop on dst input port at world (300, 137.5) -> client (160, 20 + 137.5 / 2)
+    global.window.dispatchEvent('mouseup', { clientX: 160, clientY: 20 + 137.5 / 2 });
+    assert.strictEqual(ui.wiringFrom, null);
+    assert.strictEqual(ui.wires.length, 1);
+    assert.deepStrictEqual(ui.wires[0], { from: 'src', to: 'dst' });
+    assert.strictEqual(modelChanges, 1);
+
+    // Duplicate & self-loop guards, disconnect & snapped moveBlock API
+    assert.strictEqual(ui.connectBlocks('src', 'dst'), false);
+    assert.strictEqual(ui.connectBlocks('src', 'src'), false);
+    assert.strictEqual(ui.moveBlock('src', 103, 107, true), true);
+    assert.strictEqual(ui.blocks[0].x, 105);
+    assert.strictEqual(ui.blocks[0].y, 105);
+
+    // Interactive block drag with CSS scaling snaps coordinates and emits onModelChange
+    ui.canvas.dispatchEvent('mousedown', { button: 0, clientX: 10 + 125 / 2, clientY: 20 + 125 / 2 });
+    assert.strictEqual(ui.draggedBlock?.id, 'src');
+    global.window.dispatchEvent('mousemove', { clientX: 10 + 148 / 2, clientY: 20 + 142 / 2 });
+    global.window.dispatchEvent('mouseup', {});
+    assert.strictEqual(ui.blocks[0].x % 5, 0);
+    assert.strictEqual(ui.blocks[0].y % 5, 0);
+    assert.ok(selectedHistory.includes('src'));
+
+    // Blur cancels transient wiring/drag/pan states cleanly
+    ui.wiringFrom = ui.blocks[0];
+    ui.wiringCursor = { x: 10, y: 20 };
+    ui.isPanning = true;
+    global.window.dispatchEvent('blur', {});
+    assert.strictEqual(ui.wiringFrom, null);
+    assert.strictEqual(ui.wiringCursor, null);
+    assert.strictEqual(ui.isPanning, false);
+
+    assert.strictEqual(ui.disconnectBlocks('src', 'dst'), true);
+    assert.strictEqual(ui.disconnectBlocks('src', 'dst'), false);
+    assert.strictEqual(ui.wires.length, 0);
+    ui.destroy();
+  });
+
+  it('InteractiveBlockCanvasEngine manages blocks, wires, rerouting, and XML-safe SVG', () => {
+    const { InteractiveBlockCanvasEngine } = require('../src/ui/interactive_block_canvas');
+    const engine = new InteractiveBlockCanvasEngine();
+
+    const b1 = engine.createBlock('src<1>&"2\'', 'Source', 10, 20);
+    const outPort = b1.addOutputPort('y');
+    const b2 = engine.createBlock('gain_1', 'Gain', 200, 20);
+    const inPort = b2.addInputPort('u');
+
+    const wire = engine.connectPorts(outPort.id, inPort.id);
+    assert.ok(wire);
+    assert.strictEqual(engine.connectPorts(outPort.id, outPort.id), null);
+    assert.strictEqual(engine.connectPorts(outPort.id, inPort.id), wire);
+    assert.strictEqual(engine.wires.length, 1);
+
+    const oldStartX = wire.points[0].x;
+    assert.strictEqual(engine.moveBlock(b1.id, 60, 40), true);
+    assert.strictEqual(engine.moveBlock('missing', 0, 0), false);
+    assert.notStrictEqual(wire.points[0].x, oldStartX);
+
+    const svg = engine.renderToSVG(Number.NaN, -10);
+    assert.ok(svg.includes('width="800" height="600"'));
+    assert.ok(svg.includes('src&lt;1&gt;&amp;&quot;2&#39;'));
+    assert.strictEqual(svg.includes('<1>'), false);
+
+    assert.strictEqual(engine.disconnectPorts('none', 'none'), false);
+    assert.strictEqual(engine.disconnectPorts(outPort.id, inPort.id), true);
+    assert.strictEqual(engine.wires.length, 0);
+
+    engine.connectPorts(outPort.id, inPort.id);
+    engine.selectedBlock = b1;
+    assert.strictEqual(engine.removeBlock(b1.id), true);
+    assert.strictEqual(engine.selectedBlock, null);
+    assert.strictEqual(engine.wires.length, 0);
+    assert.strictEqual(engine.removeBlock(b1.id), false);
+  });
+
+  it('SchematicLayoutUI applies CSS scaling, positive w/h guards, and tolerates missing DRC locations', () => {
+    const canvas = createMockElement('canvas', 'schematic-scaled-canvas');
+    canvas.clientWidth = 800;
+    canvas.clientHeight = 500;
+    canvas.getBoundingClientRect = () => ({ left: 20, top: 10, width: 400, height: 250 });
+    elementRegistry.set('schematic-scaled-canvas', canvas);
+
+    const ui = new SchematicLayoutUI('schematic-scaled-canvas');
+    ui.mode = 'pcb';
+    // Blank-first: pcbComponents starts empty (no seeded geometry examples);
+    // seed one component through the real addComponent API, then exercise
+    // scaled-coordinate picking against it.
+    const seededComp = ui.addComponent('ScaledTargetIC');
+    assert.ok(seededComp && seededComp.data, 'addComponent must seed the PCB component under test');
+    const targetComp = seededComp.data;
+    const origW = targetComp.w;
+    const origH = targetComp.h;
+    const origX = targetComp.x;
+
+    // Click inside targetComp using scaled CSS coordinates (client = origin + world * 0.5)
+    ui.canvas.dispatchEvent('mousedown', {
+      button: 0,
+      clientX: 20 + (targetComp.x + 20) / 2,
+      clientY: 10 + (targetComp.y + 20) / 2
+    });
+    assert.strictEqual(ui.selectedEntity?.data?.id, targetComp.id);
+    global.window.dispatchEvent('mousemove', {
+      clientX: 20 + (targetComp.x + 60) / 2,
+      clientY: 10 + (targetComp.y + 30) / 2
+    });
+    global.window.dispatchEvent('mouseup', {});
+    assert.ok(targetComp.x !== origX || ui.isDraggingEntity === false);
+
+    // Reject non-positive w/h updates while accepting valid ones
+    ui.updateSelectedEntity({ w: 0, h: -20, name: 'ValidatedName' });
+    assert.strictEqual(targetComp.w, origW);
+    assert.strictEqual(targetComp.h, origH);
+    assert.strictEqual(targetComp.name, 'ValidatedName');
+    ui.updateSelectedEntity({ w: 92, h: 48 });
+    assert.strictEqual(targetComp.w, 92);
+    assert.strictEqual(targetComp.h, 48);
+
+    // checkHover ignores DRC entries lacking finite location
+    ui.setMode('eda');
+    ui.setDRCViolations([
+      { id: 'no-loc', rule: 'width' },
+      { id: 'bad-loc', location: { x: NaN, y: 10 } }
+    ]);
+    ui.checkHover(500, 500);
+    assert.strictEqual(ui.hoveredEntity, null);
+    ui.destroy();
+  });
+
+  it('DockingManager clears floating styles on redock, validates bounds, and reuses open detached windows', () => {
+    const { DockingManager } = require('../src/ui/docking_manager');
+    const dm = new DockingManager();
+    const panelEl = createMockElement('div', 'dock-panel-test');
+
+    dm.registerPanel('optical', panelEl, { title: 'Optical Inspector', preferredSlot: 'right' });
+    assert.strictEqual(dm.floatPanel('optical', { top: 45, left: 65, width: 520, height: 410 }), true);
+    assert.strictEqual(panelEl.classList.contains('dock-panel-floating'), true);
+    assert.strictEqual(panelEl.style.top, '45px');
+    assert.strictEqual(panelEl.style.width, '520px');
+
+    // Non-finite bounds are ignored without corrupting floatingBounds
+    dm.floatPanel('optical', { top: Number.NaN, width: Number.POSITIVE_INFINITY });
+    assert.strictEqual(panelEl.style.top, '45px');
+    assert.strictEqual(panelEl.style.width, '520px');
+
+    // Redocking to right clears dock-panel-floating class and inline positioning styles
+    assert.strictEqual(dm.openPanel('optical', 'right'), true);
+    assert.strictEqual(panelEl.classList.contains('dock-panel-floating'), false);
+    assert.strictEqual(panelEl.style.top, '');
+    assert.strictEqual(panelEl.style.left, '');
+    assert.strictEqual(panelEl.style.width, '');
+    assert.strictEqual(panelEl.style.height, '');
+
+    // tearOffPanel focuses existing open detached window instead of spawning a second one
+    let openCalls = 0;
+    let focusedCount = 0;
+    const prevOpen = global.window.open;
+    global.window.open = () => {
+      openCalls++;
+      return {
+        closed: false,
+        focus: () => {
+          focusedCount++;
+        }
+      };
+    };
     try {
-      Object.defineProperty(global, 'navigator', {
-        value: __origNavigator,
-        configurable: true,
-        writable: true
+      assert.strictEqual(dm.tearOffPanel('optical'), true);
+      assert.strictEqual(openCalls, 1);
+      assert.strictEqual(dm.tearOffPanel('optical'), true);
+      assert.strictEqual(openCalls, 1, 'Existing open detached window must be reused');
+      assert.strictEqual(focusedCount, 1);
+    } finally {
+      if (prevOpen === undefined) delete global.window.open;
+      else global.window.open = prevOpen;
+    }
+  });
+
+  it('OpticalInspectorUI preserves unsaved drafts, resets pan on blur, and handles huge MTF arrays', () => {
+    const { OpticalInspectorUI } = require('../src/ui/optical_inspector_ui');
+    const container = createMockElement('div', 'optical-hardening-container');
+    const draftSurfaces = createMockElement('textarea', 'optical-surfaces-input');
+    const draftPupil = createMockElement('input', 'optical-pupil-radius');
+    draftSurfaces.value = '[{"radius":100}]';
+    draftPupil.value = '14.25';
+    elementRegistry.set('optical-surfaces-input', draftSurfaces);
+    elementRegistry.set('optical-pupil-radius', draftPupil);
+
+    const insp = new OpticalInspectorUI(container);
+    // Re-rendering with unavailable/null payload preserves _rawDraft into the form markup
+    insp.render({ success: false, error: { message: 'Need 2 surfaces' } });
+    assert.strictEqual(insp._rawDraft?.surfacesText, '[{"radius":100}]');
+    assert.strictEqual(insp._rawDraft?.entrancePupilRadiusMm, '14.25');
+    assert.ok(container.innerHTML.includes('14.25'));
+
+    // Render valid data including huge 120,000-point MTF arrays (no spread stack overflow)
+    const count = 120000;
+    const freqs = new Array(count);
+    const tang = new Array(count);
+    const sag = new Array(count);
+    const diff = new Array(count);
+    for (let i = 0; i < count; i++) {
+      freqs[i] = i;
+      const val = Math.max(0, 1 - i / count);
+      tang[i] = val;
+      sag[i] = val;
+      diff[i] = val;
+    }
+    insp.render({
+      success: true,
+      surfaces: [{ name: 'L1', radius: 50, thickness: 5 }],
+      aperture: 2.8,
+      wavelengthNm: 587.6,
+      maxFrequencyLpMm: count - 1,
+      spotData: {
+        spots: [{ x: 0.001, y: -0.002 }],
+        count: 1,
+        centroidX: 0,
+        centroidY: 0,
+        rmsRadiusMm: 0.002,
+        geoRadiusMm: 0.003
+      },
+      mtfData: {
+        frequencies: freqs,
+        tangentialMTF: tang,
+        sagittalMTF: sag,
+        diffractionLimitMTF: diff,
+        mtf50TangentialLpMm: 60000,
+        mtf50SagittalLpMm: 60000,
+        cutoffFreqLpMm: count - 1
+      }
+    });
+
+    insp.spotView.isPanning = true;
+    insp.mtfView.isPanning = true;
+    global.window.dispatchEvent('blur', {});
+    assert.strictEqual(insp.spotView.isPanning, false);
+    assert.strictEqual(insp.mtfView.isPanning, false);
+
+    elementRegistry.delete('optical-surfaces-input');
+    elementRegistry.delete('optical-pupil-radius');
+  });
+
+  it('OpticalInspectorUI guards negative radii, zoom <= 0, and non-finite MTF gaps', () => {
+    const { OpticalInspectorUI } = require('../src/ui/optical_inspector_ui');
+    const arcRadii = [];
+    const moveCalls = [];
+    const lineCalls = [];
+    const makeSpyCanvas = (id) => {
+      const c = createMockElement('canvas', id);
+      const spyCtx = {
+        clearRect: () => {},
+        fillRect: () => {},
+        save: () => {},
+        restore: () => {},
+        translate: () => {},
+        scale: () => {},
+        beginPath: () => {},
+        stroke: () => {},
+        fill: () => {},
+        setLineDash: () => {},
+        fillText: () => {},
+        moveTo: (x, y) => moveCalls.push([x, y]),
+        lineTo: (x, y) => lineCalls.push([x, y]),
+        arc: (_x, _y, r) => arcRadii.push(r),
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        font: ''
+      };
+      c.getContext = () => spyCtx;
+      return c;
+    };
+
+    const spotCanvas = makeSpyCanvas('canvas-spot-diagram');
+    const mtfCanvas = makeSpyCanvas('canvas-mtf-curve');
+    elementRegistry.set('canvas-spot-diagram', spotCanvas);
+    elementRegistry.set('canvas-mtf-curve', mtfCanvas);
+
+    try {
+      const container = createMockElement('div', 'optical-negative-guard');
+      const insp = new OpticalInspectorUI(container);
+      insp.render({
+        success: true,
+        surfaces: [{ name: 'L1', radius: 50, thickness: 5 }],
+        aperture: -2.8,
+        wavelengthNm: -550,
+        maxFrequencyLpMm: 100,
+        spotData: {
+          spots: [
+            { x: 0.01, y: 0.02 },
+            { x: Number.NaN, y: 0 }
+          ],
+          count: 2,
+          centroidX: 0,
+          centroidY: 0,
+          rmsRadiusMm: -0.05,
+          geoRadiusMm: 0.05
+        },
+        mtfData: {
+          frequencies: [0, 30, Number.NaN, 60, 100],
+          tangentialMTF: [1, 0.7, 0.5, Number.POSITIVE_INFINITY, 0.2],
+          sagittalMTF: [1, 0.65, 0.5, 0.4, 0.15],
+          diffractionLimitMTF: [1, 0.85, 0.7, 0.55, 0.35]
+        }
       });
+      insp.spotView = { zoom: 0, panX: Number.NaN, panY: Number.POSITIVE_INFINITY, isPanning: false };
+      insp.mtfView = { zoom: -1, panX: 0, panY: 0, isPanning: false };
+      insp._drawSpotDiagram();
+      insp._drawMTFCurve();
+      assert.ok(
+        arcRadii.every((r) => Number.isFinite(r) && r >= 0),
+        'No negative or non-finite arc radius permitted'
+      );
+      assert.ok(
+        moveCalls.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)),
+        'No non-finite moveTo coordinates permitted'
+      );
+      assert.ok(
+        lineCalls.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)),
+        'No non-finite lineTo coordinates permitted'
+      );
+    } finally {
+      elementRegistry.delete('canvas-spot-diagram');
+      elementRegistry.delete('canvas-mtf-curve');
+    }
+  });
+
+  it('DockingManager.restoreLayout handles null, arrays, bad slots, and non-finite floatingBounds', () => {
+    const { DockingManager } = require('../src/ui/docking_manager');
+    const dm = new DockingManager();
+    const panelEl = createMockElement('div', 'dock-restore-test');
+    dm.registerPanel('inspect', panelEl, { title: 'Inspect', preferredSlot: 'right' });
+
+    const origStorage = global.localStorage;
+    const store = new Map();
+    global.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v))
+    };
+
+    try {
+      for (const badPayload of ['null', '[]', '"bad"', '{invalid-json']) {
+        store.set(dm.storageKey, badPayload);
+        dm.restoreLayout();
+        assert.strictEqual(dm.panels.get('inspect').isOpen, false);
+      }
+
+      store.set(
+        dm.storageKey,
+        JSON.stringify({
+          inspect: {
+            slot: 'floating',
+            isOpen: true,
+            floatingBounds: { top: Number.NaN, left: 40, width: -10, height: 300 }
+          },
+          unknownPanel: { slot: 'left', isOpen: true },
+          corruptEntry: null
+        })
+      );
+      dm.restoreLayout();
+
+      const p = dm.panels.get('inspect');
+      assert.strictEqual(p.isOpen, true);
+      assert.strictEqual(p.currentSlot, 'floating');
+      assert.strictEqual(p.floatingBounds.left, 40);
+      assert.strictEqual(p.floatingBounds.height, 300);
+      assert.strictEqual(Number.isFinite(p.floatingBounds.top), true);
+      assert.ok(p.floatingBounds.width > 0);
+    } finally {
+      if (origStorage === undefined) delete global.localStorage;
+      else global.localStorage = origStorage;
+    }
+  });
+
+  it('SchematicLayoutUI tolerates missing canvas and prevents duplicate component IDs after deletion', () => {
+    const origGetById = global.document.getElementById;
+    global.document.getElementById = () => null;
+    try {
+      const missingUi = new SchematicLayoutUI('non-existent-schematic-canvas-id');
+      assert.strictEqual(missingUi.canvas, null);
+      assert.strictEqual(missingUi.ctx, null);
+      missingUi.onResize();
+      missingUi.render();
+      missingUi.destroy();
+    } finally {
+      global.document.getElementById = origGetById;
+    }
+
+    const canvas = createMockElement('canvas', 'schematic-uid-canvas');
+    elementRegistry.set('schematic-uid-canvas', canvas);
+    try {
+      const ui = new SchematicLayoutUI('schematic-uid-canvas');
+      for (const mode of ['eda', 'pcb', 'pid']) {
+        ui.setMode(mode);
+        const list = mode === 'eda' ? ui.edaCells : mode === 'pcb' ? ui.pcbComponents : ui.pidStreams;
+        const entityType = mode === 'eda' ? 'cell' : mode === 'pcb' ? 'pcb' : 'stream';
+        // Blank-first: every mode list starts empty, so seed one entity via
+        // the real addComponent API before deleting it (the duplicate-ID
+        // intent below is unchanged).
+        const seeded = ui.addComponent('SeedForDeletion');
+        assert.ok(seeded && seeded.data, `${mode} mode must accept an explicitly seeded entity`);
+        const firstId = list[0].id;
+        ui.selectedEntity = { type: entityType, data: list[0] };
+        ui.deleteSelected();
+        assert.strictEqual(
+          list.some((item) => item.id === firstId),
+          false
+        );
+        const addedA = ui.addComponent('TestA');
+        const addedB = ui.addComponent('TestB');
+        assert.notStrictEqual(addedA.data.id, addedB.data.id);
+        const ids = new Set(list.map((item) => item.id));
+        assert.strictEqual(ids.size, list.length, `Component IDs must remain unique in ${mode} mode`);
+      }
+      ui.destroy();
+    } finally {
+      elementRegistry.delete('schematic-uid-canvas');
+    }
+  });
+
+  const finalize = () => {
+    console.log('\n================================================================');
+    console.log(`   UI VIEWS TEST SUITE COMPLETED: ${passedTests} / ${totalTests} TESTS PASSED`);
+    console.log('================================================================\n');
+
+    try {
+      if (__origNavigatorDesc) {
+        Object.defineProperty(global, 'navigator', __origNavigatorDesc);
+      } else {
+        delete global.navigator;
+      }
     } catch (_) {
       // best-effort restore
     }
-  }
 
-  return { passed: passedTests, total: totalTests, success: passedTests === totalTests };
+    return { passed: passedTests, total: totalTests, success: passedTests === totalTests };
+  };
+
+  const whenReady = pendingAsync.length > 0 ? Promise.all(pendingAsync).then(finalize) : Promise.resolve(finalize());
+
+  return {
+    get passed() {
+      return passedTests;
+    },
+    get total() {
+      return totalTests;
+    },
+    get success() {
+      return passedTests === totalTests;
+    },
+    whenReady
+  };
 }
 
 if (require.main === module) {
-  const result = runUiViewsCoverageTests();
-  if (!result.success) {
-    process.exitCode = 1;
-  }
+  Promise.resolve(runUiViewsCoverageTests().whenReady).then((result) => {
+    if (!result.success) {
+      process.exitCode = 1;
+    }
+  });
 }
 
 module.exports = { runUiViewsCoverageTests };

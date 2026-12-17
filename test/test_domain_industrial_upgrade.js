@@ -86,12 +86,19 @@ function runDomainIndustrialUpgradeTests() {
     assert.throws(() => IAPWS_IF97.region5Properties(-1, 1500), RangeError);
   });
 
-  test('IAPWS-IF97 Region 3 zone is fail-closed (UNSUPPORTED) via calculateProperties', () => {
+  test('IAPWS-IF97 Region 3 envelope: implemented R3 zone computes, outside corners fail-closed', () => {
     const { IAPWS_IF97 } = require('../src/core/plant/iapws_if97');
-    // Region 3 = { 623.15 K <= T <= 863.15 K, p >= p23(T) }
-    assert.throws(() => IAPWS_IF97.calculateProperties(20e6, 640), /UNSUPPORTED.*Region 3/);
-    assert.throws(() => IAPWS_IF97.calculateProperties(22e6, 648), /UNSUPPORTED.*Region 3/);
-    assert.throws(() => IAPWS_IF97.calculateProperties(80e6, 800), /UNSUPPORTED.*Region 3/);
+    // Region 3 = { 623.15 K <= T <= 863.15 K, p >= p23(T) } — the implemented
+    // envelope now dispatches to the R3 fundamental equation (FIP-26).
+    const r3a = IAPWS_IF97.calculateProperties(20e6, 640);
+    assert.strictEqual(r3a.provenance.region, 3);
+    assert(Number.isFinite(r3a.specificVolume_m3_kg) && r3a.specificVolume_m3_kg > 0);
+    const r3b = IAPWS_IF97.calculateProperties(22e6, 648);
+    assert.strictEqual(r3b.provenance.region, 3);
+    // Above 863.15 K the state is outside the implemented R3 envelope; the
+    // 100 MPa IF97 input range guard rejects such states before dispatch
+    // (fail-closed, no silent R1/R2 data in the critical vicinity).
+    assert.throws(() => IAPWS_IF97.calculateProperties(200e6, 900), /valid range/);
     // Region 2 valid neighbours must still work
     const ok = IAPWS_IF97.calculateProperties(10e6, 700);
     assert.strictEqual(ok.provenance.region, 2);

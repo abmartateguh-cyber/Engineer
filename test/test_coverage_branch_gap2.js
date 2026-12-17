@@ -658,7 +658,7 @@ async function runBranchGapTwoCoverageTests() {
     const engine = new PIDEngine();
     const result = engine.createPID(template);
     assert.strictEqual(result.success, true);
-    assert.strictEqual(result.sheets.length, 1);
+    assert.strictEqual(result.sheets.length, template.areas.length);
     const csv = engine.vectorizeSchedule(result.schedule);
     assert(csv.equipment.includes('tag,type'));
     assert(csv.lines.includes('lineNumber'));

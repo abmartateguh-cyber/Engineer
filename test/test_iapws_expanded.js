@@ -109,6 +109,55 @@ check('Region 3 h/s/cp finite and plausible', () => {
 }
 
 // ------------------------------------------------------------------
+// 3b. Aggregate dispatch path: calculateProperties at the Region 3
+//     official point must route to the Region 3 fundamental equation
+//     and return the same official/CoolProp parities.
+// ------------------------------------------------------------------
+console.log('[3b] Aggregate dispatch: calculateProperties(25 MPa, 650 K) ...');
+check('calculateProperties at (25 MPa, 650 K) dispatches to Region 3 and matches v (1e-3%)', () => {
+  const r = IAPWS_IF97.calculateProperties(25e6, 650);
+  const vRef = 0.002045512416876044; // CoolProp IF97; IAPWS-95 HEOS: 0.00204563386
+  assert.strictEqual(r.provenance.region, 3, `expected Region 3 dispatch, got region ${r.provenance.region}`);
+  assert.strictEqual(r.phase, 'supercritical', `expected phase supercritical, got ${r.phase}`);
+  assert(rel(r.specificVolume_m3_kg, vRef) < 1e-3,
+    `v ${r.specificVolume_m3_kg} vs ${vRef} (${rel(r.specificVolume_m3_kg, vRef)})`);
+  const direct = IAPWS_IF97.region3Properties(25e6, 650);
+  assert.strictEqual(r.specificVolume_m3_kg, direct.specificVolume_m3_kg,
+    'aggregate path must return the same v as region3Properties');
+});
+
+// ------------------------------------------------------------------
+// 3c. FIP-26 boundary honesty: the QC-cited (500 K, 5 MPa) point is NOT
+//     Region 3 (T < 623.15 K, compressed liquid, region 1); a true
+//     Region-3 point must satisfy T in [623.15, 863.15] K and
+//     p >= p23(T). At 700 K p23 is ~30.48 MPa, so 35 MPa dispatches to
+//     Region 3 while 30 MPa (below p23) stays Region 2 — do not force-fit.
+// ------------------------------------------------------------------
+console.log('[3c] Region dispatch boundaries: (500 K, 5 MPa) is Region 1; (700 K, 35 MPa) is Region 3 ...');
+check('calculateProperties at (5 MPa, 500 K) classifies as Region 1 liquid, not Region 3', () => {
+  const r = IAPWS_IF97.calculateProperties(5e6, 500);
+  assert.strictEqual(r.provenance.region, 1, `expected Region 1 at 500 K/5 MPa, got region ${r.provenance.region}`);
+  assert.strictEqual(r.phase, 'liquid', `expected liquid at 500 K/5 MPa, got ${r.phase}`);
+  const direct = IAPWS_IF97.region1Properties(5e6, 500);
+  assert.strictEqual(r.specificVolume_m3_kg, direct.specificVolume_m3_kg);
+});
+check('calculateProperties at (35 MPa, 700 K) dispatches to Region 3 (p >= p23(700 K)) and matches direct', () => {
+  assert.ok(35e6 >= IAPWS_IF97.region3Boundary23(700), '35 MPa must be >= p23(700 K) for a true Region-3 point');
+  const r = IAPWS_IF97.calculateProperties(35e6, 700);
+  assert.strictEqual(r.provenance.region, 3, `expected Region 3 dispatch at 700 K/35 MPa, got region ${r.provenance.region}`);
+  assert.strictEqual(r.phase, 'supercritical', `expected supercritical at 700 K/35 MPa, got ${r.phase}`);
+  const direct = IAPWS_IF97.region3Properties(35e6, 700);
+  assert.strictEqual(r.specificVolume_m3_kg, direct.specificVolume_m3_kg, 'aggregate must return region3Properties v');
+  assert.strictEqual(r.specificEnthalpy_J_kg, direct.specificEnthalpy_J_kg, 'aggregate must return region3Properties h');
+  assert(Number.isFinite(r.specificEntropy_J_kg_K) && r.specificEntropy_J_kg_K > 0);
+});
+check('calculateProperties at (30 MPa, 700 K) stays Region 2 (below p23(700 K) boundary)', () => {
+  assert.ok(30e6 < IAPWS_IF97.region3Boundary23(700), '30 MPa must be below p23(700 K)');
+  const r = IAPWS_IF97.calculateProperties(30e6, 700);
+  assert.strictEqual(r.provenance.region, 2, `expected Region 2 below B23 at 700 K/30 MPa, got region ${r.provenance.region}`);
+});
+
+// ------------------------------------------------------------------
 // 4. Region 4 saturation
 // ------------------------------------------------------------------
 console.log('[4] Region 4 (saturation) ...');

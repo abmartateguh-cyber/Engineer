@@ -95,6 +95,36 @@ console.log(
   `  ✓ [P5-2] SketcherCanvas3D: Ray-to-plane projection, H/V constraint inference, ${graph.entityCount} entities, ${graph.constraints.length} constraints exported`
 );
 
+// Sequential tool switching cancels active draft cleanly and ARC tool commits ARC entity
+const entitiesBeforeSwitch = sketcher.entities.length;
+sketcher.setTool('line');
+sketcher.startDrafting(5, 5);
+assert.strictEqual(sketcher.isDrafting, true, 'Drafting should be active after startDrafting');
+sketcher.setTool('arc');
+assert.strictEqual(sketcher.activeTool, 'arc', 'setTool should activate arc tool');
+assert.strictEqual(sketcher.isDrafting, false, 'Switching tool mid-draft must cancel active draft');
+assert.strictEqual(sketcher.draftStart, null, 'Switching tool mid-draft must clear draftStart');
+assert.strictEqual(sketcher.entities.length, entitiesBeforeSwitch, 'Cancelled mid-draft must not commit partial entity');
+
+sketcher.startDrafting(10, 0);
+const committedArc = sketcher.commitDrafting(15, 5);
+assert(committedArc && committedArc.type === 'ARC', 'Arc tool must commit ARC entity');
+assert.strictEqual(sketcher.isDrafting, false, 'Arc commit must finish drafting state');
+assert.strictEqual(sketcher.entities.length, entitiesBeforeSwitch + 1, 'Arc entity should be appended');
+
+sketcher.startDrafting(1, 2);
+assert.strictEqual(sketcher.isDrafting, true, 'Drafting should be active before plane switch');
+sketcher.setPlane('XZ');
+assert.strictEqual(sketcher.isDrafting, false, 'Switching plane mid-draft must cancel active draft');
+assert.strictEqual(sketcher.draftStart, null, 'Switching plane mid-draft must clear draftStart');
+assert.strictEqual(
+  sketcher.entities.length,
+  entitiesBeforeSwitch + 1,
+  'Cancelled mid-draft on plane switch must not commit partial entity'
+);
+sketcher.setPlane('XY');
+console.log('  ✓ [P5-2b] SketcherCanvas3D: Tool-switch and plane-switch draft cancellation and ARC entity commit verified');
+
 // -----------------------------------------------------------------------------
 // Test 3: Comprehensive UI Button Wiring & Layout Consistency Audit
 // -----------------------------------------------------------------------------
@@ -209,6 +239,87 @@ assert(
 );
 assert(appJsContent.includes('aria-selected'), 'app.js must synchronize aria-selected attribute on tab change');
 
+// FIP-18/FIP-32 keyboard single-owner pins (behavioral, KeymapManager level):
+// a defaultPrevented event dispatches zero further actions; Arrow* codes are
+// refused by the viewport shortcut layer (app.js owns arrows) while WASD pan
+// fall-through remains.
+{
+  const { KeymapManager } = require('../src/ui/keymap_manager');
+  const kmPin = new KeymapManager('OMNIENG_DEFAULT');
+  let undoActionsPin = 0;
+  kmPin.onAction('ACTION_UNDO', () => undoActionsPin++);
+  assert.strictEqual(
+    kmPin.handleKeyboardEvent({
+      code: 'KeyZ',
+      key: 'z',
+      ctrlKey: true,
+      defaultPrevented: true,
+      preventDefault() {
+        throw new Error('defaultPrevented event must not be handled again');
+      }
+    }),
+    false,
+    'defaultPrevented Ctrl+Z must not dispatch ACTION_UNDO'
+  );
+  assert.strictEqual(undoActionsPin, 0, 'defaultPrevented Ctrl+Z must fire zero undo actions');
+  assert.strictEqual(
+    kmPin.handleKeyboardEvent({ code: 'KeyZ', key: 'z', ctrlKey: true, preventDefault() {} }),
+    true,
+    'fresh Ctrl+Z must dispatch exactly once'
+  );
+  assert.strictEqual(undoActionsPin, 1, 'fresh Ctrl+Z must fire exactly one undo action');
+
+  const pansPin = [];
+  const mockVpPin = {
+    target: { x: 0, y: 0 },
+    panScreen(dx, dy) {
+      pansPin.push([dx, dy]);
+    },
+    updateCameraPosition() {},
+    ensureAnimationLoop() {}
+  };
+  for (const code of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+    assert.strictEqual(
+      kmPin.applyViewportShortcut({ code, key: code, target: { tagName: 'DIV' }, preventDefault() {} }, mockVpPin),
+      false,
+      `${code} must be refused by applyViewportShortcut (app owns arrows)`
+    );
+  }
+  assert.strictEqual(pansPin.length, 0, 'Arrow keys must not pan via applyViewportShortcut');
+  assert.strictEqual(
+    kmPin.applyViewportShortcut({ code: 'KeyW', key: 'w', target: { tagName: 'DIV' }, preventDefault() {} }, mockVpPin),
+    true,
+    'KeyW pan fall-through must remain'
+  );
+  assert.strictEqual(pansPin.length, 1, 'KeyW must pan exactly once');
+
+  // FIP-32 contextual source pins: playTransient carries a synchronous
+  // in-flight claim released in finally; job-monitor success paths end jobs.
+  const viewportSourcePin = fs.readFileSync(path.join(__dirname, '../src/ui/viewport3d.js'), 'utf8');
+  const playStartPin = viewportSourcePin.indexOf('async playTransient()');
+  const playEndPin = viewportSourcePin.indexOf('\n  pauseTransient()', playStartPin);
+  assert(playStartPin >= 0 && playEndPin > playStartPin, 'playTransient() must exist in viewport3d.js');
+  const playBodyPin = viewportSourcePin.slice(playStartPin, playEndPin);
+  assert(playBodyPin.includes('_transientPlayInFlight'), 'playTransient must hold a synchronous in-flight guard');
+  assert(playBodyPin.includes('finally'), 'playTransient guard must be released in a finally block');
+
+  const jobStartPin = appJsContent.indexOf('async submitComputeJob');
+  const jobEndPin = appJsContent.indexOf('window.omniSubmitComputeJob', jobStartPin);
+  assert(jobStartPin >= 0 && jobEndPin > jobStartPin, 'OmniJobMonitor submit methods must exist in app.js');
+  const jobBodyPin = appJsContent.slice(jobStartPin, jobEndPin);
+  assert(
+    (jobBodyPin.match(/this\.endJob\(jobId\)/g) || []).length >= 4,
+    'submitComputeJob/submitHpcJob must endJob on both success and error paths'
+  );
+  assert(
+    jobBodyPin.includes('capability-unavailable'),
+    'job-monitor submits must warn when the bridge capability is absent'
+  );
+  console.log(
+    '  ✓ [P5-4b] FIP-18/32 keyboard pins: defaultPrevented single-owner, Arrow refusal, playTransient guard, job-monitor endJob'
+  );
+}
+
 console.log('  ✓ [P5-4] Basic accessibility markup smoke checks passed; no WCAG conformance claim is made');
 
 // -----------------------------------------------------------------------------
@@ -227,6 +338,9 @@ const mockCtx = {
   moveTo: () => {},
   lineTo: () => {},
   arc: () => {},
+  // Blank-first: addComponent now drives the full render path from an empty
+  // sheet, which uses ellipse() for cell geometry; provide the no-op mock.
+  ellipse: () => {},
   stroke: () => {},
   fill: () => {},
   fillText: () => {},
@@ -256,22 +370,13 @@ global.window = {
 
 const schemUI = new SchematicLayoutUI('mock-canvas');
 schemUI.setMode('eda');
-assert.strictEqual(schemUI.edaCells.length, 5, 'Must initialize with 5 synthetic logic-cell geometry examples');
-assert(
-  schemUI.edaCells.every((cell) => cell.delay === null && cell.area === null),
-  'Synthetic cells must not carry fabricated PDK timing or area data'
-);
-assert(
-  schemUI.pcbComponents.every((component) => component.net === 'not configured' && component.val === 'not configured'),
-  'Synthetic PCB geometry must not carry fabricated component specifications'
-);
-assert(
-  schemUI.pidStreams.every(
-    (stream) =>
-      stream.temp === 'not configured' && stream.press === 'not configured' && stream.flow === 'not configured'
-  ),
-  'Illustrative process streams must not carry fabricated operating conditions'
-);
+// Blank-first: no synthetic geometry examples are seeded at boot. Cells,
+// components, and streams are added explicitly below, and the
+// no-fabricated-data assertions now run against those real entities
+// (empty-array .every() checks would be vacuous under the new contract).
+assert.strictEqual(schemUI.edaCells.length, 0, 'Must start empty: no seeded logic-cell geometry examples');
+assert.strictEqual(schemUI.pcbComponents.length, 0, 'PCB components must start empty (blank-first)');
+assert.strictEqual(schemUI.pidStreams.length, 0, 'PID streams must start empty (blank-first)');
 const schematicSource = fs.readFileSync(path.join(__dirname, '../src/ui/schematic_layout_ui.js'), 'utf8');
 assert.doesNotMatch(schematicSource, /Apple|Qualcomm|TSMC|LP8756|DDR5|100W|GAA-FET|Foundry Rule Error/);
 assert.match(schematicSource, /canvas units \| no PDK scale/);
@@ -279,7 +384,11 @@ assert.match(schematicSource, /canvas units \| no PDK scale/);
 // Test adding a component
 const addedCell = schemUI.addComponent('LogicCell_User_Example');
 assert(addedCell && addedCell.data, 'addComponent must create a new cell');
-assert.strictEqual(schemUI.edaCells.length, 6, 'Cell array must expand to 6');
+assert.strictEqual(schemUI.edaCells.length, 1, 'Cell array must expand to 1 from the empty start');
+assert(
+  addedCell.data.delay === null && addedCell.data.area === null,
+  'Explicitly added cell must not carry fabricated PDK timing or area data'
+);
 assert.strictEqual(
   schemUI.selectedEntity.data.name,
   'LogicCell_User_Example',
@@ -301,16 +410,37 @@ assert.strictEqual(schemUI.selectedEntity.data.x, 320);
 // Test deleting selected entity
 const deleted = schemUI.deleteSelected();
 assert.strictEqual(deleted, true, 'deleteSelected must return true on successful removal');
-assert.strictEqual(schemUI.edaCells.length, 5, 'Cell array must return to 5');
+assert.strictEqual(schemUI.edaCells.length, 0, 'Cell array must return to the empty start (0)');
 assert.strictEqual(schemUI.selectedEntity, null, 'Selected entity must be null after deletion');
 
 // Test PCB mode component addition & update
 schemUI.setMode('pcb');
 const addedPcbComp = schemUI.addComponent('LDO_REGULATOR');
 assert(addedPcbComp && addedPcbComp.data, 'Must add PCB component in PCB mode');
+assert.strictEqual(schemUI.pcbComponents.length, 1, 'PCB array must contain only the explicitly added component');
+assert(
+  addedPcbComp.data.net === 'not configured' && addedPcbComp.data.val === 'not configured',
+  'Explicitly added PCB component must not carry fabricated specifications'
+);
 schemUI.updateSelectedEntity({ net: 'VOUT_1V8', val: '1.8V 500mA' });
 assert.strictEqual(schemUI.selectedEntity.data.net, 'VOUT_1V8');
 schemUI.deleteSelected();
+assert.strictEqual(schemUI.pcbComponents.length, 0, 'PCB array must return to empty after deletion');
+
+// Test PID mode stream addition: an explicitly added stream carries no
+// fabricated operating conditions (the old seeded-stream .every() intent).
+schemUI.setMode('pid');
+const addedStream = schemUI.addComponent('UserStream_Example');
+assert(addedStream && addedStream.data, 'Must add PID stream in PID mode');
+assert.strictEqual(schemUI.pidStreams.length, 1, 'PID streams must contain only the explicitly added stream');
+assert(
+  addedStream.data.temp === 'not configured' &&
+    addedStream.data.press === 'not configured' &&
+    addedStream.data.flow === 'not configured',
+  'Explicitly added process stream must not carry fabricated operating conditions'
+);
+schemUI.deleteSelected();
+assert.strictEqual(schemUI.pidStreams.length, 0, 'PID streams must return to empty after deletion');
 
 console.log(
   '  ✓ [P5-5] 2D Schematic Component Graph: Add, update parameters, 10-unit snap, delete verified across IC & PCB modes'

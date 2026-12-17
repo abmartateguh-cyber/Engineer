@@ -236,6 +236,25 @@ async function runMainIpcCoverageTests() {
         if (fs.existsSync(tmpSavePath)) fs.unlinkSync(tmpSavePath);
       } catch (_) {}
 
+      // Renderer-supplied paths are restricted even when a target exists. Use
+      // a read-only open probe so a regression cannot overwrite an OS file.
+      const outsideProjectOpen = await handlers.get('omni:open-project')(trustedEvent, {
+        filePath: path.join(path.parse(process.cwd()).root, 'etc', 'hosts')
+      });
+      assert.strictEqual(outsideProjectOpen.success, false);
+      assert.match(outsideProjectOpen.error.message, /Security Violation/);
+
+      const symlinkProbeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-project-path-guard-'));
+      const symlinkProbePath = path.join(symlinkProbeDir, 'outside.omni');
+      try {
+        fs.symlinkSync(path.join(path.parse(process.cwd()).root, 'etc', 'hosts'), symlinkProbePath);
+        const symlinkOpen = await handlers.get('omni:open-project')(trustedEvent, { filePath: symlinkProbePath });
+        assert.strictEqual(symlinkOpen.success, false);
+        assert.match(symlinkOpen.error.message, /symbolic link escapes/);
+      } finally {
+        fs.rmSync(symlinkProbeDir, { recursive: true, force: true });
+      }
+
       // Design wizards
       const droneWiz = await handlers.get('omni:run-design-wizard')(trustedEvent, { wizardType: 'drone' });
       assert.strictEqual(droneWiz.status, 'unavailable');

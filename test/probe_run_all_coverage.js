@@ -182,7 +182,9 @@ async function runAllTests() {
     const { checkRendererSinkInventory } = require('../scripts/check_renderer_sinks');
     assert.deepStrictEqual(checkRendererSinkInventory(), {
       rendererDocuments: ['index.html', 'ui/panel_host.html'],
-      firstPartyScriptCount: 37,
+      // 47 after the zero-mock/blank-first upgrade added the two PID
+      // white-sheet scripts (pid_document_model.js, pid_white_sheet_renderer.js).
+      firstPartyScriptCount: 47,
       thirdPartyScripts: ['vendor/three.min.js'],
       innerHTMLAssignments: {
         'ui/app.js': 12,

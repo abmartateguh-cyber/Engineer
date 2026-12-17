@@ -123,7 +123,9 @@ const { JobStatus } = require('../src/core/contracts/JobResult');
   assert.strictEqual(fiveAxisRes.status, JobStatus.SUCCEEDED);
   assert(fiveAxisRes.outputData.gcode.includes('G43.4'));
   assert(fiveAxisRes.outputData.rtcpActive === true);
-  console.log(`  ✓ PASSED: 5-Axis RTCP post-processor produced G43.4 toolpath for ${fiveAxisRes.outputData.pointCount} points\n`);
+  console.log(
+    `  ✓ PASSED: 5-Axis RTCP post-processor produced G43.4 toolpath for ${fiveAxisRes.outputData.pointCount} points\n`
+  );
 
   // 2. Aerospace Liquid Propulsion Engine Adapter
   console.log('[2] Testing AerospaceEngineAdapter (Combustion & Performance)...');
@@ -173,6 +175,50 @@ const { JobStatus } = require('../src/core/contracts/JobResult');
   assert(perfRes.outputData.ispVacuumS > 300, 'Vacuum Isp must exceed 300 s');
   console.log(
     `  ✓ PASSED: Vacuum Thrust = ${(perfRes.outputData.thrustVacuumN / 1e3).toFixed(1)} kN, Isp = ${perfRes.outputData.ispVacuumS.toFixed(1)} s\n`
+  );
+
+  // C. Spaceship design and Earth-to-Moon mission operations are reachable
+  // through the same aerospace adapter exposed by the main-process IPC routes.
+  const spaceshipRes = await aeroAdapter.execute(
+    new JobRequest({
+      domain: 'aerospace',
+      operation: 'design_spaceship',
+      parameters: {}
+    })
+  );
+  assert.strictEqual(spaceshipRes.status, JobStatus.SUCCEEDED);
+  assert.strictEqual(spaceshipRes.outputData.validationLevel, 'experimental');
+  assert(spaceshipRes.outputData.massBreakdown.totalLiftoffMassKg > 0);
+  assert(spaceshipRes.outputData.engines.s1.IspVac > 0);
+
+  const missionRes = await aeroAdapter.execute(
+    new JobRequest({
+      domain: 'aerospace',
+      operation: 'earth_to_moon_mission',
+      parameters: { dtAscentS: 2, dtCoastS: 300, includeLunarReturnTpsCheck: false }
+    })
+  );
+  assert.strictEqual(missionRes.status, JobStatus.SUCCEEDED);
+  assert.strictEqual(missionRes.outputData.validationLevel, 'experimental');
+  assert(Array.isArray(missionRes.outputData.trajectory));
+  assert(missionRes.outputData.trajectory.length > 0 && missionRes.outputData.trajectory.length <= 480);
+  assert(Number.isFinite(missionRes.outputData.mission.missionDurationS));
+  assert(missionRes.outputData.mission.finalPositionM.every(Number.isFinite));
+  assert.doesNotThrow(() => JSON.stringify(missionRes.outputData));
+
+  await assert.rejects(
+    () =>
+      aeroAdapter.execute(
+        new JobRequest({
+          domain: 'aerospace',
+          operation: 'earth_to_moon_mission',
+          parameters: { targetOrbitKm: 80 }
+        })
+      ),
+    (error) => error.code === 'INVALID_INPUT'
+  );
+  console.log(
+    `  ✓ PASSED: Spacecraft design and Earth-to-Moon simulation returned finite experimental output (${missionRes.outputData.trajectory.length} frames); invalid orbit input failed closed\n`
   );
 
   console.log('================================================================');

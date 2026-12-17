@@ -531,14 +531,22 @@ async function runBranchGapTwentySixCoverageTests() {
     assert.strictEqual(wilson.success, true);
     assert.strictEqual(wilson.kValueModel, 'wilson');
     assert(wilson.warnings.some((w) => w.includes('Wilson')));
+    // Saturated vapor feed (q = 1) is supported: solver converges with the
+    // feed quality carried through the M-equation, not rejected.
     const vaporFeed = NaphtaliSandholmColumnSolver.solve({
       ...base,
       feedComposition: undefined,
       feedFractions: [0.5, 0.5],
       feedVaporFraction: 1
     });
-    assert.strictEqual(vaporFeed.success, false);
-    assert.strictEqual(vaporFeed.status, 'not-converged');
+    assert.strictEqual(vaporFeed.success, true);
+    assert.strictEqual(vaporFeed.status, 'converged');
+    assert(vaporFeed.profiles.stages.every((st) => st.liquidComposition && st.vaporComposition));
+    const vfComps = vaporFeed.profiles.stages.flatMap((st) => [
+      ...Object.values(st.liquidComposition),
+      ...Object.values(st.vaporComposition)
+    ]);
+    assert(vfComps.length > 0 && vfComps.every(Number.isFinite));
     const profile = NaphtaliSandholmColumnSolver.solve({
       ...base,
       pressureProfilePa: Array(10).fill(101325),
@@ -1406,10 +1414,12 @@ async function runBranchGapTwentySixCoverageTests() {
     );
   });
 
-  const pendingSettled = await Promise.race([
-    Promise.all(pending).then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 120000))
-  ]);
+  let pendingTimer;
+  const timeoutPromise = new Promise((resolve) => {
+    pendingTimer = setTimeout(() => resolve(false), 120000);
+  });
+  const pendingSettled = await Promise.race([Promise.all(pending).then(() => true), timeoutPromise]);
+  clearTimeout(pendingTimer);
   if (!pendingSettled) {
     failedTests += pending.length;
     console.error('  ✗ WARN: timed out waiting for pending checks; marking them failed');

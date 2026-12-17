@@ -173,6 +173,8 @@ function runNasaTmrFlatPlate() {
   const stationarityWindow = 20;
   const stationarityTolerancePercent = 1;
   const maxSteps = 1800;
+  const wallCell = fvm.cells[ixStation];
+  const wallFace = fvm.faces.find((face) => face.boundaryType === 'wall' && face.ownerId === ixStation);
   for (let s = 0; s < maxSteps; s++) {
     try {
       fvm.step(U_INF, 1);
@@ -188,23 +190,19 @@ function runNasaTmrFlatPlate() {
       break;
     }
     stepsSurvived = s + 1;
-    const historyWallCell = fvm.cells[ixStation];
-    const historyWallFace = fvm.faces.find((face) => face.boundaryType === 'wall' && face.ownerId === ixStation);
-    const historyWall = historyWallFace ? fvm.evaluateWallBoundary(historyWallCell, historyWallFace) : null;
+    const historyWall = wallFace ? fvm.evaluateWallBoundary(wallCell, wallFace) : null;
     if (historyWall && Number.isFinite(historyWall.tauW)) {
       wallCfHistory.push((2 * historyWall.tauW) / (1.225 * U_INF * U_INF));
     }
     profileHistory.push(Array.from({ length: ny }, (_, iy) => fvm.cells[iy * nx + ixStation].u));
   }
 
-  const wallCell = fvm.cells[ixStation];
   const uWall = Math.hypot(wallCell.u, wallCell.v, wallCell.w);
 
   // Wall shear via the production wall treatment (evaluateWallBoundary blends the
   // viscous-sublayer and log-law regimes from y+). On a wall-function grid the
   // linear-profile assumption through the first cell center is not valid; the
   // production wall model is the correct industrial route to tau_w.
-  const wallFace = fvm.faces.find((f) => f.boundaryType === 'wall' && f.ownerId === ixStation);
   const wallModel = wallFace ? fvm.evaluateWallBoundary(wallCell, wallFace) : null;
   const tauW = wallModel && Number.isFinite(wallModel.tauW) ? wallModel.tauW : null;
   const cfMeasured = tauW !== null ? (2 * tauW) / (1.225 * U_INF * U_INF) : null;

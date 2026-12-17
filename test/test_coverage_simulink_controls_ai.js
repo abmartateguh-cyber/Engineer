@@ -143,20 +143,23 @@ async function runSimulinkControlsAiCoverageTests() {
       const adapter = new ControlsEngineAdapter();
       let customDoStepExecuted = false;
       let customStepFnExecuted = false;
-      assert.strictEqual(adapter.describeCapabilities().supportedOperations.includes('fmi_cosimulation'), false);
-      await assert.rejects(
-        adapter.execute(
-          new JobRequest({
-            domain: 'controls',
-            operation: 'fmi_cosimulation',
-            parameters: { duration: 0.02, dt: 0.01 }
-          })
-        ),
-        (error) => error.code === 'UNSUPPORTED'
+      assert.strictEqual(adapter.describeCapabilities().supportedOperations.includes('fmi_cosimulation'), true);
+      const fmiAdapterRes = await adapter.execute(
+        new JobRequest({
+          domain: 'controls',
+          operation: 'fmi_cosimulation',
+          parameters: {
+            duration: 0.02,
+            dt: 0.01,
+            slaves: [{ instanceName: 'Slave1', variables: [{ name: 'y', vr: 1, causality: 'output', initial: 1.0 }] }]
+          }
+        })
       );
+      assert.strictEqual(fmiAdapterRes.status, 'COMPLETED');
+      assert.strictEqual(fmiAdapterRes.outputData.converged, true);
+      assert.strictEqual(fmiAdapterRes.outputData.totalSteps, 2);
 
-      // Standalone FMI module hooks remain testable without embedding functions
-      // in a serializable JobRequest or advertising a product FMU route.
+      // Standalone FMI module hooks remain testable without embedding functions in JobRequest.
       const master = new FmiMasterEngine({ startTime: 0, stopTime: 0.02, defaultStepSize: 0.01 });
       const slaveDoStep = new FmuSlave({
         instanceName: 'FMU_CustomDoStep',
@@ -186,7 +189,7 @@ async function runSimulinkControlsAiCoverageTests() {
       assert.strictEqual(simResult.timeSeries.length, 3);
 
       passedTests++;
-      console.log('  ✓ PASSED: FMI product adapter fails closed; standalone slave step hooks remain covered');
+      console.log('  ✓ PASSED: FMI product adapter and standalone slave step hooks covered');
     }
 
     // ------------------------------------------------------------------------

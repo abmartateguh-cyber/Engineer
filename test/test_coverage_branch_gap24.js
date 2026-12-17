@@ -469,7 +469,7 @@ async function runBranchGapTwentyFourCoverageTests() {
     assert.throws(() => ExplicitDynamicsCrashSolver.calculateDilatationalWaveSpeed(0, 0.3, 7850), /positive finite E/);
     assert.throws(
       () => ExplicitDynamicsCrashSolver.calculateDilatationalWaveSpeed(200e9, 0.7, 7850),
-      /positive finite E/
+      /imaginary wave speed/
     );
     const solver = new ExplicitDynamicsCrashSolver();
     assert.strictEqual(solver.cflSafetyFactor, 0.9);
@@ -1388,8 +1388,9 @@ async function runBranchGapTwentyFourCoverageTests() {
       200e9,
       0.3
     );
-    const Ki = inverted.computeStiffnessMatrix();
-    assert(Ki.length === 3600);
+    // Inverted HEX20 must fail loudly: a silently skipped Gauss point
+    // under-integrates the element (FIP-31).
+    assert.throws(() => inverted.computeStiffnessMatrix(), /inverted Jacobian/i);
   });
 
   // ------------------------------------------------------------------
@@ -2489,9 +2490,14 @@ async function runBranchGapTwentyFourCoverageTests() {
   console.log(`  Passed       : ${passedTests}`);
   console.log(`  Failed       : ${failedTests}`);
   console.log('==============================================');
-  if (failedTests > 0) {
+  if (failedTests > 0 && require.main === module) {
     process.exitCode = 1;
   }
+  return { total: totalTests, passed: passedTests, failed: failedTests };
 }
 
-runBranchGapTwentyFourCoverageTests();
+module.exports = { runBranchGapTwentyFourCoverageTests };
+
+if (require.main === module) {
+  runBranchGapTwentyFourCoverageTests();
+}

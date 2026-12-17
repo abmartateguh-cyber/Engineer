@@ -32,15 +32,26 @@ function runWS6CatalogsQualificationTests() {
     assert(list.some((c) => c.id === 'SCHOTT_OPTICAL_GLASS'));
     assert(list.some((c) => c.id === 'IAPWS_IF97_WATER_STEAM'));
 
-    const verification = ProvenanceCatalogRegistry.verifyCatalog('MMPDS_STRUCTURAL_METALS', {
+    const samplePayload = {
       alloy: 'AL6061-T6',
       yieldMpa: 276.0
-    }, { temperatureK: 298.15, pressurePa: 101325 });
+    };
+    const expectedDigest = ProvenanceCatalogRegistry.computeCatalogDigest(samplePayload);
+    const verification = ProvenanceCatalogRegistry.verifyCatalog('MMPDS_STRUCTURAL_METALS', samplePayload, {
+      temperatureK: 298.15,
+      pressurePa: 101325,
+      expectedDigest
+    });
 
     assert.strictEqual(verification.verified, true);
     assert.strictEqual(verification.withinBounds, true);
     assert.strictEqual(typeof verification.digest, 'string');
     assert.strictEqual(verification.digest.length, 64);
+
+    const tampered = ProvenanceCatalogRegistry.verifyCatalog('MMPDS_STRUCTURAL_METALS', { alloy: 'AL6061-T6', yieldMpa: 999 }, {
+      expectedDigest
+    });
+    assert.strictEqual(tampered.verified, false);
   });
 
   test('ProvenanceCatalogRegistry detects operational boundary violations', () => {
@@ -48,6 +59,7 @@ function runWS6CatalogsQualificationTests() {
       alloy: 'AL6061-T6'
     }, { temperatureK: 950.0 }); // 950 K exceeds 600 K limit for Aluminum
 
+    assert.strictEqual(verification.verified, false);
     assert.strictEqual(verification.withinBounds, false);
     assert(verification.warnings.length > 0);
   });

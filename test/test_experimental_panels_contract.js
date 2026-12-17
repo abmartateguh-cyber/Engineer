@@ -64,6 +64,7 @@ class FakeElement {
     this.rows = '';
     this.placeholder = '';
     this.spellcheck = false;
+    this.disabled = false;
     this.listeners = {};
   }
 
@@ -99,6 +100,27 @@ const fakeDocument = {
 function hasTag(element, tagName) {
   if (element.tagName === tagName) return true;
   return (element.children || []).some((child) => hasTag(child, tagName));
+}
+
+function findByClass(element, classToken) {
+  const classes = String(element.className || '').split(/\s+/);
+  if (classes.includes(classToken)) return element;
+  for (const child of element.children || []) {
+    const found = findByClass(child, classToken);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findButtonsByText(element, needle) {
+  const matches = [];
+  if (element.tagName === 'button' && String(element.textContent || '').includes(needle)) {
+    matches.push(element);
+  }
+  for (const child of element.children || []) {
+    matches.push(...findButtonsByText(child, needle));
+  }
+  return matches;
 }
 
 function isFiniteDeep(value, seen = new Set()) {
@@ -323,10 +345,32 @@ async function runExperimentalPanelsContractTests() {
     );
     assert.strictEqual(formatGPa(71.7e9), '71.70 GPa');
     assert.strictEqual(formatGPa(Number.NaN), 'Unavailable');
+
+    // Negative / edge cases: null/non-object cards & NaN nu/temperatureK
+    const mixedCards = [
+      null,
+      undefined,
+      42,
+      { id: 'TI-NAN', name: null, class: null, nu: Number.NaN, E293Pa: Number.POSITIVE_INFINITY }
+    ];
+    assert.strictEqual(filterCards(mixedCards, 'TI-NAN').length, 1);
+    const nanCatalog = new FakeElement('div');
+    assert.strictEqual(renderCatalog(fakeDocument, nanCatalog, mixedCards, Number.NaN).success, true);
+    assert.match(nanCatalog.allText, /1 documented-typical material card shown/);
+    assert.match(nanCatalog.allText, /Poisson ratio ν Unavailable/);
+    assert.match(nanCatalog.allText, /E at \? K Unavailable/);
+    assert.doesNotMatch(nanCatalog.allText, /\bNaN\b/);
+    record('materials view skips null cards and guards non-finite nu/temp', true);
   }
 
   {
-    const { buildSpectrumModel, renderSpectrumSvg, renderGlassDetails } = require('../src/ui/optics_glass_lookup_view');
+    const {
+      buildSpectrumModel,
+      renderSpectrumSvg,
+      renderGlassDetails,
+      filterGlasses,
+      mount: mountGlasses
+    } = require('../src/ui/optics_glass_lookup_view');
     const spectrum = [
       { wavelengthUm: 0.4, index: 1.5302 },
       { wavelengthUm: 0.5, index: 1.5216 },
@@ -365,6 +409,40 @@ async function runExperimentalPanelsContractTests() {
     );
     assert.strictEqual(hasTag(details, 'img'), false);
     assert.match(details.allText, /1\.000e\+0, 2\.000e\+0, 3\.000e\+0/);
+
+    // Negative / edge cases: non-finite nd, Abbe_Vd, Sellmeier B/C, null record, rejected load
+    assert.strictEqual(renderGlassDetails(fakeDocument, new FakeElement('div'), null).success, false);
+    const degradedDetails = new FakeElement('div');
+    assert.strictEqual(
+      renderGlassDetails(fakeDocument, degradedDetails, {
+        name: 'CorruptGlass',
+        nd: Number.NaN,
+        Abbe_Vd: Number.POSITIVE_INFINITY,
+        dndTPerK: Number.NaN,
+        sellmeier: { B: [1, Number.NaN, 'bad'], C: [Number.POSITIVE_INFINITY, 0.02, 100] }
+      }).success,
+      true
+    );
+    assert.doesNotMatch(degradedDetails.allText, /\bNaN\b/);
+    assert.doesNotMatch(degradedDetails.allText, /\bInfinity\b/);
+    assert.match(degradedDetails.allText, /1\.000e\+0, Unavailable, Unavailable/);
+    assert.strictEqual(
+      filterGlasses([null, 'bad', { name: 'N-BK7', supplier: null, type: null }], 'n-bk7').length,
+      1
+    );
+    const glassFailRoot = new FakeElement('div');
+    assert.strictEqual(
+      mountGlasses(fakeDocument, glassFailRoot, {
+        opticsGlassLookup: async () => {
+          throw new Error('backend offline');
+        }
+      }).success,
+      true
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    const glassStatusEl = findByClass(glassFailRoot, 'status-indicator');
+    assert.match(glassStatusEl?.textContent || '', /Glass lookup failed/);
+    record('optics glass lookup guards null records, non-finite coefficients, and rejected IPC', true);
   }
 
   {
@@ -372,7 +450,8 @@ async function runExperimentalPanelsContractTests() {
       parseCsv,
       buildLossLineModel,
       renderLossSvg,
-      parsePredictInput
+      parsePredictInput,
+      mount: mountSurrogate
     } = require('../src/ui/ai_surrogate_trainer_view');
     const csv = '0,0,0\n1,0,1\n0,1,1\n1,1,2\n2,1,3';
     const parsed = parseCsv(csv);
@@ -381,6 +460,9 @@ async function runExperimentalPanelsContractTests() {
     assert.deepStrictEqual(parsed.inputs[3], [1, 1]);
     assert.deepStrictEqual(parsed.outputs[3], [2]);
     assert.strictEqual(parseCsv('0,0\n1,1').success, false);
+    assert.strictEqual(parseCsv('0,,0\n1,0,1').success, false);
+    assert.strictEqual(parseCsv('0,0,0,1\n1,0,1,2').success, false);
+    assert.strictEqual(parseCsv('0,0,0').success, false);
     assert.strictEqual(parseCsv('a,b,c').success, false);
 
     const loss = buildLossLineModel([10, 8, 6, 4, 2]);
@@ -393,18 +475,81 @@ async function runExperimentalPanelsContractTests() {
     assert.strictEqual(buildLossLineModel([1, Number.NaN]).success, false);
     assert.deepStrictEqual(parsePredictInput('1', '2'), { success: true, input: [1, 2] });
     assert.strictEqual(parsePredictInput('a', '2').success, false);
+    assert.strictEqual(parsePredictInput('', '2').success, false);
+    assert.strictEqual(parsePredictInput('   ', '2').success, false);
+    assert.strictEqual(parsePredictInput(null, '2').success, false);
+    assert.strictEqual(parsePredictInput(true, '2').success, false);
+    assert.strictEqual(parsePredictInput([], '2').success, false);
+
+    // Mount race & rejection: stale first train must not overwrite second train, and error re-enables button
+    const surrRoot = new FakeElement('div');
+    let resolveSlowTrain;
+    let callIdx = 0;
+    assert.strictEqual(
+      mountSurrogate(fakeDocument, surrRoot, {
+        aiTrainSurrogate: () => {
+          callIdx += 1;
+          if (callIdx === 1) {
+            return new Promise((resolve) => {
+              resolveSlowTrain = resolve;
+            });
+          }
+          return Promise.reject(new Error('train crashed'));
+        },
+        aiPredictSurrogate: async () => ({ success: false })
+      }).success,
+      true
+    );
+    const trainBtn = findButtonsByText(surrRoot, 'Train')[0];
+    assert.ok(trainBtn);
+    trainBtn.listeners.click();
+    assert.strictEqual(trainBtn.disabled, true);
+    trainBtn.listeners.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    const surrStatus = findByClass(surrRoot, 'status-indicator');
+    assert.strictEqual(trainBtn.disabled, false);
+    assert.match(surrStatus?.textContent || '', /Training failed/);
+    resolveSlowTrain({
+      success: true,
+      model: { w: [1] },
+      initialLoss: 0.5,
+      finalLoss: 0.01,
+      converged: true,
+      lossHistory: [0.5, 0.01]
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(surrStatus?.textContent || '', /Training failed/);
+    record('ai surrogate parser negative cases, race guard, and error recovery', true);
   }
 
   {
-    const { renderTransitions, renderResult } = require('../src/ui/hpc_local_dispatch_view');
+    const { renderTransitions, renderResult, mount: mountHpc } = require('../src/ui/hpc_local_dispatch_view');
     const hostiles = [
-      { from: 'QUEUED', to: '</span><img src=x onerror=alert(1)>', event: 'submit', at: '2026-11-01T00:00:00.000Z' }
+      { from: 'QUEUED', to: '</span><img src=x onerror=alert(1)>', event: 'submit', at: '2026-01-01T00:00:00.000Z' }
     ];
     const transitionsContainer = new FakeElement('div');
     assert.strictEqual(renderTransitions(fakeDocument, transitionsContainer, hostiles).success, true);
     assert.strictEqual(hasTag(transitionsContainer, 'img'), false);
+    assert.strictEqual(renderTransitions(fakeDocument, transitionsContainer, [null, 'bad']).success, true);
 
     const resultContainer = new FakeElement('div');
+    assert.strictEqual(renderResult(fakeDocument, resultContainer, null).success, true);
+    assert.match(resultContainer.allText, /Dispatch failed/);
+
+    assert.strictEqual(
+      renderResult(fakeDocument, resultContainer, {
+        success: true,
+        jobId: 'j_nan',
+        status: 'COMPLETED',
+        executionDurationMs: Number.NaN,
+        result: { relativeResidual: Number.NaN, iterations: Number.NaN, converged: false, checksum: null }
+      }).success,
+      true
+    );
+    assert.match(resultContainer.allText, /Relative residual Unavailable/);
+    assert.match(resultContainer.allText, /\? \/ no/);
+    assert.doesNotMatch(resultContainer.allText, /\bNaN\b/);
+
     const response = {
       success: true,
       jobId: 'local_abc_1',
@@ -423,6 +568,100 @@ async function runExperimentalPanelsContractTests() {
       true
     );
     assert.match(failed.allText, /oops/);
+
+    const hpcRoot = new FakeElement('div');
+    assert.strictEqual(
+      mountHpc(fakeDocument, hpcRoot, {
+        hpcLocalDispatch: async () => {
+          throw new Error('worker lost');
+        }
+      }).success,
+      true
+    );
+    const dispatchBtn = findButtonsByText(hpcRoot, 'Dispatch')[0];
+    assert.ok(dispatchBtn);
+    dispatchBtn.listeners.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(dispatchBtn.disabled, false);
+    assert.match(findByClass(hpcRoot, 'hpc-results')?.allText || '', /Dispatch failed/);
+    record('hpc local dispatch guards null/NaN metrics and rejected IPC', true);
+  }
+
+  {
+    const { mount: mountGlasses } = require('../src/ui/optics_glass_lookup_view');
+    const { mount: mountSurrogate } = require('../src/ui/ai_surrogate_trainer_view');
+    const { mount: mountHpc } = require('../src/ui/hpc_local_dispatch_view');
+
+    const glassSyncRoot = new FakeElement('div');
+    assert.doesNotThrow(() =>
+      mountGlasses(fakeDocument, glassSyncRoot, {
+        opticsGlassLookup: () => {
+          throw new Error('sync glass boom');
+        }
+      })
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(findByClass(glassSyncRoot, 'status-indicator')?.textContent || '', /Glass lookup failed/);
+
+    const surrSyncRoot = new FakeElement('div');
+    mountSurrogate(fakeDocument, surrSyncRoot, {
+      aiTrainSurrogate: () => {
+        throw new Error('sync train boom');
+      },
+      aiPredictSurrogate: () => {
+        throw new Error('sync predict boom');
+      }
+    });
+    const trainBtnSync = findButtonsByText(surrSyncRoot, 'Train')[0];
+    assert.doesNotThrow(() => trainBtnSync.listeners.click());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(trainBtnSync.disabled, false);
+    assert.match(findByClass(surrSyncRoot, 'status-indicator')?.textContent || '', /Training failed/);
+
+    let allowTrain = true;
+    const predRoot = new FakeElement('div');
+    mountSurrogate(fakeDocument, predRoot, {
+      aiTrainSurrogate: async () => ({
+        success: allowTrain,
+        model: { w: [1] },
+        initialLoss: 0.2,
+        finalLoss: 0.01,
+        converged: true,
+        lossHistory: [0.2, 0.01]
+      }),
+      aiPredictSurrogate: () => {
+        throw new Error('sync predict boom');
+      }
+    });
+    const trainButton = findButtonsByText(predRoot, 'Train')[0];
+    const predictBtn2 = findButtonsByText(predRoot, 'Predict')[0];
+    const predInputs = [];
+    (function walkInputs(node) {
+      if (String(node.tagName).toLowerCase() === 'input') predInputs.push(node);
+      for (const ch of node.children || []) walkInputs(ch);
+    })(predRoot);
+    assert.strictEqual(predInputs.length, 2);
+    predInputs[0].value = '1';
+    predInputs[1].value = '2';
+    trainButton.listeners.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.doesNotThrow(() => predictBtn2.listeners.click());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(predictBtn2.disabled, false);
+    assert.match(predRoot.allText, /Prediction failed/);
+
+    const hpcSyncRoot = new FakeElement('div');
+    mountHpc(fakeDocument, hpcSyncRoot, {
+      hpcLocalDispatch: () => {
+        throw new Error('sync hpc boom');
+      }
+    });
+    const dispatchBtnSync = findButtonsByText(hpcSyncRoot, 'Dispatch')[0];
+    assert.doesNotThrow(() => dispatchBtnSync.listeners.click());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(dispatchBtnSync.disabled, false);
+    assert.match(findByClass(hpcSyncRoot, 'hpc-results')?.allText || '', /Dispatch failed/);
+    record('experimental panels catch synchronous IPC throws', true);
   }
 
   // Source-text gates

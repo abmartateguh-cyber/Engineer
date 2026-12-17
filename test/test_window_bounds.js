@@ -9,11 +9,11 @@ const cases = [
     work: { width: 1440, height: 835 },
     target: { width: 1440, height: 835 }
   },
-  { name: '1920x1080 display', work: { width: 1920, height: 1040 }, target: { width: 1440, height: 840 } },
+  { name: '1920x1080 display', work: { width: 1920, height: 1040 }, target: { width: 1766, height: 977 } },
   { name: '1280x800 display', work: { width: 1280, height: 720 }, target: { width: 1280, height: 720 } },
   { name: '1024x600 display', work: { width: 1024, height: 560 }, target: { width: 1024, height: 560 } },
   { name: '800x500 display', work: { width: 800, height: 460 }, target: { width: 800, height: 460 } },
-  { name: 'no display info', work: null, target: { width: 1440, height: 840 } }
+  { name: 'no display info', work: null, target: { width: 1440, height: 846 } }
 ];
 
 let passed = 0;

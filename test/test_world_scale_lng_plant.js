@@ -153,7 +153,7 @@ describe('World-Scale LNG Plant Engineering Engine (5.0 MTPA FEED Scope)', () =>
     assert.ok(slugPsv.flareDestination.includes('Warm Wet Flare'));
   });
 
-  it('generates all 11 ISA-5.1 multi-sheet P&ID drawing packages with SVG and schedules', () => {
+  it('returns all 11 sheet outcomes and fails closed on Unit 10 pressure conflict', () => {
     const sheets = engine.generateAllPidSheets();
     assert.equal(sheets.length, 11);
 
@@ -162,6 +162,19 @@ describe('World-Scale LNG Plant Engineering Engine (5.0 MTPA FEED Scope)', () =>
       const sheet = sheets[i];
       assert.equal(sheet.unit, expectedUnits[i]);
       assert.equal(sheet.sheetNumber, i + 1);
+      if (sheet.unit === 'U-10') {
+        assert.equal(sheet.success, false, 'Unit 10 must fail closed while V-1002 has an uncontrolled high-pressure feed');
+        assert.equal(sheet.svg, null, 'Do not issue a P&ID for the unresolved V-1002 pressure conflict');
+        assert.ok(sheet.schedule, 'Retain validated schedule data so the engineering hold does not hide the connected tags and lines');
+        assert.ok(sheet.schedule.equipment.some((equipment) => equipment.tag === 'BL-1001'));
+        assert.ok(sheet.schedule.lines.some((line) => line.lineNumber === 'L-1005-08-CS-600-IH'));
+        assert.ok(sheet.validation.errors.some((error) =>
+          error.code === 'UNCONTROLLED_VESSEL_PRESSURE_FEED' &&
+          error.message.includes('L-1005-08-CS-600-IH') &&
+          error.message.includes('74.5 barg') &&
+          error.message.includes('25 barg')));
+        continue;
+      }
       assert.equal(sheet.success, true, `Unit ${sheet.unit} failed P&ID generation`);
       assert.ok(sheet.svg && sheet.svg.length > 15000, `Unit ${sheet.unit} SVG missing or too small`);
       assert.ok(sheet.svg.startsWith('<svg') || sheet.svg.includes('<svg'));

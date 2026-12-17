@@ -61,39 +61,51 @@ function runVVVerificationBenchmarks(options = {}) {
   console.log('   Results are not released validation evidence     ');
   console.log('====================================================\n');
 
-  const results = [
-    runNafemsLE1(),
-    runNafemsLE10(),
-    runNafemsFV32(),
-    runNafemsT1(),
-    runNasaTmrFlatPlate(),
-    runManufacturedSparseSPD(),
-    runPoissonManufacturedSolution(),
-    runTimoshenkoBeamMooseReference(),
-    runEulerBeamMooseReference(),
-    runHertzAnalyticalReference(),
-    runHertzContact3D(),
-    runNistSparseRobustness(),
-    runHanoverBeamDynamicResponse()
+  const includeHeavy =
+    options.includeHeavy !== undefined ? Boolean(options.includeHeavy) : process.env.OMNI_FAST_VV !== '1';
+  const runners = [
+    { fn: runNafemsLE1, heavy: false },
+    { fn: runNafemsLE10, heavy: true },
+    { fn: runNafemsFV32, heavy: false },
+    { fn: runNafemsT1, heavy: false },
+    { fn: runNasaTmrFlatPlate, heavy: true },
+    { fn: runManufacturedSparseSPD, heavy: false },
+    { fn: runPoissonManufacturedSolution, heavy: false },
+    { fn: runTimoshenkoBeamMooseReference, heavy: false },
+    { fn: runEulerBeamMooseReference, heavy: false },
+    { fn: runHertzAnalyticalReference, heavy: false },
+    { fn: runHertzContact3D, heavy: false },
+    { fn: runNistSparseRobustness, heavy: false },
+    { fn: runHanoverBeamDynamicResponse, heavy: false },
+    { fn: runNafemsLE11, heavy: false },
+    { fn: runIso10110OpticsTolerance, heavy: false },
+    { fn: runElasticityPatch, heavy: false },
+    { fn: runLameCylinder, heavy: false },
+    { fn: runEulerBeamSSFrequencies, heavy: false },
+    { fn: runThermalStressBlock, heavy: false },
+    { fn: runMmsElasticityHex20, heavy: false },
+    { fn: runOdeSpringMassDamper, heavy: false },
+    { fn: runShellSSSquarePlateDeflection, heavy: false }
   ];
 
-  results.push(runNafemsLE11());
-  results.push(runIso10110OpticsTolerance());
-
-  results.push(runElasticityPatch());
-  results.push(runLameCylinder());
-  results.push(runEulerBeamSSFrequencies());
-  results.push(runThermalStressBlock());
-  results.push(runMmsElasticityHex20());
-  results.push(runOdeSpringMassDamper());
-  results.push(runShellSSSquarePlateDeflection());
-
-  const summary = summarizeValidationResults(results);
-  for (const result of results) {
+  const results = [];
+  for (const entry of runners) {
+    if (entry.heavy && !includeHeavy) continue;
+    const startMs = Date.now();
+    const result = entry.fn();
+    const elapsedMs = Date.now() - startMs;
+    results.push(result);
     const state = getValidationOutcome(result);
     const reason = result.reason ? ` — ${result.reason}` : '';
-    console.log(`  ${state} ${result.id}: ${result.name}${reason}`);
+    console.log(`  ${state} ${result.id}: ${result.name} (${elapsedMs} ms)${reason}`);
   }
+  if (!includeHeavy) {
+    console.log(
+      '  INFO: Heavy multi-minute V&V checks (NAFEMS_LE10, NASA_TMR_FLAT_PLATE) deferred to `npm run test:vv` / `OMNI_FULL_VV=1`.'
+    );
+  }
+
+  const summary = summarizeValidationResults(results);
   console.log(
     `\n  Summary: ${summary.passed} passed, ${summary.unavailable} unavailable, ${summary.failed} failed (${summary.total} listed)\n`
   );

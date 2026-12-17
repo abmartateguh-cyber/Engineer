@@ -74,7 +74,11 @@ const { IAPWS_IF97 } = require('../src/core/plant/iapws_if97');
 const { HeatExchangerTEMA } = require('../src/core/plant/heat_exchanger_tema');
 const { WegsteinRecycleSolver } = require('../src/core/plant/wegstein_recycle_solver');
 const { DomainDecompositionEngine } = require('../src/core/math/domain_decomposition');
-const { ExperimentalCalculationQueue, getGlobalWorkerPool } = require('../src/core/math/worker_pool');
+const {
+  ExperimentalCalculationQueue,
+  getGlobalWorkerPool,
+  getGlobalPersistentWorkerPool
+} = require('../src/core/math/worker_pool');
 const { WasmSparseMultifrontalSolver } = require('../src/core/math/wasm_sparse_multifrontal');
 const { HpcClusterGateway, JOB_STATES } = require('../src/core/hpc/hpc_cluster_gateway');
 const {
@@ -1787,7 +1791,11 @@ async function runBranchGapThirtyCoverageTests() {
     assert.throws(() => IAPWS_IF97.calculateProperties(0, 500), /valid range/);
     assert.throws(() => IAPWS_IF97.calculateProperties(200e6, 500), /valid range/);
     assert.throws(() => IAPWS_IF97.calculateProperties(60e6, 1200), /valid range/);
-    assert.throws(() => IAPWS_IF97.calculateProperties(50e6, 700), /Region 3/);
+    // FIP-26: states inside the implemented Region 3 envelope now dispatch to
+    // the implemented R3 fundamental equation instead of throwing.
+    const r3state = IAPWS_IF97.calculateProperties(50e6, 700);
+    assert.strictEqual(r3state.provenance.region, 3);
+    assert(Number.isFinite(r3state.specificVolume_m3_kg) && r3state.specificVolume_m3_kg > 0);
     const r2mid = IAPWS_IF97.calculateProperties(20e6, 700);
     assert.strictEqual(r2mid.phase, 'vapor');
   });
@@ -2181,14 +2189,24 @@ async function runBranchGapThirtyCoverageTests() {
     assert.throws(() => OmniArchive.loadFromBuffer(Buffer.concat([Buffer.from('XXXXXXXX'), Buffer.alloc(4)])), /magic/);
   });
 
+  let pendingTimeoutId = null;
   const pendingSettled = await Promise.race([
     Promise.all(pending).then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 180000))
+    new Promise((resolve) => {
+      pendingTimeoutId = setTimeout(() => resolve(false), 180000);
+    })
   ]);
+  if (pendingTimeoutId !== null) {
+    clearTimeout(pendingTimeoutId);
+  }
   if (!pendingSettled) {
     failedTests += pending.length;
     console.error('  ✗ WARN: timed out waiting for pending checks; marking them failed');
   }
+
+  try {
+    await getGlobalPersistentWorkerPool().terminateAll();
+  } catch (_) {}
 
   try {
     fs.rmSync(TMP, { recursive: true, force: true });

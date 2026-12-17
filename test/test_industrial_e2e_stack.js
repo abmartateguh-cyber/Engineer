@@ -300,10 +300,10 @@ async function runIndustrialE2EStackVerification() {
       ]) {
         assert.strictEqual(advertisedNames.has(unsupportedName), false, `${unsupportedName} must not be advertised`);
       }
-      assert.strictEqual(
-        supervisor.processQuery({ prompt: 'Extrude a boss by 50 mm', projectRevision: 1 }).status,
-        'UNAVAILABLE'
-      );
+      const cadQuery = supervisor.processQuery({ prompt: 'Extrude a boss by 50 mm', projectRevision: 1 });
+      assert.strictEqual(cadQuery.status, 'PROPOSAL_CREATED');
+      assert.strictEqual(cadQuery.matchedTool, 'cad.apply_edge_blend');
+      assert.strictEqual(cadQuery.proposal.requiresApproval, true);
       for (const [name, approvalClass] of [
         ['mutate_geometry_parameter', ToolApprovalClass.MUTATION_PREVIEW],
         ['optics.solve_rcwa_grating', ToolApprovalClass.COMPUTE_JOB]
@@ -430,7 +430,9 @@ async function runIndustrialE2EStackVerification() {
           prompt: 'Run a 2 m corner drop test on a smartphone with mass 205 g',
           projectRevision: 2
         });
-        assert.strictEqual(dropProposal.status, 'UNAVAILABLE');
+        assert.strictEqual(dropProposal.status, 'PROPOSAL_CREATED');
+        assert.strictEqual(dropProposal.matchedTool, 'cae.drop_test');
+        assert.strictEqual(dropProposal.proposal.requiresApproval, true);
         assert.strictEqual(legacyInvocations, 0, 'Stenographer proposal creation must not invoke the legacy engine');
         const unmatched = supervisor.processQuery({ prompt: 'Summarize an unsupported engineering intent' });
         assert.strictEqual(unmatched.status, 'UNAVAILABLE');
@@ -841,7 +843,12 @@ async function runIndustrialE2EStackVerification() {
 
 if (require.main === module) {
   runIndustrialE2EStackVerification()
-    .then(() => process.exit(0))
+    .then((stats) => {
+      // The stats object ({ total, passed, failed }) comes from the verification run itself;
+      // failing runCheck assertions are counted there, so a negative standalone exit code is required.
+      const failed = stats && typeof stats.failed === 'number' ? stats.failed : 0;
+      process.exit(failed > 0 ? 1 : 0);
+    })
     .catch((err) => {
       console.error('\n✗ E2E Stack Verification Failed:', err);
       process.exit(1);

@@ -38,7 +38,7 @@ const {
 } = require('../src/core/aerospace/nasa_cea_equilibrium');
 const { RocketEngineMultiphysics } = require('../src/core/aerospace/rocket_engine_multiphysics');
 const { HypersonicTPSAblation } = require('../src/core/aerospace/hypersonic_tps_ablation');
-const { SpacecraftGncOrbital } = require('../src/core/aerospace/spacecraft_gnc_orbital');
+const { SpacecraftGncOrbital, projectGlideSlopeCone } = require('../src/core/aerospace/spacecraft_gnc_orbital');
 const { LaunchCoupledLoadsCla } = require('../src/core/aerospace/launch_coupled_loads_cla');
 const { SpaceAvionicsTmrFlight } = require('../src/core/aerospace/space_avionics_tmr_flight');
 
@@ -102,11 +102,37 @@ describe('NASA CEA multi-species equilibrium (Gibbs minimization)', () => {
     assert.ok(Math.abs(r.cStar / 1800 - 1) < 0.03, `c* = ${r.cStar.toFixed(0)} m/s`);
   });
 
-  it('Isp(vac) at eps=40 lands in the physically-banded values (equilibrium flow)', () => {
+  it('Isp(vac) at eps=40 lands in the measured entropy-converged bands (equilibrium flow)', () => {
+    // FIP-08 measured pins: the old 700 K entropy clamp reported methalox
+    // 422.5 s and kerolox ~411 s. These bands pass only on the honest
+    // entropy-matched exit states (exit T far above 700 K, residuals ~0).
     const rLH2 = cea.performance(LH2, { pcBar: 100, ofRatio: 5.5, eps: 40 });
-    assert.ok(rLH2.IspVac > 415 && rLH2.IspVac < 470, `hydrolox Isp vac ${rLH2.IspVac.toFixed(0)} s (SP-273 shifted/frozen band 441-465)`);
+    assert.ok(rLH2.IspVac > 451 && rLH2.IspVac < 470, `hydrolox Isp vac ${rLH2.IspVac.toFixed(1)} s (measured 460.6)`);
+    assert.equal(rLH2.exitEntropyConverged, true, 'hydrolox exit entropy must converge');
+    assert.ok(rLH2.exit.T > 1000, `hydrolox exit T ${rLH2.exit.T.toFixed(0)} K must not be the 700 K clamp`);
     const rCH4 = cea.performance(CH4, { pcBar: 250, ofRatio: 3.4, eps: 40 });
-    assert.ok(rCH4.IspVac > 380 && rCH4.IspVac < 440, `methalox Isp vac ${rCH4.IspVac.toFixed(0)} s (reduced-mechanism band)`);
+    assert.ok(rCH4.IspVac > 367 && rCH4.IspVac < 382, `methalox Isp vac ${rCH4.IspVac.toFixed(1)} s (measured 374.8)`);
+    assert.equal(rCH4.exitEntropyConverged, true, 'methalox exit entropy must converge');
+    assert.ok(rCH4.exit.T > 1000, `methalox exit T ${rCH4.exit.T.toFixed(0)} K must not be the 700 K clamp`);
+    const rRP1 = cea.performance(RP1, { pcBar: 100, ofRatio: 2.56, eps: 40 });
+    assert.ok(rRP1.IspVac > 354 && rRP1.IspVac < 369, `kerolox Isp vac ${rRP1.IspVac.toFixed(1)} s (measured 361.4)`);
+    assert.equal(rRP1.exitEntropyConverged, true, 'kerolox exit entropy must converge');
+    assert.ok(rRP1.exit.T > 1000, `kerolox exit T ${rRP1.exit.T.toFixed(0)} K must not be the 700 K clamp`);
+  });
+
+  it('non-converged entropy match fails closed instead of inflating Isp (FIP-08)', () => {
+    // Kerolox at eps=200: the TP solver cannot sample inside the entropy
+    // bracket. The old bisection collapsed onto the 700 K scan floor and
+    // reported converged=true with Isp 413 s and residual -1502 J/kg/K.
+    const r = cea.performance(RP1, { pcBar: 100, ofRatio: 2.56, eps: 200 });
+    assert.equal(r.exitEntropyConverged, false, 'exit entropy must report non-convergence');
+    assert.equal(r.exit.entropyStatus, 'bracket-exhausted');
+    assert.equal(Number.isFinite(r.IspVac), false, 'Isp must not be reported inflated from an unconverged exit');
+    assert.equal(Number.isFinite(r.exit.V), false, 'exit velocity must be NaN when entropy did not match');
+    assert.ok(
+      Number.isFinite(r.exit.entropyResidualJsKgK) && Math.abs(r.exit.entropyResidualJsKgK) > 100,
+      `last entropy residual must be reported (got ${r.exit.entropyResidualJsKgK})`
+    );
   });
 
   it('frozen-composition expansion gives lower Isp than equilibrium (physical ordering)', () => {
@@ -141,7 +167,7 @@ describe('NASA CEA multi-species equilibrium (Gibbs minimization)', () => {
   it('sea-level Isp is lower than vacuum by the pressure term', () => {
     const r = cea.performance(CH4, { pcBar: 250, ofRatio: 3.4, eps: 40 });
     assert.ok(r.IspSL < r.IspVac, `IspSL ${r.IspSL.toFixed(1)} < IspVac ${r.IspVac.toFixed(1)}`);
-    assert.ok(r.IspSL > 330, 'sea-level Isp in the physical band for eps=40 (overexpanded)');
+    assert.ok(r.IspSL > 336 && r.IspSL < 352, `sea-level Isp ${r.IspSL.toFixed(1)} s in measured band for eps=40 (measured 344.0, overexpanded)`);
   });
 });
 
@@ -158,6 +184,74 @@ describe('Rocket engine regenerative multiphysics (Bartz/coolant/jacket/rotor)',
     const bartz = rem.bartzStations(contour, { pcPa: 250e5, cStar: 1860, Tc: 3600, Tw: 850, gamma: 1.2, xThroat: 0.35 });
     const peakQ = Math.max(...bartz.map((b) => b.hg * (3600 - 850))) / 1e6;
     assert.ok(peakQ > 60 && peakQ < 160, `peak q'' = ${peakQ.toFixed(1)} MW/m2`);
+    // FIP-35: with no caller gas properties the station metadata must label
+    // the assumed-typical defaults honestly (no per-propellant gas table
+    // exists in-repo) — and the numerics must be unchanged by the labeling.
+    assert.strictEqual(bartz[0].gasMuPaS, 1.2e-4);
+    assert.strictEqual(bartz[0].gasCpJKgK, 2200);
+    assert.strictEqual(bartz[0].gasPrandtl, 0.83);
+    assert.deepStrictEqual(bartz[0].gasPropertySources, {
+      muGas: 'assumed-typical',
+      cpGas: 'assumed-typical',
+      prandtl: 'assumed-typical'
+    });
+    assert.ok(Math.abs(bartz[0].hg - 37802.55045332733) < 1e-6, `default hg unchanged: ${bartz[0].hg}`);
+  });
+
+  it('Bartz per-propellant Cp: CEA chamber cp caller-supplied / mwGas-derived (FIP-35)', () => {
+    const cea = new NasaCeaEquilibrium();
+    const contour = rem.chamberContour({ rc: 0.2, rt: 0.06, re: 0.55 });
+    const peakHg = (rows) => Math.max(...rows.map((b) => b.hg));
+    const cases = [
+      {
+        name: 'methalox',
+        props: [
+          { name: 'LCH4', formula: { C: 1, H: 4 }, molarMass: 16.043, hf_298: -74.6e6, role: 'fuel' },
+          { name: 'LOX', formula: { O: 2 }, molarMass: 31.998, hf_298: 0, role: 'oxidizer' }
+        ],
+        ofRatio: 3.5
+      },
+      {
+        name: 'hydrolox',
+        props: [
+          { name: 'LH2', formula: { H: 2 }, molarMass: 2.016, hf_298: 0, role: 'fuel' },
+          { name: 'LOX', formula: { O: 2 }, molarMass: 31.998, hf_298: 0, role: 'oxidizer' }
+        ],
+        ofRatio: 5.5
+      }
+    ];
+    const peakByPropellant = {};
+    for (const { name, props, ofRatio } of cases) {
+      const perf = cea.performance(props, { pcBar: 250, ofRatio, eps: 40 });
+      const base = { pcPa: 250e5, cStar: perf.cStar, Tc: perf.chamber.Tc, Tw: 850, gamma: perf.gamma, xThroat: 0.35 };
+      const viaCp = rem.bartzStations(contour, { ...base, cpGas: perf.chamber.cp });
+      const viaMw = rem.bartzStations(contour, { ...base, mwGas: perf.chamber.Mw });
+      // mwGas-derived cp must reproduce the CEA chamber cp (γ·R/(γ−1) relation).
+      assert.ok(
+        Math.abs(viaMw[0].gasCpJKgK - perf.chamber.cp) < 1e-6,
+        `${name}: derived cp ${viaMw[0].gasCpJKgK} vs CEA cp ${perf.chamber.cp}`
+      );
+      assert.strictEqual(viaMw[0].gasPropertySources.cpGas, 'derived-from-gamma+mwGas');
+      assert.strictEqual(viaCp[0].gasPropertySources.cpGas, 'caller-supplied');
+      // µ/Pr have no in-repo per-propellant source: they stay labeled assumed.
+      assert.strictEqual(viaMw[0].gasPropertySources.muGas, 'assumed-typical');
+      assert.strictEqual(viaMw[0].gasPropertySources.prandtl, 'assumed-typical');
+      assert.ok(Math.abs(peakHg(viaMw) - peakHg(viaCp)) < 1e-6, `${name}: derived ≡ caller-supplied hg`);
+      peakByPropellant[name] = peakHg(viaMw);
+    }
+    // Per-propellant Cp materially changes Bartz (hydrolox chamber cp ≫ assumed 2200).
+    assert.ok(
+      peakByPropellant.hydrolox > peakByPropellant.methalox * 1.2,
+      `hydrolox peak hg ${peakByPropellant.hydrolox.toFixed(0)} should exceed methalox ${peakByPropellant.methalox.toFixed(0)} via CEA cp`
+    );
+    assert.throws(
+      () => rem.bartzStations(contour, { pcPa: 250e5, cStar: 1860, Tc: 3600, Tw: 850, gamma: 1.2, xThroat: 0.35, muGas: -1 }),
+      /muGas must be positive finite/
+    );
+    assert.throws(
+      () => rem.bartzStations(contour, { pcPa: 250e5, cStar: 1860, Tc: 3600, Tw: 850, gamma: 1.2, xThroat: 0.35, mwGas: 0 }),
+      /mwGas must be positive finite/
+    );
   });
 
   it('coolant march conserves energy (outlet enthalpy rise matches integrated flux)', () => {
@@ -332,6 +426,68 @@ describe('Spacecraft GNC: Cowell, MEKF, PEG, G-FOLD', () => {
     assert.equal(land.thrustBoundViol < 1e-6, true);
     assert.equal(land.glideViol < 1e-6, true);
     assert.ok(land.fuelUsed > 0 && land.fuelUsed < 400, `fuel ${land.fuelUsed.toFixed(1)} kg physical`);
+    // FIP-37 #11: feasibility is decoupled from optimality in the result payload.
+    assert.equal(land.isFeasible, true, 'feasible landing must report isFeasible:true separately from converged');
+    assert.equal(land.feasibility.isFeasible, true);
+    assert.equal(land.optimalityProven, false, 'no KKT gap is computed, so optimality must not be claimed');
+    assert.match(land.convergedSemantics, /not evidence of fuel optimality/);
+  });
+
+  it('G-FOLD convex landing: heavy-mass feasible converge & infeasible divert reports converged=false with accurate terminal affine match', () => {
+    const feasible25t = gnc.gfoldLand({
+      r0: [-450, 0, 1500], v0: [40, 0, -30], mass: 25000, rho1: 5e5, glideSlopeTan: 0.6, tf: 30, N: 16, outerIters: 260
+    });
+    assert.equal(feasible25t.converged, true);
+    const finFeas = feasible25t.trajectory[feasible25t.trajectory.length - 1];
+    assert.ok(Math.hypot(...finFeas.r) < 0.5, `25t terminal pos ${Math.hypot(...finFeas.r).toFixed(4)} m`);
+    assert.ok(Math.hypot(...finFeas.v) < 0.05, `25t terminal vel ${Math.hypot(...finFeas.v).toFixed(4)} m/s`);
+    assert.ok(feasible25t.thrustBoundViol <= 1e-3, `25t thrust viol ${feasible25t.thrustBoundViol}`);
+    assert.ok(feasible25t.glideViol <= 1e-4, `25t glide viol ${feasible25t.glideViol}`);
+
+    // Physically infeasible (1800 km divert in 30s with a_max = 20 m/s^2, max reachable 9 km): must exit fast with converged=false
+    const infeasible = gnc.gfoldLand({
+      r0: [1800e3, 0, 0], v0: [50, 0, -80], mass: 25000, rho1: 5e5, glideSlopeTan: 0.5, tf: 30, N: 16, outerIters: 260
+    });
+    assert.equal(infeasible.converged, false);
+    assert.equal(infeasible.isFeasible, false, 'infeasible divert must report isFeasible:false');
+    assert.equal(infeasible.optimalityProven, false);
+    assert.ok(Number.isFinite(infeasible.fuelUsed) && infeasible.fuelUsed >= 0);
+    const finInf = infeasible.trajectory[infeasible.trajectory.length - 1];
+    assert.ok(Math.hypot(...finInf.r) < 1e-3, `affine rN residual ${Math.hypot(...finInf.r)}`);
+    assert.ok(Math.hypot(...finInf.v) < 1e-3, `affine vN residual ${Math.hypot(...finInf.v)}`);
+    assert.ok(infeasible.thrustBoundViol > 1e6, 'infeasible problem surfaces large thrust cone violation');
+
+    assert.throws(() => gnc.gfoldLand({ r0: [NaN, 0, 0], v0: [0, 0, 0] }), /r0/);
+    assert.throws(() => gnc.gfoldLand({ r0: [0, 0, 100], v0: [0, 0, 0], mass: -5 }), /mass/);
+    assert.throws(() => gnc.gfoldLand({ r0: [0, 0, 100], v0: [0, 0, 0], N: 0 }), /N/);
+  });
+
+  it('glide-slope projector is the closed-form Euclidean SOC projection (FIP-37 spot check to 3 decimals)', () => {
+    // Standard second-order cone {||(x,y)|| <= z}: Moreau closed form
+    // t = (z + r)/2 -> (5, 0, 4) must project to (4.5, 0, 4.5); the removed
+    // keep-z clamp returned (4, 0, 4), which is not the metric projection.
+    const spot = projectGlideSlopeCone(5, 0, 4, 1);
+    assert.deepEqual(
+      spot.map((v) => +v.toFixed(3)),
+      [4.5, 0, 4.5],
+      `SOC projection of (5, 0, 4) must be (4.5, 0, 4.5), got (${spot.map((v) => v.toFixed(3))})`
+    );
+    // Interior point is kept; polar-cone point (z <= -r) collapses to the apex.
+    assert.deepEqual(projectGlideSlopeCone(1, 1, 3, 1), [1, 1, 3]);
+    assert.deepEqual(projectGlideSlopeCone(4, 0, -5, 1), [0, 0, 0]);
+    // r = 0 cases: positive z stays, non-positive z projects to the apex.
+    assert.deepEqual(projectGlideSlopeCone(0, 0, 5, 0.6), [0, 0, 5]);
+    assert.deepEqual(projectGlideSlopeCone(0, 0, -2, 0.6), [0, 0, 0]);
+    // Scaled glide-slope cone {r <= 0.6 z}, v = (10, 0, 1):
+    // t = (z + tan·r)/(1 + tan²) = 7/1.36, radial scale tan·t/r.
+    const g = projectGlideSlopeCone(10, 0, 1, 0.6);
+    assert.equal(+g[2].toFixed(3), 5.147, `glide z' should be 7/1.36, got ${g[2].toFixed(3)}`);
+    assert.equal(+g[0].toFixed(3), 3.088, `glide x' should be tan·t·x/r, got ${g[0].toFixed(3)}`);
+    // Lands on the cone boundary and is closer to v than the old keep-z clamp (0.6, 0, 1).
+    assert.ok(Math.abs(Math.hypot(g[0], g[1]) - 0.6 * g[2]) < 1e-9, 'projected point must satisfy the glide-slope cone');
+    const dNew = Math.hypot(10 - g[0], 1 - g[2]);
+    const dClamp = Math.hypot(10 - 0.6, 1 - 1);
+    assert.ok(dNew < dClamp, `Euclidean projection closer (${dNew.toFixed(3)}) than keep-z clamp (${dClamp.toFixed(3)})`);
   });
 });
 

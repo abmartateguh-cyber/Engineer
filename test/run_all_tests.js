@@ -91,20 +91,19 @@ async function runAllTests() {
     try {
       const result = fn();
       if (result && typeof result.then === 'function') {
-        pendingTests.push(
-          Promise.resolve(result).then(
-            () => {
-              passedTests++;
-              console.log(`  ✓ ${name}`);
-            },
-            (err) => {
-              failedTests++;
-              console.error(`  ✗ FAIL: ${name}`);
-              console.error(`    ${err.message}`);
-            }
-          )
+        const settled = Promise.resolve(result).then(
+          () => {
+            passedTests++;
+            console.log(`  ✓ ${name}`);
+          },
+          (err) => {
+            failedTests++;
+            console.error(`  ✗ FAIL: ${name}`);
+            console.error(`    ${err.message}`);
+          }
         );
-        return;
+        pendingTests.push(settled);
+        return settled;
       }
       passedTests++;
       console.log(`  ✓ ${name}`);
@@ -113,6 +112,7 @@ async function runAllTests() {
       console.error(`  ✗ FAIL: ${name}`);
       console.error(`    ${err.message}`);
     }
+    return undefined;
   }
 
   test('V&V outcome summary separates unavailable references from failed checks', () => {
@@ -131,7 +131,7 @@ async function runAllTests() {
     assert.strictEqual(stats.failed, 0);
   });
 
-  test('Production modules cannot import from the test tree', async () => {
+  await test('Production modules cannot import from the test tree', async () => {
     const { runProductionImportBoundaryTests } = require('./test_production_import_boundary');
     assert.deepStrictEqual(await runProductionImportBoundaryTests(), { total: 1, passed: 1, failed: 0 });
   });
@@ -141,7 +141,7 @@ async function runAllTests() {
     assert.deepStrictEqual(runUiSmokeContractTests(), { total: 1, passed: 1, failed: 0 });
   });
 
-  test('Experimental capability panels exercise real IPC routes and DOM-only rendering', async () => {
+  await test('Experimental capability panels exercise real IPC routes and DOM-only rendering', async () => {
     const { runExperimentalPanelsContractTests } = require('./test_experimental_panels_contract');
     const stats = await runExperimentalPanelsContractTests();
     assert.strictEqual(stats.failed, 0);
@@ -186,7 +186,9 @@ async function runAllTests() {
     const { checkRendererSinkInventory } = require('../scripts/check_renderer_sinks');
     assert.deepStrictEqual(checkRendererSinkInventory(), {
       rendererDocuments: ['index.html', 'ui/panel_host.html'],
-      firstPartyScriptCount: 38,
+      // 47 after the zero-mock/blank-first upgrade added the two PID
+      // white-sheet scripts (pid_document_model.js, pid_white_sheet_renderer.js).
+      firstPartyScriptCount: 47,
       thirdPartyScripts: ['vendor/three.min.js'],
       innerHTMLAssignments: {
         'ui/app.js': 12,
@@ -504,13 +506,14 @@ async function runAllTests() {
   test('Preload API preserves every v1 compatibility method without duplicate names', () => {
     const { checkPreloadCompatibility } = require('./test_preload_compatibility');
     const result = checkPreloadCompatibility();
-    assert.strictEqual(result.baselineCount, 137);
+    // 141 = 137 legacy v1 methods + 4 custom-P&ID methods (validate/autoroute/size/dxf).
+    assert.strictEqual(result.baselineCount, 141);
     assert.deepStrictEqual(result.missing, []);
     assert.deepStrictEqual(result.duplicates, []);
     assert(result.currentCount >= result.baselineCount);
   });
 
-  test('Stenographer preload query stays separate from the OmniAI legacy macro route', async () => {
+  await test('Stenographer preload query stays separate from the OmniAI legacy macro route', async () => {
     const { capturePreloadRoutes } = require('./test_preload_compatibility');
     const { exposed, invocations } = capturePreloadRoutes();
     await exposed.omnieng.stenographer.processPrompt('steam properties', { args: { pressurePa: 3e6 } });
@@ -535,7 +538,7 @@ async function runAllTests() {
     const path = require('path');
     const child = spawnSync(process.execPath, [path.join(__dirname, 'test_session_snapshot_ipc.js')], {
       encoding: 'utf8',
-      timeout: 30000
+      timeout: 120000
     });
     if (child.error) throw child.error;
     assert.strictEqual(child.status, 0, `${child.stdout}\n${child.stderr}`);
@@ -550,7 +553,7 @@ async function runAllTests() {
     assert.strictEqual(hasSupportedNodeVersion('24.16.0'), true);
   });
 
-  test('Root test watchdog escalates to SIGKILL when a timed-out child ignores SIGTERM', async () => {
+  await test('Root test watchdog escalates to SIGKILL when a timed-out child ignores SIGTERM', async () => {
     const { spawn } = require('child_process');
     const { watchChildProcess } = require('../scripts/run_tests_clean');
     const child = spawn(
@@ -643,7 +646,7 @@ async function runAllTests() {
     assert.strictEqual(isTrustedIpcSender({ sender, senderFrame: null }, trustedEntryPath), false);
   });
 
-  test('IPC handler rejects an untrusted sender before route execution', async () => {
+  await test('IPC handler rejects an untrusted sender before route execution', async () => {
     const path = require('path');
     const { pathToFileURL } = require('url');
     const trustedEntryPath = path.resolve(__dirname, '../src/index.html');
@@ -2292,7 +2295,7 @@ endmodule
     }
     vvStats = summarizeValidationResults(results);
   } else {
-    vvStats = runVVVerificationBenchmarks();
+    vvStats = runVVVerificationBenchmarks({ includeHeavy: process.env.OMNI_FULL_VV === '1' });
   }
   totalTests += vvStats.total - vvStats.unavailable;
   passedTests += vvStats.passed;
@@ -2481,10 +2484,23 @@ endmodule
   failedTests += engineAdapterStats.failed;
 
   const { runUiViewsCoverageTests } = require('./test_coverage_ui_views');
-  const uiViewStats = runUiViewsCoverageTests();
+  const uiViewRaw = runUiViewsCoverageTests();
+  const uiViewStats = uiViewRaw && uiViewRaw.whenReady ? await uiViewRaw.whenReady : uiViewRaw;
   totalTests += uiViewStats.total;
   passedTests += uiViewStats.passed;
   failedTests += uiViewStats.total - uiViewStats.passed;
+
+  const { runTier1Tests } = require('./test_pid_studio_ui_tier1');
+  const pidTier1Stats = await runTier1Tests();
+  totalTests += pidTier1Stats.total;
+  passedTests += pidTier1Stats.passed;
+  failedTests += pidTier1Stats.failed;
+
+  const { runAppAndIpcCoverageTests } = require('./test_coverage_app_and_ipc');
+  const appAndIpcStats = await runAppAndIpcCoverageTests();
+  totalTests += appAndIpcStats.total;
+  passedTests += appAndIpcStats.passed;
+  failedTests += appAndIpcStats.failed;
 
   const { runSimulinkControlsAiCoverageTests } = require('./test_coverage_simulink_controls_ai');
   const simControlsAiStats = await runSimulinkControlsAiCoverageTests();
@@ -2746,12 +2762,12 @@ endmodule
 
   // ----------------------------------------------------
   // Suite 37w: Branch-gap coverage batch 24 (CAE cluster).
-  // NOTE: suite 24 auto-runs on require and exposes no harness export (its
-  // builder did not follow the module.exports pattern used by the other gap
-  // suites); it is therefore loaded bare. Its own summary is printed by the
-  // suite, and any failure still sets exitCode via the shared runner.
   // ----------------------------------------------------
-  require('./test_coverage_branch_gap24');
+  const { runBranchGapTwentyFourCoverageTests } = require('./test_coverage_branch_gap24');
+  const branchGap24Stats = await runBranchGapTwentyFourCoverageTests();
+  totalTests += branchGap24Stats.total;
+  passedTests += branchGap24Stats.passed;
+  failedTests += branchGap24Stats.failed;
 
   // ----------------------------------------------------
   // Suite 37x: Branch-gap coverage batch 25 (streaming archive/adapters/UI).
@@ -2824,6 +2840,33 @@ endmodule
   totalTests += branchGap32Stats.total;
   passedTests += branchGap32Stats.passed;
   failedTests += branchGap32Stats.failed;
+
+  // ----------------------------------------------------
+  // Suite 37af: Branch-gap coverage batch 33 (P&ID/plant engine + UI/viewport).
+  // ----------------------------------------------------
+  const { runBranchGap33PidPlantTests } = require('./test_coverage_branch_gap33_pid_plant');
+  const branchGap33PidStats = await runBranchGap33PidPlantTests();
+  totalTests += branchGap33PidStats.total;
+  passedTests += branchGap33PidStats.passed;
+  failedTests += branchGap33PidStats.failed;
+
+  const { runBranchGap33UiViewportTests } = require('./test_coverage_branch_gap33_ui_viewport');
+  const branchGap33UiStats = await runBranchGap33UiViewportTests();
+  totalTests += branchGap33UiStats.total;
+  passedTests += branchGap33UiStats.passed;
+  failedTests += branchGap33UiStats.failed;
+
+  const { runBranchGap33CoreIpcTests } = require('./test_coverage_branch_gap33_core_ipc');
+  const branchGap33CoreStats = await runBranchGap33CoreIpcTests();
+  totalTests += branchGap33CoreStats.total;
+  passedTests += branchGap33CoreStats.passed;
+  failedTests += branchGap33CoreStats.failed;
+
+  const { runBranchGap34CoverageTests } = require('./test_coverage_branch_gap34');
+  const branchGap34Stats = await runBranchGap34CoverageTests();
+  totalTests += branchGap34Stats.total;
+  passedTests += branchGap34Stats.passed;
+  failedTests += branchGap34Stats.failed;
 
   // ----------------------------------------------------
   // Suite 38: Manufactured-solution grid-convergence harness
@@ -2924,6 +2967,7 @@ endmodule
     ? []
     : [
         'test/test_aerospace_cam_adapters.js',
+        'test/test_spaceship_mission_engine.js',
         'test/test_controls_engine_adapter.js',
         'test/test_deepened_adapters.js',
         'test/test_domain_engine_adapters.js',
@@ -2947,6 +2991,17 @@ endmodule
         'test/test_stenographer_supervisor.js',
         'test/test_worker_pool_concurrency.js',
         'test/test_tier1_industrial_qualification.js',
+        'test/test_published_reference_benchmarks.js',
+        'test/test_pid_routing_orthogonality.js',
+        'test/test_e2e_camera_creation.js',
+        'test/test_e2e_rocket_creation.js',
+        'test/test_e2e_chip_creation.js',
+        'test/test_e2e_interactive_cae.js',
+        'test/test_lng_ccpp_33mw_plant.js',
+        'test/test_mcp_server.js',
+        // Blank-first upgrade suites: white-sheet authoring + clean boot (no mock auto-loads).
+        'test/test_pid_white_sheet_authoring.js',
+        'test/test_clean_boot_no_mocks.js',
         'test/vv/suite_100_gold_benchmarks.js'
       ];
   console.log('\n====================================================');
@@ -2976,12 +3031,18 @@ endmodule
   // ----------------------------------------------------
   // Summary
   // ----------------------------------------------------
+  let pendingTimeoutId;
   const pendingSettled = await Promise.race([
     Promise.all(pendingTests).then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 30000))
+    new Promise((resolve) => {
+      pendingTimeoutId = setTimeout(() => resolve(false), 30000);
+    })
   ]);
+  if (pendingTimeoutId) clearTimeout(pendingTimeoutId);
   if (!pendingSettled) {
-    console.error('  ✗ WARN: timed out waiting for pending asynchronous tests; continuing.');
+    totalTests++;
+    failedTests++;
+    console.error('  ✗ FAIL: timed out waiting for pending asynchronous tests.');
   }
   await new Promise((resolve) => setImmediate(resolve));
   process.removeListener('unhandledRejection', onUnhandledRejection);

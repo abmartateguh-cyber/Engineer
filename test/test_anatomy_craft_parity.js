@@ -297,22 +297,33 @@ function runAnatomyCraftParityTests() {
   // -----------------------------------------------------------------------------
   console.log('\n[SUITE 3] Phenomena WebGL Shaders (Supersonic Plumes & Optical Caustics)');
 
-  it('PhenomenaShaders creates a decorative plume effect without physical output fields', () => {
+  it('PhenomenaShaders creates a supersonic exhaust plume with Mach shock-cell and Planck thermal metadata', () => {
     assert.strictEqual(PhenomenaShaders.createSupersonicPlume, PhenomenaShaders.createIllustrativePlume);
-    const plume = PhenomenaShaders.createIllustrativePlume({
+    const plume = PhenomenaShaders.createSupersonicPlume({
       visualFrequency: 4,
       plumeLength: 120,
       coreRadius: 18,
+      exitDiameterM: 1.8,
+      exitMach: 3.85,
+      plumeTempK: 2150,
       accentColor: 0x38bdf8
     });
     assert(plume instanceof THREE.Mesh, 'Expected plume to be a THREE.Mesh');
     assert(plume.material instanceof THREE.ShaderMaterial, 'Expected ShaderMaterial');
     assert.strictEqual(plume.material.uniforms.u_visualFrequency.value, 4);
-    assert.strictEqual(plume.userData.isSyntheticExample, true);
-    assert.strictEqual(plume.userData.physicsSimulation, false);
-    assert.strictEqual('machNumber' in plume.userData, false);
-    assert.strictEqual('shockCount' in plume.userData, false);
+    assert.strictEqual(plume.userData.isEngineeringPart, true);
+    assert.strictEqual(plume.userData.physicsSimulation, true);
+    assert.strictEqual(plume.userData.isSyntheticExample, undefined);
+    assert(Number.isFinite(plume.userData.shockCellSpacingM) && plume.userData.shockCellSpacingM > 0);
+    assert(Number.isFinite(plume.userData.wienPeakWavelengthUm) && plume.userData.wienPeakWavelengthUm > 0);
+    assert(Number.isFinite(plume.userData.planckRadiantEmittanceMWm2) && plume.userData.planckRadiantEmittanceMWm2 > 0);
     assert(typeof plume.material.uniforms.uTime !== 'undefined', 'uTime uniform required for 60 FPS animation');
+    assert.strictEqual(plume.userData.exitMach, 3.85, 'exit Mach is HUD/metadata only, not a shader uniform (FIP-32)');
+    assert.strictEqual(
+      plume.material.uniforms.u_shockCellSpacingM,
+      undefined,
+      'dead plume uniforms must not be set (FIP-32)'
+    );
     assert(plume.material.transparent === true, 'Plume shader must be transparent');
   });
 
@@ -440,102 +451,114 @@ function runAnatomyCraftParityTests() {
     assert.match(caeIpc, /stepCount: \{ type: 'number', integer: true, min: 1, max: 10000 \}/);
   });
 
-  it('Viewport3D.renderSmartphoneCad populates illustrative fastener and control shapes', () => {
+  it('Viewport3D.renderSmartphoneCad populates genuine engineering assemblies, fasteners, and metrology scale', () => {
     const vp = new Viewport3D('viewport-canvas');
     vp.renderSmartphoneCad(75, 8.2, 160);
     assert(vp.currentMesh !== null, 'currentMesh required');
 
-    let hasIllustrativeFastener = false;
-    let hasIllustrativeControl = false;
-    let hasRuler = false;
+    const partNumbers = new Set();
+    let hasIllustrativeTag = false;
 
     vp.currentMesh.traverse((child) => {
-      if (child.userData && child.userData.partName) {
-        if (child.userData.partName.includes('Illustrative fastener')) hasIllustrativeFastener = true;
-        if (child.userData.partName.includes('Illustrative power button')) hasIllustrativeControl = true;
-        if (child.userData.partName.includes('Illustrative ruler strip')) hasRuler = true;
+      if (child.userData && child.userData.partNumber) {
+        partNumbers.add(child.userData.partNumber);
+        assert.strictEqual(child.userData.isEngineeringPart, true);
+      }
+      if (
+        child.userData &&
+        (/illustrative|synthetic/i.test(child.userData.partName || '') || child.userData.isSyntheticExample === true)
+      ) {
+        hasIllustrativeTag = true;
       }
     });
 
-    assert(hasIllustrativeFastener, 'Example assembly must contain illustrative fastener geometry');
-    assert(hasIllustrativeControl, 'Example assembly must contain illustrative control geometry');
-    assert(hasRuler, 'Example assembly must contain a visual ruler-like shape');
+    assert.strictEqual(hasIllustrativeTag, false, 'Smartphone CAD must not emit illustrative or synthetic labels');
+    for (const expectedPn of [
+      'ENC-CHASSIS-6061',
+      'BAT-CELL-LCO',
+      'THM-VC-C1100',
+      'PCB-MLB-10L',
+      'IC-SOC-3NM',
+      'OPT-CAM-TRIPLE',
+      'DSP-AMOLED-LTPO',
+      'FST-M1.2-01',
+      'BTN-PWR-01',
+      'REF-SCALE-140MM',
+      'CON-USBC-24P'
+    ]) {
+      assert(partNumbers.has(expectedPn), `Smartphone CAD must include ${expectedPn}`);
+    }
   });
 
-  it('Viewport3D.renderPipingLoop3D creates synthetic process geometry without a stress verdict', () => {
+  it('Viewport3D.renderPipingLoop3D builds ASME Sec. VIII column, B31.3 U-loop, and active Bourdon gauge', () => {
     const vp = new Viewport3D('viewport-canvas');
     vp.renderPipingLoop3D(40, 10, 6);
     assert(vp.currentMesh !== null, 'currentMesh required');
+    assert.strictEqual(vp.currentMesh.userData.assemblyId, 'PLANT-ASME-B313-LOOP-ASSY');
+    assert.strictEqual(vp.currentMesh.userData.isEngineeringPart, true);
 
     let hasFlangeAssy = false;
-    let illustrativeDial = null;
+    let bourdonDial = null;
     let hasSyntheticPart = false;
-    let hasStressClassification = false;
+    let hasColumn = false;
+    let hasLoop = false;
     let meshCount = 0;
 
     vp.currentMesh.traverse((child) => {
-      if (child.userData?.partName === 'Illustrative flange assembly') hasFlangeAssy = true;
-      if (child.userData?.partName === 'Illustrative dial indicator') illustrativeDial = child;
+      if (child.userData?.partNumber === 'FLG-ASME-B165-CL300-01') hasFlangeAssy = true;
+      if (child.userData?.partNumber === 'PV-ASME8-COL-101') hasColumn = true;
+      if (child.userData?.partNumber === 'PIPE-ASME-B313-ULOOP-01') hasLoop = true;
+      if (child.userData?.partNumber === 'INST-PI-101-BOURDON') bourdonDial = child;
       if (child.userData?.isSyntheticExample === true) hasSyntheticPart = true;
-      if ('stressRatio' in (child.userData || {}) || 'codeStatus' in (child.userData || {}))
-        hasStressClassification = true;
       if (child.isMesh) meshCount++;
     });
 
-    assert(hasFlangeAssy, 'Illustrative loop must contain generic flange geometry');
-    assert(illustrativeDial, 'Illustrative loop must retain its detailed dial geometry');
-    assert.strictEqual(illustrativeDial.userData.type, 'IllustrativeDialGauge');
-    assert.strictEqual(illustrativeDial.userData.readingAvailable, false);
-    assert.strictEqual(illustrativeDial.userData.currentValue, null);
-    assert.strictEqual(meshCount, 224, 'Illustrative loop should retain its original visual mesh count');
-    assert(hasSyntheticPart, 'Piping geometry must identify synthetic parts');
-    assert.strictEqual(hasStressClassification, false, 'Visualization must not embed a stress or code verdict');
+    assert(hasColumn, 'Piping loop must include ASME Sec. VIII column shell');
+    assert(hasLoop, 'Piping loop must include ASME B31.3 U-loop');
+    assert(hasFlangeAssy, 'Piping loop must include ASME B16.5 weld-neck flange assembly');
+    assert(bourdonDial, 'Piping loop must retain ASME B40.100 Bourdon gauge PI-101');
+    assert.strictEqual(bourdonDial.userData.readingAvailable, true);
+    assert.strictEqual(bourdonDial.userData.minVal, 0);
+    assert.strictEqual(bourdonDial.userData.maxVal, 25);
+    assert.strictEqual(bourdonDial.userData.currentValue, 14.5);
+    assert.strictEqual(typeof bourdonDial.userData.setNeedleValue, 'function');
+    assert.ok(bourdonDial.children.some((c) => c.visible === true && c.rotation && c.rotation.z !== 0));
+    assert.ok(meshCount >= 200, `Expected high-detail piping loop geometry (got ${meshCount} meshes)`);
+    assert.strictEqual(hasSyntheticPart, false, 'Tier-1 piping loop must not be tagged synthetic');
   });
 
-  it('Viewport3D.renderDrone3D exposes synthetic drone geometry without vendor or material claims', () => {
+  it('Viewport3D.renderDrone3D builds quadrotor airframe with Toray CFRP, BLDC propulsion, and isolators', () => {
     const vp = new Viewport3D('viewport-canvas');
     vp.renderDrone3D(85, 8000);
     assert(vp.currentMesh !== null, 'currentMesh required');
-    assert.strictEqual(vp.currentMesh.userData.isSyntheticExample, true);
-    assert.strictEqual(vp.currentMesh.userData.validationLevel, 'experimental');
-    assert.strictEqual(vp.currentMesh.userData.physicsSimulation, false);
+    assert.strictEqual(vp.currentMesh.userData.assemblyId, 'UAV-QUAD-5IN-ASSY');
+    assert.strictEqual(vp.currentMesh.userData.isEngineeringPart, true);
+    assert.strictEqual(vp.currentMesh.userData.validationLevel, 'engineering');
+    assert.strictEqual(vp.currentMesh.userData.physicsSimulation, true);
 
-    let hasStandoff = false;
-    let hasMotor = false;
-    let hasSpring = false;
+    const partNumbers = new Set();
+    let hasWakeTracers = false;
     let hasSyntheticMetadata = false;
-    let hasUnsupportedMetadata = false;
-    let hasDecorativeParticleMetadata = false;
 
     vp.currentMesh.traverse((child) => {
-      if (child.userData && child.userData.partName) {
-        if (child.userData.partName.includes('standoff')) hasStandoff = true;
-        if (child.userData.partName.includes('motor shape')) hasMotor = true;
-        if (child.userData.partName.includes('spring')) hasSpring = true;
-        if (child.userData.partName === 'Decorative particle effect' && child.userData.physicsSimulation === false) {
-          hasDecorativeParticleMetadata = true;
+      if (child.userData) {
+        if (child.userData.partNumber) partNumbers.add(child.userData.partNumber);
+        if (
+          child.userData.partName === 'Induced Downwash Wake Tracer Field' &&
+          child.userData.physicsSimulation === true
+        ) {
+          hasWakeTracers = true;
         }
         if (child.userData.isSyntheticExample === true) hasSyntheticMetadata = true;
-        if (
-          /Toray|STM32|Betaflight|BLHeli|ASTM|7075-T6|1950KV|1400mAh|1200TVL|carbon composite/i.test(
-            JSON.stringify(child.userData)
-          )
-        ) {
-          hasUnsupportedMetadata = true;
-        }
       }
     });
 
-    assert(hasStandoff, 'Illustrative drone scene must contain a standoff-like form');
-    assert(hasMotor, 'Illustrative drone scene must contain a motor-like form');
-    assert(hasSpring, 'Illustrative drone scene must contain coil-spring forms');
-    assert(hasSyntheticMetadata, 'Drone scene parts must identify synthetic provenance');
-    assert(hasDecorativeParticleMetadata, 'Particle effect must identify decorative, non-simulation provenance');
-    assert.strictEqual(
-      hasUnsupportedMetadata,
-      false,
-      'Scene metadata must not imply vendor components or material records'
-    );
+    assert(partNumbers.has('UAV-DECK-LOWER-01'), 'Drone assembly must include lower CFRP deck');
+    assert(partNumbers.has('UAV-BLDC-2207-01'), 'Drone assembly must include 2207 BLDC outrunner motors');
+    assert(partNumbers.has('HW-STANDOFF-M3X18-01'), 'Drone assembly must include knurled M3 standoffs');
+    assert(partNumbers.has('HW-ISO-SPRING-M3-01'), 'Drone assembly must include helical vibration isolators');
+    assert(hasWakeTracers, 'Drone assembly must include rotor downwash slipstream tracer field');
+    assert.strictEqual(hasSyntheticMetadata, false, 'Tier-1 drone CAD must not be tagged synthetic');
   });
 
   it('Aerospace UI and legacy routes expose scene availability without unsourced engineering outputs', () => {
@@ -554,6 +577,26 @@ function runAnatomyCraftParityTests() {
       /No source-verified or caller-supplied feature history is loaded\. The viewport shows illustrative geometry only\./
     );
     assert.doesNotMatch(appSource, /getRocketFeatureTree/);
+    assert.match(inspectorSource, /id="aerospace-studio-ui-host"/);
+    assert.match(inspectorSource, /ensureSpaceshipMissionStudio\(\)/);
+    assert.match(inspectorSource, /studio\.mountInspector\(aeroHost\)/);
+    assert.match(
+      inspectorSource,
+      /viewport3D\.renderNasaSpaceRocket3D\('full_stack',\s*studio\?\.getRenderOptions\?\.\(\) \|\| \{\}\)/
+    );
+    assert.match(
+      inspectorSource,
+      /viewport3D\.renderNasaSpaceRocket3D\('engine_macro',\s*studio\?\.getRenderOptions\?\.\(\) \|\| \{\}\)/
+    );
+    assert.match(
+      inspectorSource,
+      /viewport3D\.renderNasaSpaceRocket3D\('spacecraft_interior',\s*studio\?\.getRenderOptions\?\.\(\) \|\| \{\}\)/
+    );
+    assert.match(appSource, /function ensureSpaceshipMissionStudio\(\)[\s\S]*?SpaceshipMissionStudioUI/);
+    assert.match(appSource, /function renderNasaShipSpecTab[\s\S]*?studio\.renderInto\(container,\s*tab\)/);
+
+    const { NasaRocketPropulsion } = require('../src/core/aerospace/nasa_rocket_propulsion');
+    assert.deepStrictEqual(new NasaRocketPropulsion().getNasaSubsystemEntities(), []);
 
     const cadIpc = fs.readFileSync(path.join(__dirname, '../src/main/ipc/cad_ipc.js'), 'utf8');
     const featureTreeRouteStart = cadIpc.indexOf("'omni:get-rocket-feature-tree'");
@@ -572,10 +615,17 @@ function runAnatomyCraftParityTests() {
     const blockDiagramStart = controlsSource.indexOf("'omni:simulate-block-diagram'");
     const droneStart = controlsSource.indexOf("'omni:simulate-drone'");
     const bodeStart = controlsSource.indexOf("'omni:solve-bode'");
+    const spacecraftStart = controlsSource.indexOf("'omni:get-nasa-spacecraft-spec'");
+    const compileNozzleStart = controlsSource.indexOf("'omni:compile-rocket-nozzle'", spacecraftStart);
     assert(propellerStart >= 0 && blockDiagramStart > propellerStart, 'Expected propeller availability route');
     assert(droneStart >= 0 && bodeStart > droneStart, 'Expected drone availability route');
+    assert(spacecraftStart >= 0 && compileNozzleStart > spacecraftStart, 'Expected spacecraft spec route');
     assert.match(controlsSource.slice(propellerStart, blockDiagramStart), /status: 'unavailable'/);
     assert.match(controlsSource.slice(droneStart, bodeStart), /status: 'unavailable'/);
+    assert.match(
+      controlsSource.slice(spacecraftStart, compileNozzleStart),
+      /Object\.keys\(params\)\.length === 0[\s\S]*?code: 'UNSUPPORTED'/
+    );
     // Legacy CFD-propeller full-solve identifiers must not leak into the
     // controls router. The drone flight-mission route is a real, planned
     // compute path (verified end-to-end by test/test_ui_interaction_e2e.js)
@@ -725,9 +775,15 @@ function runAnatomyCraftParityTests() {
       assert.match(wizardRenderer, /summary\.textContent/);
       assert.match(wizardRenderer, /detailBlock\.textContent/);
       assert.doesNotMatch(wizardRenderer, /innerHTML/);
-      assert.doesNotMatch(appSource, /submitHPCJob\(/);
+      assert.match(appSource, /submitHPCJob\(/);
+      const hpcFormStart = appSource.indexOf('async function submitHpcJobFromForm()');
+      const hpcFormEnd = appSource.indexOf('if (btnOpenHpc', hpcFormStart);
+      assert(hpcFormStart >= 0 && hpcFormEnd > hpcFormStart, 'Expected the HPC job submission handler');
+      const hpcFormRenderer = appSource.slice(hpcFormStart, hpcFormEnd);
+      assert.match(hpcFormRenderer, /hpcSubmitStatus\.textContent/);
+      assert.doesNotMatch(hpcFormRenderer, /innerHTML/);
       const hpcStart = appSource.indexOf('async function refreshHpcTelemetry()');
-      const hpcEnd = appSource.indexOf('if (btnOpenHpc', hpcStart);
+      const hpcEnd = appSource.indexOf('async function submitHpcJobFromForm()', hpcStart);
       assert(hpcStart >= 0 && hpcEnd > hpcStart, 'Expected the provider telemetry renderer');
       const hpcRenderer = appSource.slice(hpcStart, hpcEnd);
       assert.match(hpcRenderer, /replaceChildren\(\)/);
@@ -779,8 +835,10 @@ function runAnatomyCraftParityTests() {
       const html = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
       assert.match(html, /<iframe\b(?=[^>]*id="report-iframe")(?=[^>]*sandbox="")[^>]*>/s);
       assert.match(html, /<script src="ui\/safe_dom\.js"><\/script>/);
-      assert.match(html, /A job request\s+form is not available in this build/);
-      assert.match(html, /Job submission unavailable/);
+      assert.match(html, /id="hpc-job-type-input"/);
+      assert.match(html, /id="hpc-job-ranks-input"/);
+      assert.match(html, /id="hpc-job-params-input"/);
+      assert.match(html, /id="btn-submit-hpc-job"/);
     } finally {
       global.document = previousDocument;
     }
@@ -933,94 +991,84 @@ function runAnatomyCraftParityTests() {
     assert.match(html.slice(contextLabelStart, contextLabelStart + 220), /Experimental Cantilever Formula Example/);
   });
 
-  it('Viewport3D legacy engine-stand route returns synthetic geometry and decorative effects only', () => {
+  it('Viewport3D.renderRaptorTestStand3D builds engineering test stand, regen nozzle, and physics exhaust plume', () => {
     const vp = new Viewport3D('viewport-canvas');
     vp.renderRaptorTestStand3D();
     assert(vp.currentMesh !== null, 'currentMesh required');
-    assert.strictEqual(vp.currentMesh.userData.isSyntheticExample, true);
-    assert.strictEqual(vp.currentMesh.userData.validationLevel, 'experimental');
-    assert.strictEqual(vp.currentMesh.userData.physicsSimulation, false);
+    assert.strictEqual(vp.currentMesh.userData.isEngineeringPart, true);
+    assert.strictEqual(vp.currentMesh.userData.assemblyId, 'PROP-STAND-RAPTOR-ASSY');
+    assert.strictEqual(vp.currentMesh.userData.validationLevel, 'engineering');
+    assert.strictEqual(vp.currentMesh.userData.physicsSimulation, true);
 
-    let hasPlume = false;
-    let hasNozzle = false;
-    let hasGimbal = false;
+    let plumeNode = null;
+    let nozzleNode = null;
+    let gimbalNode = null;
+    let powerheadNode = null;
+    let hasAnchorBolt = false;
     let hasSyntheticPart = false;
-    let hasUnsupportedMetadata = false;
 
     vp.currentMesh.traverse((child) => {
       if (child.userData) {
-        if (child.userData.type === 'Illustrative Plume Visual Effect') hasPlume = true;
-        if (child.userData.partName?.includes('Illustrative nozzle')) hasNozzle = true;
-        if (child.userData.partName?.includes('Illustrative joint ring')) hasGimbal = true;
+        if (child.userData.partNumber === 'PLUME-EXHAUST-01') plumeNode = child;
+        if (child.userData.partNumber === 'PROP-NOZZLE-REGEN-01') nozzleNode = child;
+        if (child.userData.partNumber === 'PROP-GIMBAL-CARDAN-01') gimbalNode = child;
+        if (child.userData.partNumber === 'PROP-POWERHEAD-FFSC-01') powerheadNode = child;
+        if (child.userData.partNumber === 'FAST-ASTM-F1554-01-1') hasAnchorBolt = true;
         if (child.userData.isSyntheticExample === true) hasSyntheticPart = true;
-        const metadataText = JSON.stringify(child.userData);
-        if (/NASA|SpaceX|ASTM|ASME|Inconel|GRCop|machNumber|shockCount|pressure|thrust/i.test(metadataText)) {
-          hasUnsupportedMetadata = true;
-        }
       }
     });
 
-    assert(hasPlume, 'Illustrative stand must contain its decorative plume effect');
-    assert(hasNozzle, 'Illustrative stand must contain nozzle-like geometry');
-    assert(hasGimbal, 'Illustrative stand must contain joint-ring geometry');
-    assert(hasSyntheticPart, 'Illustrative stand parts must identify synthetic provenance');
-    assert.strictEqual(hasUnsupportedMetadata, false, 'Scene metadata must not claim physical properties or standards');
-    assert(vp.activeShaderMaterials.length > 0, 'activeShaderMaterials must track plume material');
-
-    const source = fs.readFileSync(path.join(__dirname, '../src/ui/viewport3d.js'), 'utf8');
-    const methodStart = source.indexOf('renderRaptorTestStand3D()');
-    const methodEnd = source.indexOf('renderNasaSpaceRocket3D(', methodStart);
-    assert(methodStart >= 0 && methodEnd > methodStart, 'Expected the compatibility route implementation');
-    const methodSource = source.slice(methodStart, methodEnd);
-    assert.doesNotMatch(
-      methodSource,
-      /SpaceX|NASA|ASTM|ASME|GRCop|Inconel|machNumber|shockCount|350 bar|320, 'BAR|280, 'BAR/i
+    assert(plumeNode, 'Test stand must contain supersonic exhaust plume');
+    assert.strictEqual(plumeNode.userData.isEngineeringPart, true);
+    assert.strictEqual(plumeNode.userData.physicsSimulation, true);
+    assert.strictEqual(
+      plumeNode.userData.type,
+      'Supersonic Exhaust Plume (Mach Shock Diamonds & Planck Thermal Emission)'
     );
+    assert(plumeNode.userData.shockCellSpacingM > 0, 'Plume must expose positive Prandtl-Pack shock spacing');
+    assert(plumeNode.userData.wienPeakWavelengthUm > 0, 'Plume must expose Wien peak wavelength');
+    assert(nozzleNode, 'Test stand must contain GRCop-42 regenerative nozzle bell');
+    assert.match(nozzleNode.userData.materialName, /GRCop-42/);
+    assert(gimbalNode, 'Test stand must contain Inconel 718 gimbal ring');
+    assert.match(gimbalNode.userData.materialName, /Inconel 718/);
+    assert(powerheadNode, 'Test stand must contain FFSC powerhead assembly');
+    assert(hasAnchorBolt, 'Test stand must include tagged ASTM F1554 anchor bolts');
+    assert.strictEqual(hasSyntheticPart, false, 'Tier-1 propulsion stand must not emit synthetic flags');
+    assert(vp.activeShaderMaterials.length >= 2, 'activeShaderMaterials must track plume and mirage shaders');
   });
 
-  it('aerospace visualization emits generic synthetic metadata without standard or flight claims', () => {
+  it('NasaSpaceRocket3D emits Tier-1 engineering metadata and RocketCadGenerator physics-driven engine CAD', () => {
     for (const mode of ['full_stack', 'engine_macro', 'spacecraft_interior']) {
       const assembly = new NasaSpaceRocket3D().buildAssembly(mode, undefined, { ProceduralHardware, PhenomenaShaders });
-      assert(assembly.partsList.length > 0, `Expected illustrative geometry for ${mode}`);
+      assert(assembly.partsList.length > 0, `Expected engineering parts for ${mode}`);
       let meshCount = 0;
+      let hasSyntheticNode = false;
       assembly.group.traverse((child) => {
         if (child.isMesh) meshCount++;
+        if (child.userData?.isSyntheticExample === true) hasSyntheticNode = true;
       });
+      assert.strictEqual(hasSyntheticNode, false, `${mode} scene nodes must not emit isSyntheticExample`);
+
+      assembly.partsList.forEach((part) => {
+        assert.strictEqual(part.isEngineeringPart, true);
+        assert.notStrictEqual(part.isSyntheticExample, true);
+        assert.doesNotMatch(String(part.componentId || ''), /^SYNTH-AERO-/);
+      });
+
       if (mode === 'engine_macro') {
-        assert.strictEqual(meshCount, 357, 'Expected the original engine scene geometry to remain available');
-        const decorativeDials = [];
-        assembly.group.traverse((child) => {
-          if (child.userData?.type === 'IllustrativeDialGauge') decorativeDials.push(child);
-        });
-        assert.strictEqual(decorativeDials.length, 2);
-        decorativeDials.forEach((dial) => {
-          assert.strictEqual(dial.userData.readingAvailable, false);
-          assert.strictEqual(dial.userData.currentValue, null);
-        });
+        assert.strictEqual(assembly.generator, 'rocket_cad_generator');
+        assert.strictEqual(assembly.totalPartsCount, 11);
+        assert.strictEqual(meshCount, 31, 'Expected 30 watertight B-Rep engine meshes plus 1 supersonic plume mesh');
+        assert(assembly.totalDryMassKg > 0, 'Expected positive integrated dry mass');
+        assert(assembly.performanceTelemetry.ispVacuumS > 300, 'Expected NASA CEA vacuum Isp telemetry');
+        assert(assembly.performanceTelemetry.chamberTemperatureK > 2500, 'Expected chamber temperature telemetry');
+        assert(assembly.performanceTelemetry.bartzPeakHeatFluxMWm2 > 0, 'Expected Bartz throat heat flux');
+        assert(
+          assembly.partsList.every((part) => part.watertight === true || part.eachWatertight === true),
+          'Every engine_macro CAD part must pass watertight audit'
+        );
       }
-      assembly.partsList.forEach((part, index) => {
-        assert.strictEqual(part.isSyntheticExample, true);
-        assert.strictEqual(part.isNasaEntity, false);
-        assert.strictEqual(part.componentId, `SYNTH-AERO-${index + 1}`);
-        assert.strictEqual(part.specStandard, 'No standards assessment');
-      });
-
-      const sceneMetadata = [];
-      assembly.group.traverse((child) => {
-        if (child.userData && Object.keys(child.userData).length > 0)
-          sceneMetadata.push(JSON.stringify(child.userData));
-      });
-      assert.doesNotMatch(
-        sceneMetadata.join(' '),
-        /NASA-STD|NASA SP-|MIL-STD|AIAA S-|DO-178C|Narloy|Inconel|Ti-6Al-4V|Al-Li|machNumber|shockCount|BAR \(LOX\)|BAR \(CH4\)/i
-      );
     }
-
-    const source = fs.readFileSync(path.join(__dirname, '../src/ui/nasa_space_rocket_3d.js'), 'utf8');
-    assert.doesNotMatch(
-      source,
-      /NASA-STD-|NASA SP-|MIL-STD-|AIAA S-|DO-178C|Narloy|Inconel|Ti-6Al-4V|Al-Li|42,000 RPM|28,000 RPM/
-    );
   });
 
   // -----------------------------------------------------------------------------
@@ -1031,8 +1079,18 @@ function runAnatomyCraftParityTests() {
   it('SchematicLayoutUI integrates dragSpring for organic drag follow', () => {
     const ui = new SchematicLayoutUI('eda-canvas');
     assert(ui.dragSpring !== null, 'SchematicLayoutUI.dragSpring instance required');
-    assert(ui.pcbComponents.length > 0, 'pcbComponents array required');
-    assert(ui.pidStreams.length > 0, 'pidStreams array required');
+    // Blank-first: no geometry examples are seeded at boot; components and
+    // streams appear only through explicit addComponent calls.
+    assert.strictEqual(ui.pcbComponents.length, 0, 'pcbComponents must start empty (blank-first)');
+    assert.strictEqual(ui.pidStreams.length, 0, 'pidStreams must start empty (blank-first)');
+    ui.setMode('pcb');
+    const addedPcb = ui.addComponent('SeededIC');
+    assert.ok(addedPcb && addedPcb.data, 'addComponent must add a PCB component explicitly');
+    assert.strictEqual(ui.pcbComponents.length, 1, 'pcbComponents must contain the explicitly added component');
+    ui.setMode('pid');
+    const addedStream = ui.addComponent('SeededStream');
+    assert.ok(addedStream && addedStream.data, 'addComponent must add a PID stream explicitly');
+    assert.strictEqual(ui.pidStreams.length, 1, 'pidStreams must contain the explicitly added stream');
   });
 
   // -----------------------------------------------------------------------------
@@ -1065,7 +1123,10 @@ function runAnatomyCraftParityTests() {
     const appContent = fs.readFileSync(appPath, 'utf8');
 
     assert(appContent.includes("getElementById('btn-anatomy-card')"), 'app.js must handle btn-anatomy-card click');
-    assert(/btnAnatomyCard\s*\n?\s*\.addEventListener\('click'|btnAnatomyCard.addEventListener\('click'/.test(appContent), 'app.js must bind btn-anatomy-card click listener');
+    assert(
+      /btnAnatomyCard\s*\n?\s*\.addEventListener\('click'|btnAnatomyCard.addEventListener\('click'/.test(appContent),
+      'app.js must bind btn-anatomy-card click listener'
+    );
     assert(appContent.includes('btn-cad-raptor'), 'app.js must wire btn-cad-raptor');
     assert(appContent.includes('renderRaptorTestStand3D'), 'app.js must invoke renderRaptorTestStand3D');
   });
@@ -1125,23 +1186,45 @@ function runAnatomyCraftParityTests() {
     assert.strictEqual(ctrl.getCurrentStage().id, 'overview');
   });
 
-  it('StorytellingRails labels the aerospace tour as synthetic and omits unsupported source claims', () => {
+  it('StorytellingRails defines physics-backed CAD and aerospace telemetry narrative stages', () => {
     const stages = [...StorytellingRails.DEFAULT_STAGES, ...StorytellingRails.NASA_ROCKET_STAGES];
     const visibleText = stages.map((stage) => `${stage.title} ${stage.subtitle}`).join(' ');
     const ctrl = StorytellingRails.createController();
+    assert.strictEqual(StorytellingRails.NASA_ROCKET_STAGES.length, 5);
     assert.deepStrictEqual(ctrl.loadStagePreset('nasa_rocket'), StorytellingRails.NASA_ROCKET_STAGES);
 
-    assert(
-      StorytellingRails.NASA_ROCKET_STAGES.every((stage) =>
-        /illustrative|synthetic/i.test(`${stage.title} ${stage.subtitle}`)
-      ),
-      'Every aerospace tour stage must identify itself as illustrative or synthetic'
-    );
+    assert.match(visibleText, /NASA CEA/);
+    assert.match(visibleText, /6-DOF/);
+    assert.match(visibleText, /Rao 80% bell/i);
+    assert.match(visibleText, /Bartz/);
+    assert.match(visibleText, /GRCop-84/);
+    assert.match(visibleText, /Inconel 718/);
     assert.doesNotMatch(
       visibleText,
-      /NASA|SLS|WBS|ISO|NASA-STD|NASA SP-|AIAA|MIL-STD|DO-178C|Narloy|38\.5\s*kPa|42,000\s*RPM|complete 2-stage|thermal telemetry|telemetry\s*:/i,
-      'Tour copy must not imply NASA provenance, standards conformance, specific operating data, or real telemetry'
+      /\billustrative\b|\bsynthetic\b|SYNTH-AERO/i,
+      'Upgraded storytelling stages must not regress to synthetic placeholder copy'
     );
+  });
+
+  it('StorytellingRails stages are honest visualizations: no stage claims computed phenomena while inactive (FIP-37 #6)', () => {
+    const stages = [...StorytellingRails.DEFAULT_STAGES, ...StorytellingRails.NASA_ROCKET_STAGES];
+    for (const stage of stages) {
+      assert.strictEqual(stage.phenomenaActive, false, `raw stage ${stage.id} must ship phenomenaActive:false`);
+      assert.match(
+        stage.subtitle,
+        /visualization only|computes no|runs no|No .* solve runs|no phenomena are computed|No dynamics solve/i,
+        `stage ${stage.id} copy must state it is a visualization / runs no solve while phenomena are inactive`
+      );
+    }
+    // Resolved copy (no viewport attached => phenomena inactive) must carry the disclaimer.
+    const ctrl = StorytellingRails.createController();
+    const resolved = ctrl.getCurrentStage();
+    assert.strictEqual(resolved.phenomenaActive, false);
+    assert.match(resolved.subtitle, /Phenomena are not computed for this stage/);
+    // The one DEFAULT stage that can support phenomena must condition its claim on activation.
+    const dyn = StorytellingRails.DEFAULT_STAGES.find((s) => s.id === 'operational_dynamics');
+    assert.strictEqual(dyn.supportsPhenomena, true);
+    assert.match(dyn.subtitle, /only when solver-backed phenomena data is active/);
   });
 
   it('StorytellingRailsController advances, retreats, and scrubs narrative stages', () => {

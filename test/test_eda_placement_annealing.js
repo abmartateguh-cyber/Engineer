@@ -157,6 +157,30 @@ function assertLegal(placements, coreWidth, coreHeight, rowHeight, cellHeight) {
   assert(greedy.telemetry.placementMetrics.hpwlAfterMicrons > 0);
   console.log('  greedy optimizer path still available and legal ✓');
 
+  // FIP-37 #1: oversized inputs fail closed with a typed error at engine entry
+  // instead of entering the O(n^2)-per-move annealing loop.
+  const { MAX_PLACE_AND_ROUTE_CELLS, MAX_PLACE_AND_ROUTE_NETS } = require('../src/core/eda/place_and_route_engine');
+  const oversizeCells = Array.from({ length: MAX_PLACE_AND_ROUTE_CELLS + 1 }, (_, i) => ({
+    id: `big${i}`,
+    width: 5,
+    height: 8
+  }));
+  const tooManyCells = engine.runPlaceAndRoute({ cells: oversizeCells, nets: [] });
+  assert.strictEqual(tooManyCells.success, false);
+  assert.strictEqual(tooManyCells.error.code, 'INPUT_TOO_LARGE');
+  assert.match(tooManyCells.error.message, new RegExp(`${MAX_PLACE_AND_ROUTE_CELLS} cells`));
+  const tooManyNets = engine.runPlaceAndRoute({
+    cells: circuit.cells,
+    nets: Array.from({ length: MAX_PLACE_AND_ROUTE_NETS + 1 }, (_, i) => ({
+      name: `bignet${i}`,
+      pins: ['u0', 'u1']
+    }))
+  });
+  assert.strictEqual(tooManyNets.success, false);
+  assert.strictEqual(tooManyNets.error.code, 'INPUT_TOO_LARGE');
+  assert.match(tooManyNets.error.message, new RegExp(`${MAX_PLACE_AND_ROUTE_NETS} nets`));
+  console.log(`  input-size guard: >${MAX_PLACE_AND_ROUTE_CELLS} cells / >${MAX_PLACE_AND_ROUTE_NETS} nets => INPUT_TOO_LARGE ✓`);
+
   console.log('\n================================================================');
   console.log('  ALL PLACEMENT ANNEALING TESTS PASSED');
   console.log('================================================================\n');

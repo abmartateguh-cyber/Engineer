@@ -208,6 +208,7 @@ const preloadSource = fs.readFileSync(path.join(__dirname, '../preload.js'), 'ut
 const preloadCalls = [];
 let exposedApi;
 let exposedGroupedApi;
+let exposedElectronApi;
 vm.runInNewContext(
   preloadSource,
   {
@@ -218,6 +219,7 @@ vm.runInNewContext(
           exposeInMainWorld: (name, api) => {
             if (name === 'omniEngAPI') exposedApi = api;
             else if (name === 'omnieng') exposedGroupedApi = api;
+            else if (name === 'electronAPI') exposedElectronApi = api;
             else assert.fail(`Unexpected preload API namespace: ${name}`);
           }
         },
@@ -235,6 +237,7 @@ vm.runInNewContext(
 );
 assert(exposedApi, 'The legacy omniEngAPI namespace must remain available.');
 assert(exposedGroupedApi, 'The grouped omnieng namespace must remain available.');
+assert(exposedElectronApi, 'The electronAPI namespace must remain available.');
 exposedApi.importZmxOptics({ content: zmxContent });
 assert.strictEqual(preloadCalls.at(-1)[0], 'omni:import-zmx-optics');
 assert.strictEqual(preloadCalls.at(-1)[1].content, zmxContent, 'Legacy { content } callers remain compatible');

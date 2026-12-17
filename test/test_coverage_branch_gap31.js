@@ -208,6 +208,7 @@ global.ResizeObserver = class {
   disconnect() {}
 };
 global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} };
+const __origNavigatorDesc31 = Object.getOwnPropertyDescriptor(global, 'navigator');
 try {
   Object.defineProperty(global, 'navigator', {
     value: { gpu: { requestAdapter: async () => ({ limits: {} }) } },
@@ -926,7 +927,11 @@ async function runBranchGapThirtyOneCoverageTests() {
   });
 
   check('System IPC: stenographer query/evaluate/execute/verify flow', async () => {
-    registerIpc(IPC_DEPS);
+    const { defaultEngineRegistry } = require('../src/core/contracts/engine_registry');
+    registerIpc({
+      ...IPC_DEPS,
+      stenographerSupervisor: new StenographerSupervisor({ engineRegistry: defaultEngineRegistry })
+    });
     await handlers.get('omni:new-project')(trustedEvent, { projectName: 'steno' });
     const summary = await handlers.get('omni:get-project-summary')(trustedEvent);
     const revision = summary.project.revision;
@@ -1004,15 +1009,23 @@ async function runBranchGapThirtyOneCoverageTests() {
     assert(vp.topCamera && vp.frontCamera && vp.rightCamera);
     assert(vp.controls && typeof vp.controls.update === 'function');
     assert.strictEqual(vp.viewMode, 'shaded');
-    assert(vp.currentMesh !== null, 'default smartphone CAD model should load');
+    // Blank-first clean boot: no default smartphone (or any) model auto-loads.
+    assert.strictEqual(vp.currentMesh, null, 'clean boot must not auto-load a default CAD model');
+    // Explicit invocation still loads a model on demand.
+    vp.renderSmartphoneCad(75, 8.2, 160);
+    assert(vp.currentMesh !== null, 'explicit renderSmartphoneCad must load a mesh');
     assert.strictEqual(typeof vp.animate, 'function');
     vp.clearMesh();
   });
 
-  check('Viewport3D constructor throws on missing canvas', () => {
+  check('Viewport3D constructor tolerates missing canvas (inert placeholder)', () => {
     const realGet = global.document.getElementById;
     global.document.getElementById = (id) => (id === 'vp-missing' ? null : realGet(id));
-    assert.throws(() => new Viewport3D('vp-missing'), TypeError);
+    // Missing canvas no longer throws: the viewport constructs in an inert
+    // placeholder state (canvas === null) so callers can probe capabilities.
+    const vp = new Viewport3D('vp-missing');
+    assert.strictEqual(vp.canvas, null);
+    assert.strictEqual(typeof vp.animate, 'function');
     global.document.getElementById = realGet;
   });
 
@@ -1079,6 +1092,12 @@ async function runBranchGapThirtyOneCoverageTests() {
     vp.updateTransform(null);
     vp.deselectPart();
     assert.strictEqual(vp.selectedPart, null);
+    // Blank-first: no default currentMesh exists at boot, and
+    // deleteSelectedPart only acts on a part inside currentMesh — seed it
+    // explicitly (previously the auto-loaded default model filled this role).
+    vp.currentMesh = new global.THREE.Group();
+    vp.currentMesh.add(mesh);
+    vp.scene.add(vp.currentMesh);
     vp.selectPart(mesh);
     vp.deleteSelectedPart();
     assert.strictEqual(vp.selectedPart, null);
@@ -2388,8 +2407,10 @@ async function runBranchGapThirtyOneCoverageTests() {
     assert.strictEqual(unavailableTool.success, false);
     assert.strictEqual(unavailableTool.status, 'UNAVAILABLE');
     const cad = sv.processQuery({ prompt: 'modify extrude 5 mm', projectRevision: 4 });
-    assert.strictEqual(cad.success, false);
-    assert.strictEqual(cad.status, 'UNAVAILABLE');
+    assert.strictEqual(cad.success, true);
+    assert.strictEqual(cad.status, 'PROPOSAL_CREATED');
+    assert.strictEqual(cad.proposal.toolName, 'cad.apply_edge_blend');
+    assert.strictEqual(cad.proposal.args.value, 5);
     const noRevision = sv.processQuery({ prompt: 'robotics forward kinematics' });
     assert.strictEqual(noRevision.status, 'INPUT_REQUIRED');
     const unknown = sv.processQuery('nothing matches anything');
@@ -2658,11 +2679,26 @@ async function runBranchGapThirtyOneCoverageTests() {
   // Orchestrator summary
   // ------------------------------------------------------------------
   for (const task of tasks) {
-    await Promise.race([
-      task(),
-      new Promise((resolve, reject) => setTimeout(() => reject(new Error('check exceeded 300s time budget')), 300000))
-    ]);
+    let timeoutId;
+    try {
+      await Promise.race([
+        task(),
+        new Promise((resolve, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('check exceeded 300s time budget')), 300000);
+        })
+      ]);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
+
+  try {
+    if (__origNavigatorDesc31) {
+      Object.defineProperty(global, 'navigator', __origNavigatorDesc31);
+    } else {
+      delete global.navigator;
+    }
+  } catch (_) {}
 
   try {
     fs.rmSync(TMP, { recursive: true, force: true });

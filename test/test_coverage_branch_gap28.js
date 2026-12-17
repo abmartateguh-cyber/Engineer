@@ -152,6 +152,16 @@ class FakeElement {
     }
     return child;
   }
+  insertBefore(newNode, refNode) {
+    if (!newNode) return newNode;
+    const prevIdx = this.children.indexOf(newNode);
+    if (prevIdx !== -1) this.children.splice(prevIdx, 1);
+    newNode.parentElement = this;
+    const refIdx = refNode ? this.children.indexOf(refNode) : -1;
+    if (refIdx === -1) this.children.push(newNode);
+    else this.children.splice(refIdx, 0, newNode);
+    return newNode;
+  }
   append(...nodes) {
     for (const node of nodes) {
       if (node === null || node === undefined) continue;
@@ -274,6 +284,13 @@ const fakeDocument = {
   addEventListener: (type, handler) => {
     if (!documentListeners.has(type)) documentListeners.set(type, []);
     documentListeners.get(type).push(handler);
+  },
+  removeEventListener: (type, handler) => {
+    if (!documentListeners.has(type)) return;
+    documentListeners.set(
+      type,
+      documentListeners.get(type).filter((fn) => fn !== handler)
+    );
   },
   body: new FakeElement('body')
 };
@@ -1200,7 +1217,10 @@ async function runBranchGapTwentyEightCoverageTests() {
     const studio = new PIDStudioUI('pid-preview');
     studio.render();
     assert(studio.elements !== null);
-    assert.strictEqual(studio.elements.status.textContent, 'No sheet generated yet.');
+    assert.strictEqual(
+      studio.elements.status.textContent,
+      'Blank white sheet — use the symbol palette to place equipment.'
+    );
 
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1189" height="841"></svg>';
     global.window.omniEngAPI.generatePID = async ({ template }) => ({
@@ -1276,6 +1296,26 @@ async function runBranchGapTwentyEightCoverageTests() {
     await studio.generate('oilgas');
     assert.strictEqual(studio.sheets.length, 0);
     studio._renderStatus(studio.sheets);
+
+    let resolveCancelledPid;
+    global.window.omniEngAPI.generatePID = () =>
+      new Promise((resolve) => {
+        resolveCancelledPid = resolve;
+      });
+    const cancelledPromise = studio.generate('lng');
+    assert.strictEqual(studio.generating, true);
+    assert.strictEqual(studio.elements.btnGenerate.disabled, true);
+    studio.cancelActiveOperations();
+    assert.strictEqual(studio.generating, false);
+    assert.strictEqual(studio.elements.btnGenerate.disabled, false);
+    resolveCancelledPid({
+      success: true,
+      sheets: [{ sheetNumber: 9, svg, format: 'A1', widthMm: 594, heightMm: 841, scale: 50 }],
+      schedule: {},
+      validation: {}
+    });
+    await cancelledPromise;
+    assert.strictEqual(studio.sheets.length, 0);
 
     const noSvg = new PIDStudioUI('pid-preview');
     noSvg.render();
@@ -2326,10 +2366,284 @@ async function runBranchGapTwentyEightCoverageTests() {
     }
   });
 
+  check('spice_oscilloscope_ui draft persistence, superseded submit race, blur reset, and large trace', async () => {
+    const findTree = (node, pred) => {
+      if (!node || typeof node !== 'object') return null;
+      if (pred(node)) return node;
+      for (const ch of node.children || []) {
+        const hit = findTree(ch, pred);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const container = new FakeElement('div');
+    const canvas = new FakeElement('canvas', 'canvas-oscilloscope-screen');
+    canvas.getContext = () => createCanvasContext();
+    const status = new FakeElement('div', 'spice-run-status');
+    const button = new FakeElement('button', 'spice-run-button');
+    const input = new FakeElement('textarea', 'spice-request-json');
+    const panel = new FakeElement('div', 'spice-result-panel');
+    const legend = new FakeElement('div', 'spice-node-legend');
+    const summary = new FakeElement('div', 'spice-run-summary');
+    const warnings = new FakeElement('div', 'spice-run-warnings');
+    const readout = new FakeElement('div', 'scope-cursor-readout');
+    elementRegistry.set('canvas-oscilloscope-screen', canvas);
+    elementRegistry.set('spice-run-status', status);
+    elementRegistry.set('spice-run-button', button);
+    elementRegistry.set('spice-request-json', input);
+    elementRegistry.set('spice-result-panel', panel);
+    elementRegistry.set('spice-node-legend', legend);
+    elementRegistry.set('spice-run-summary', summary);
+    elementRegistry.set('spice-run-warnings', warnings);
+    elementRegistry.set('scope-cursor-readout', readout);
+
+    let resolveSlow;
+    let callCount = 0;
+    const osc = new SpiceOscilloscopeUI(container, () => {
+      callCount++;
+      if (callCount === 1) {
+        return new Promise((resolve) => {
+          resolveSlow = resolve;
+        });
+      }
+      const n = 120000;
+      const time = new Array(n);
+      const out = new Array(n);
+      for (let i = 0; i < n; i++) {
+        time[i] = i * 0.001;
+        out[i] = Math.sin(i * 0.01) * 5;
+      }
+      return Promise.resolve({
+        success: true,
+        transient: { time, nodes: { out } },
+        analysis: { stepS: 0.001 }
+      });
+    });
+    osc.render();
+    assert.ok(findTree(container, () => true));
+    input.value = '{"analysis":{"type":"transient","stopTimeS":120,"stepS":0.001},"components":[]}';
+    osc.render();
+    assert.strictEqual(osc.draftRequestJson.includes('"stopTimeS":120'), true);
+    assert.strictEqual(osc.hasMountedForm(), true);
+
+    const firstSubmit = osc._submitRequest({ preventDefault: () => {} });
+    const secondSubmit = osc._submitRequest({ preventDefault: () => {} });
+    await secondSubmit;
+    assert.strictEqual(osc.waveforms.length, 1);
+    assert.strictEqual(osc.waveforms[0].points.length, 120000);
+    const newerMaxTime = osc.maxTimeMs;
+
+    // Resolve superseded slow first solve with different marker -> must be ignored
+    resolveSlow({
+      success: true,
+      transient: { time: [0, 1], nodes: { stale: [0, 1] } },
+      analysis: { stepS: 0.001 }
+    });
+    await firstSubmit;
+    assert.strictEqual(osc.waveforms[0].name, 'out');
+    assert.strictEqual(osc.maxTimeMs, newerMaxTime);
+
+    osc.isPanning = true;
+    for (const fn of windowListeners.get('blur') || []) fn({});
+    assert.strictEqual(osc.isPanning, false);
+  });
+
+  check('flowsheet_pfd_ui supersedes stale async solve and preserves draftJson', async () => {
+    const { FlowsheetPfdUI } = require('../src/ui/flowsheet_pfd_ui');
+    const root = new FakeElement('div');
+    let resolveSlow;
+    let calls = 0;
+    const ui = new FlowsheetPfdUI(root, () => {
+      calls++;
+      if (calls === 1) {
+        return new Promise((resolve) => {
+          resolveSlow = resolve;
+        });
+      }
+      return Promise.resolve({
+        success: true,
+        iterations: 3,
+        streams: [
+          {
+            id: 'S_NEW',
+            temperatureC: 120,
+            pressureKPa: 400,
+            vaporFraction: 1,
+            molarFlowKmolH: 50,
+            composition: { Methane: 1 }
+          }
+        ],
+        units: []
+      });
+    });
+
+    ui.render({ success: false, error: 'initial' });
+    const findTag = (node, tag) => {
+      if (node.tagName === tag) return node;
+      for (const ch of node.children || []) {
+        const hit = findTag(ch, tag);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const findSolveBtn = (node) => {
+      if (node.id === 'btn-solve-flowsheet') return node;
+      for (const ch of node.children || []) {
+        const hit = findSolveBtn(ch);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const ta = findTag(root, 'TEXTAREA');
+    assert.ok(ta);
+    ta.value = '{"streams":[],"units":[]}';
+    const solveBtn = findSolveBtn(root);
+    assert.ok(solveBtn);
+
+    const firstClick = solveBtn.listeners.click[0]();
+    const secondClick = solveBtn.listeners.click[0]();
+    await secondClick;
+    assert.ok(root.allText.includes('S_NEW'));
+
+    resolveSlow({
+      success: true,
+      iterations: 99,
+      streams: [{ id: 'S_STALE', temperatureC: 1, pressureKPa: 1, vaporFraction: 0, molarFlowKmolH: 1 }],
+      units: []
+    });
+    await firstClick;
+    assert.strictEqual(root.allText.includes('S_STALE'), false);
+    assert.ok(ui.draftJson.includes('"streams"'));
+  });
+
+  check('diagnostics_console_view concurrent tab switches, Clear race, and global listener dedup', async () => {
+    const DiagnosticsConsoleView = require('../src/ui/diagnostics_console_view');
+    const root = new FakeElement('div', 'diag-console-test-root');
+    const findAllByClass = (node, cls, acc = []) => {
+      if (
+        String(node.className || '')
+          .split(/\s+/)
+          .includes(cls)
+      )
+        acc.push(node);
+      for (const ch of node.children || []) findAllByClass(ch, cls, acc);
+      return acc;
+    };
+
+    let resolveSlowTelemetry;
+    let telemetryCall = 0;
+    let resolveSlowPrompt;
+    const mockApi = {
+      getComputeTelemetry: () => {
+        telemetryCall++;
+        return new Promise((resolve) => {
+          resolveSlowTelemetry = resolve;
+        });
+      },
+      getFeatureMaturity: async () => ({ success: true, domains: { cad: { state: 'experimental' } } }),
+      verifyLedger: async () => ({ success: true, valid: true }),
+      processAIPrompt: () =>
+        new Promise((resolve) => {
+          resolveSlowPrompt = resolve;
+        })
+    };
+
+    const errBefore = (windowListeners.get('error') || []).length;
+    DiagnosticsConsoleView.mount(fakeDocument, root, mockApi);
+    const errAfterFirst = (windowListeners.get('error') || []).length;
+    assert.strictEqual(errAfterFirst, errBefore + 1);
+
+    // Re-mount replaces prior global error/unhandledrejection listeners cleanly
+    DiagnosticsConsoleView.mount(fakeDocument, root, mockApi);
+    const errAfterSecond = (windowListeners.get('error') || []).length;
+    assert.strictEqual(errAfterSecond, errAfterFirst);
+
+    const tabs = findAllByClass(root, 'diagconsole-tab');
+    const telemTab = tabs.find((t) => t.dataset.diagconsoleTab === 'solver-telemetry');
+    const evTab = tabs.find((t) => t.dataset.diagconsoleTab === 'vv-evidence');
+    const aiTab = tabs.find((t) => t.dataset.diagconsoleTab === 'omniai-assistant');
+    assert.ok(telemTab && evTab && aiTab);
+
+    // Concurrent tab switch: click solver-telemetry then immediately vv-evidence
+    telemTab.click();
+    evTab.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(evTab.classList.contains('is-active'), true);
+    const evRefreshBtn = findAllByClass(root, 'diagconsole-tool-btn').find(
+      (b) => b.parentElement?.parentElement?.dataset?.diagconsolePanel === 'vv-evidence'
+    );
+    assert.strictEqual(evRefreshBtn?.disabled, false);
+
+    // Finish slow telemetry from earlier call while on vv-evidence -> must not corrupt evidence tab
+    resolveSlowTelemetry?.({ success: true, jobs: { queued: 0, running: 0, completed: 1, failed: 0 } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(evTab.classList.contains('is-active'), true);
+    assert.strictEqual(telemetryCall >= 1, true);
+
+    // Prompt vs Clear race: send prompt then immediately Clear before response arrives
+    aiTab.click();
+    const promptInput = findAllByClass(root, 'diagconsole-prompt-input')[0];
+    const sendBtn = findAllByClass(root, 'diagconsole-send-btn')[0];
+    const aiClearBtn = findAllByClass(root, 'diagconsole-tool-btn').find((b) => b.textContent === 'Clear');
+    assert.ok(promptInput && sendBtn && aiClearBtn);
+    promptInput.value = 'run check';
+    sendBtn.click();
+    assert.strictEqual(sendBtn.disabled, true);
+    aiClearBtn.click();
+    assert.strictEqual(sendBtn.disabled, false);
+
+    resolveSlowPrompt({ success: true, assistantMessage: 'STALE_REPLY_SHOULD_IGNORE' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(root.allText.includes('STALE_REPLY_SHOULD_IGNORE'), false);
+    assert.strictEqual(sendBtn.disabled, false);
+
+    // Synchronous throws in diagnostics_console_view API routes must be caught and re-enable controls
+    const syncRoot = new FakeElement('div', 'diag-console-sync-throw-root');
+    const throwApi = {
+      getComputeTelemetry: () => {
+        throw new Error('sync telem');
+      },
+      getClusterStatus: () => {
+        throw new Error('sync cluster');
+      },
+      getFeatureMaturity: () => {
+        throw new Error('sync maturity');
+      },
+      verifyLedger: () => {
+        throw new Error('sync ledger');
+      },
+      runVVBenchmarks: () => {
+        throw new Error('sync vv');
+      },
+      processAIPrompt: () => {
+        throw new Error('sync prompt');
+      }
+    };
+    DiagnosticsConsoleView.mount(fakeDocument, syncRoot, throwApi, { attachGlobalListeners: false });
+    const syncTabs = findAllByClass(syncRoot, 'diagconsole-tab');
+    const syncEvTab = syncTabs.find((t) => t.dataset.diagconsoleTab === 'vv-evidence');
+    const syncAiTab = syncTabs.find((t) => t.dataset.diagconsoleTab === 'omniai-assistant');
+    syncEvTab.click();
+    syncAiTab.click();
+    const syncPrompt = findAllByClass(syncRoot, 'diagconsole-prompt-input')[0];
+    const syncSend = findAllByClass(syncRoot, 'diagconsole-send-btn')[0];
+    syncPrompt.value = 'hi';
+    syncSend.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(syncSend.disabled, false);
+    assert.strictEqual(syncRoot.allText.includes('Assistant request failed'), true);
+    assert.strictEqual(syncRoot.allText.includes('query failed'), true);
+  });
+
+  let timeoutId;
   const pendingSettled = await Promise.race([
     chain.then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 120000))
+    new Promise((resolve) => {
+      timeoutId = setTimeout(() => resolve(false), 120000);
+    })
   ]);
+  if (timeoutId) clearTimeout(timeoutId);
   if (!pendingSettled) {
     failedTests += totalTests - passedTests - failedTests;
     console.error('  ✗ WARN: timed out waiting for pending checks; marking them failed');

@@ -991,7 +991,8 @@ async function runEngineAdaptersCoverageTests() {
       const adapter = new ControlsEngineAdapter();
       const caps = adapter.describeCapabilities();
       assert.strictEqual(caps.domain, 'controls');
-      assert.strictEqual(caps.supportedOperations.length, 4);
+      assert.strictEqual(caps.supportedOperations.length, 5);
+      assert(caps.supportedOperations.includes('fmi_cosimulation'));
 
       // A. simulate_block_diagram
       const blockReq = new JobRequest({
@@ -1036,13 +1037,17 @@ async function runEngineAdaptersCoverageTests() {
       assert.strictEqual(ssRes.status, JobStatus.SUCCEEDED);
       assert.strictEqual(ssRes.outputData.dimensions.states, 2);
 
-      // C. FMU co-simulation is unavailable through the serializable adapter contract.
+      // C. FMU co-simulation through ControlsEngineAdapter
       const fmiReq = new JobRequest({
         domain: 'controls',
         operation: 'fmi_cosimulation',
         parameters: { duration: 0.5, dt: 0.05, slaves: [{ instanceName: 'Slave1', variables: [] }] }
       });
-      await assert.rejects(adapter.execute(fmiReq), (error) => error.code === OmniErrorCode.UNSUPPORTED);
+      const fmiRes = await adapter.execute(fmiReq);
+      assert.strictEqual(fmiRes.status, JobStatus.SUCCEEDED);
+      assert.strictEqual(fmiRes.outputData.converged, true);
+      assert.strictEqual(fmiRes.outputData.totalSteps, 10);
+      assert.strictEqual(fmiRes.outputData.slaveCount, 1);
 
       // D. solve_mpc
       const mpcReq = new JobRequest({
@@ -1144,10 +1149,12 @@ async function runEngineAdaptersCoverageTests() {
       const adapter = new AerospaceEngineAdapter();
       const caps = adapter.describeCapabilities();
       assert.strictEqual(caps.domain, 'aerospace');
-      assert.strictEqual(caps.supportedOperations.length, 11);
+      assert.strictEqual(caps.supportedOperations.length, 13);
       assert(caps.supportedOperations.includes('compile_rocket_nozzle'));
       assert(caps.supportedOperations.includes('run_aerospace_cfd'));
       assert(caps.supportedOperations.includes('calculate_orbital_transfer'));
+      assert(caps.supportedOperations.includes('design_spaceship'));
+      assert(caps.supportedOperations.includes('earth_to_moon_mission'));
 
       // A. calculate_engine_performance
       const perfReq = new JobRequest({

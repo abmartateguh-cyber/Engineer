@@ -852,7 +852,7 @@ END DESIGN`;
     const config = PIDEngine.oilGasProductionTemplate();
     const result = engine.createPID(config);
     assert.strictEqual(result.success, true);
-    assert.strictEqual(result.sheets.length, 1);
+    assert.strictEqual(result.sheets.length, config.areas.length);
     assert(Array.isArray(result.schedule.controlLoops));
   });
 
