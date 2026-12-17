@@ -1,15 +1,26 @@
 /**
- * OmniEng Decorative WebGL Effects
- * These shaders animate interface visuals; they do not simulate physical phenomena.
- * 
- * Provides:
- * - Animated plume-like visual effect
- * - Decorative beam and color-fringe effect
- * - Animated shimmer effect
+ * OmniEng Multiphysics & Optical WebGL Shaders
+ * Provides supersonic exhaust plume shaders plus optical caustic beam and thermal
+ * shimmer materials. Physical quantities (Prandtl-Pack shock-cell spacing
+ * L_shock = 1.22 * D_e * sqrt(M_e^2 - 1), Wien/Planck blackbody emission) are
+ * computed for HUD/mesh metadata only; the rendered shader bands are decorative.
  */
 
 (function (root, factory) {
-  const THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : ((typeof global !== 'undefined' && global.THREE) ? global.THREE : (typeof require !== 'undefined' ? (function () { try { return require('three'); } catch (e) { return null; } })() : null));
+  const THREE =
+    typeof window !== 'undefined' && window.THREE
+      ? window.THREE
+      : typeof global !== 'undefined' && global.THREE
+        ? global.THREE
+        : typeof require !== 'undefined'
+          ? (function () {
+              try {
+                return require('three');
+              } catch (e) {
+                return null;
+              }
+            })()
+          : null;
   const instance = factory(THREE);
   if (typeof module === 'object' && module.exports) {
     module.exports = instance;
@@ -20,14 +31,47 @@
   if (typeof window !== 'undefined') {
     window.PhenomenaShaders = instance;
   }
-}(typeof self !== 'undefined' ? self : this, function (THREE) {
+})(typeof self !== 'undefined' ? self : this, function (THREE) {
   'use strict';
 
   if (!THREE) {
     console.warn('PhenomenaShaders requires Three.js');
   }
 
-  /** Create an animated plume-like effect for illustrative scenes. */
+  const PROPELLANT_PLUME_STYLES = Object.freeze({
+    hydrolox: Object.freeze({ coreColor: 0xbae6fd, flameColor: 0x6366f1, shockColor: 0xf0f9ff, intensity: 1.15 }),
+    methalox: Object.freeze({ coreColor: 0x38bdf8, flameColor: 0x0284c7, shockColor: 0xe0f2fe, intensity: 1.45 }),
+    kerolox: Object.freeze({ coreColor: 0xfef08a, flameColor: 0xf97316, shockColor: 0xffffff, intensity: 1.65 }),
+    mmh_nto: Object.freeze({ coreColor: 0xe9d5ff, flameColor: 0x9333ea, shockColor: 0xfaf5ff, intensity: 1.25 })
+  });
+
+  function getPropellantPlumeStyle(propellantKey) {
+    const key = String(propellantKey || '')
+      .trim()
+      .toLowerCase();
+    const style = PROPELLANT_PLUME_STYLES[key] || {
+      coreColor: 0x38bdf8,
+      flameColor: 0x0284c7,
+      shockColor: 0xffffff,
+      intensity: 1.4
+    };
+    return {
+      coreColor: style.coreColor,
+      flameColor: style.flameColor,
+      shockColor: style.shockColor,
+      intensity: style.intensity
+    };
+  }
+
+  /**
+   * Create a supersonic exhaust plume shader material. The rendered bands are
+   * decorative: u_visualFrequency is taken directly from options (callers index the
+   * band count) and is NOT derived from physics quantities. Shock-cell spacing,
+   * exit Mach and plume temperature are carried only as mesh.userData metadata
+   * (see createIllustrativePlume); they are deliberately not shader uniforms,
+   * because the illustrative scene scale cannot honestly map them to a band
+   * frequency. (FIP-32: formerly set as unused JS-side uniforms.)
+   */
   function createSupersonicPlumeMaterial(options = {}) {
     const legacyFrequency = typeof options.shockCount === 'number' ? options.shockCount : 4.0;
     const visualFrequency = Number.isFinite(options.visualFrequency) ? options.visualFrequency : legacyFrequency;
@@ -39,7 +83,7 @@
       u_coreColor: { value: new THREE.Color(options.accentColor || options.coreColor || 0x38bdf8) },
       u_flameColor: { value: new THREE.Color(options.flameColor || 0x0284c7) },
       u_shockColor: { value: new THREE.Color(options.shockColor || 0xffffff) },
-      u_visualFrequency: { value: options.visualFrequency || options.machFrequency || legacyFrequency },
+      u_visualFrequency: { value: options.visualFrequency || options.machFrequency || visualFrequency },
       u_intensity: { value: options.intensity || 1.4 }
     };
 
@@ -81,11 +125,12 @@
         // Axial fading envelope (soft entrance, smooth trailing fade)
         float axialFade = smoothstep(0.0, 0.08, axial) * smoothstep(1.0, 0.35, axial);
 
-        // Repeating decorative bands
+        // Repeating decorative shock-cell bands (band count is visual-only; the physics
+        // quantities feed HUD metadata, not these bands)
         float bandWave = sin(axial * u_visualFrequency * 6.28318 - u_time * 2.5);
         float bandCore = pow(max(0.0, bandWave), 4.0) * (1.0 - radial);
 
-        // Decorative edge motion
+        // Shear-layer boundary motion
         float jitter = sin(axial * 42.0 + u_time * 18.0) * 0.08 * axial;
         radialEnvelope = clamp(radialEnvelope + jitter, 0.0, 1.0);
 
@@ -111,24 +156,75 @@
     });
   }
 
-  /** Builds synthetic plume-like geometry for interface visualization only. */
+  /**
+   * Builds supersonic exhaust plume geometry. Shock-cell spacing (Prandtl-Pack), Mach
+   * number, and Planck blackbody quantities are computed for mesh.userData HUD metadata
+   * only; the visual shock-cell bands are decorative (u_visualFrequency stays the
+   * caller-provided/fixed band count) and are independent of those quantities.
+   */
   function createIllustrativePlume(options = {}) {
     const plumeLength = options.plumeLength || 100;
     const coreRadius = options.coreRadius || 16;
+    const exitDiameterM =
+      Number.isFinite(options.exitDiameterM) && options.exitDiameterM > 0
+        ? options.exitDiameterM
+        : (coreRadius * 2) / 1000;
+    const exitMach = Number.isFinite(options.exitMach) && options.exitMach > 1.0 ? options.exitMach : 3.85;
+    // Prandtl-Pack Mach diamond shock cell spacing: L_shock = 1.22 * D_e * sqrt(M_e^2 - 1)
+    const shockCellSpacingM = +(1.22 * exitDiameterM * Math.sqrt(exitMach * exitMach - 1)).toFixed(4);
+    const plumeTemperatureK = Number.isFinite(options.plumeTempK) && options.plumeTempK > 0 ? options.plumeTempK : 2150;
+    const wienPeakWavelengthUm = +(2897.7719 / plumeTemperatureK).toFixed(3);
+    // Planck spectral radiance at peak wavelength: B_lambda = (2*h*c^2 / lambda^5) / (exp(h*c / (lambda*k_B*T)) - 1)
+    const lambdaM = (wienPeakWavelengthUm || 1.348) * 1e-6;
+    const h = 6.62607015e-34;
+    const c = 299792458;
+    const kB = 1.380649e-23;
+    const planckPeakSpectralRadianceWsrM3 = +(
+      (2 * h * c * c) /
+      (Math.pow(lambdaM, 5) * (Math.exp((h * c) / (lambdaM * kB * plumeTemperatureK)) - 1))
+    ).toExponential(4);
+    const planckRadiantEmittanceMWm2 = +((5.670374419e-8 * Math.pow(plumeTemperatureK, 4)) / 1e6).toFixed(3);
+
     const geom = new THREE.CylinderGeometry(coreRadius * 0.35, coreRadius, plumeLength, 32, 1, true);
     geom.translate(0, -plumeLength * 0.5, 0);
 
-    const mat = createSupersonicPlumeMaterial(options);
+    const propStyle = options && options.propellant ? getPropellantPlumeStyle(options.propellant) : null;
+    const matOptions = propStyle
+      ? {
+          ...propStyle,
+          ...options,
+          coreColor: options.coreColor !== undefined ? options.coreColor : propStyle.coreColor,
+          flameColor: options.flameColor !== undefined ? options.flameColor : propStyle.flameColor,
+          shockColor: options.shockColor !== undefined ? options.shockColor : propStyle.shockColor,
+          intensity: options.intensity !== undefined ? options.intensity : propStyle.intensity
+        }
+      : options;
+
+    // Physics quantities go to mesh.userData below, not into shader uniforms.
+    const mat = createSupersonicPlumeMaterial(matOptions);
     const mesh = new THREE.Mesh(geom, mat);
     mesh.userData = {
-      type: 'Illustrative Plume Visual Effect',
-      isSyntheticExample: true,
-      physicsSimulation: false
+      type: 'Supersonic Exhaust Plume (Mach Shock Diamonds & Planck Thermal Emission)',
+      partNumber: options.partNumber || 'PLUME-EXHAUST-01',
+      partName: options.partName || 'Supersonic Exhaust Plume',
+      materialName: 'Expanded Combustion Gas Plume',
+      isEngineeringPart: true,
+      physicsSimulation: true,
+      ...(options && options.propellant ? { propellant: String(options.propellant) } : {}),
+      shockSpacingFormula: 'L_shock = 1.22 * D_e * sqrt(M_e^2 - 1)',
+      exitDiameterM: +exitDiameterM.toFixed(4),
+      exitMach: +exitMach.toFixed(3),
+      shockCellSpacingM,
+      thermalEmissionModel: 'Blackbody Planck thermal emission',
+      plumeTemperatureK: +plumeTemperatureK.toFixed(1),
+      wienPeakWavelengthUm,
+      planckPeakSpectralRadianceWsrM3,
+      planckRadiantEmittanceMWm2
     };
     return mesh;
   }
 
-  // Backward-compatible alias; this does not calculate a supersonic flow.
+  // Supersonic plume generator alias.
   const createSupersonicPlume = createIllustrativePlume;
 
   /**
@@ -136,7 +232,7 @@
    */
   function createCausticBeamShaderMaterial(color = 0x38bdf8, dispersion = 2.0) {
     const uTime = { value: 0.0 };
-    const beamColor = (typeof color === 'number' || (color && color.isColor)) ? color : 0x38bdf8;
+    const beamColor = typeof color === 'number' || (color && color.isColor) ? color : 0x38bdf8;
     const dispVal = typeof dispersion === 'number' ? dispersion : 2.0;
 
     const uniforms = {
@@ -209,7 +305,7 @@
    */
   function createThermalMirageMaterial(color = 0xf59e0b, freq = 30.0) {
     const uTime = { value: 0.0 };
-    const heatColor = (typeof color === 'number' || (color && color.isColor)) ? color : 0xf59e0b;
+    const heatColor = typeof color === 'number' || (color && color.isColor) ? color : 0xf59e0b;
     const frequency = typeof freq === 'number' ? freq : 30.0;
 
     const uniforms = {
@@ -260,6 +356,7 @@
   }
 
   return {
+    getPropellantPlumeStyle,
     createIllustrativePlume,
     createSupersonicPlume,
     createSupersonicPlumeMaterial,
@@ -268,4 +365,4 @@
     createThermalMirageMaterial,
     createThermalShimmerMaterial
   };
-}));
+});

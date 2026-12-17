@@ -26,8 +26,8 @@ class SketcherCanvas3D {
     this.currentPointer = null;
 
     this.points = new Map(); // id -> { id, u, v, fixed }
-    this.entities = [];      // lines, circles, arcs
-    this.constraints = [];   // HORIZONTAL, VERTICAL, COINCIDENT, DISTANCE, etc.
+    this.entities = []; // lines, circles, arcs
+    this.constraints = []; // HORIZONTAL, VERTICAL, COINCIDENT, DISTANCE, etc.
 
     this.pointCounter = 1;
     this.entityCounter = 1;
@@ -40,6 +40,9 @@ class SketcherCanvas3D {
    * @param {string|Object} planeSpec
    */
   setPlane(planeSpec) {
+    if (this.isDrafting) {
+      this.cancelDrafting();
+    }
     if (typeof planeSpec === 'string') {
       const p = planeSpec.toUpperCase();
       if (p === 'XY') {
@@ -87,10 +90,22 @@ class SketcherCanvas3D {
   }
 
   /**
-   * Sets active drafting tool
+   * Cancels any active rubber-band drafting gesture without committing an entity.
+   */
+  cancelDrafting() {
+    this.isDrafting = false;
+    this.draftStart = null;
+    this.currentPointer = null;
+  }
+
+  /**
+   * Sets active drafting tool, cleanly cancelling any in-progress draft when switching tools.
    * @param {'line'|'rectangle'|'circle'|'arc'} tool
    */
   setTool(tool) {
+    if (tool !== this.activeTool && this.isDrafting) {
+      this.cancelDrafting();
+    }
     this.activeTool = tool;
   }
 
@@ -194,6 +209,26 @@ class SketcherCanvas3D {
         radius: Number(radius.toFixed(4))
       };
       this.entities.push(committedEntity);
+    } else if (this.activeTool === 'arc') {
+      // ARC center-drag convention (FIP-32, labeled honestly): the drag model has
+      // exactly two clicks — the FIRST click is the arc CENTER and the commit click
+      // is a point on the arc — so there is no user-chosen start point. The sweep
+      // start is therefore defined as the plane's +u direction (startAngle = 0) and
+      // endAngle is the SIGNED atan2(center->end) in (-pi, pi]: positive sweeps CCW
+      // from +u, negative sweeps CW. Consumers must not read endAngle as an
+      // unsigned [0, 2pi) CCW magnitude.
+      const radius = Math.hypot(finalU - this.draftStart.u, finalV - this.draftStart.v);
+      const endAngle = Math.atan2(finalV - this.draftStart.v, finalU - this.draftStart.u);
+      committedEntity = {
+        id: entityId,
+        type: 'ARC',
+        center: this.draftStart.id,
+        end: endPoint.id,
+        radius: Number(radius.toFixed(4)),
+        startAngle: 0,
+        endAngle: Number(endAngle.toFixed(4))
+      };
+      this.entities.push(committedEntity);
     } else if (this.activeTool === 'rectangle') {
       const p1 = this.draftStart;
       const p2 = this.getOrCreatePoint(finalU, p1.v);
@@ -226,7 +261,11 @@ class SketcherCanvas3D {
 
   /**
    * Exports the sketch as a VariationalConstraintSolver AST ready for Newton-Raphson SVD
-   * @returns {Object} { points, constraints }
+   * @returns {Object} { points, constraints, entities, entityCount }
+   *   `entities` is additive (added in FIP-32): ARCs carry the center-drag parameters
+   *   { radius, startAngle, endAngle } alongside the point/constraint graph, so arcs
+   *   are exported rather than dropped. ARC startAngle is fixed at 0 (+u axis) by
+   *   the two-click center-drag model; endAngle is signed atan2 in (-pi, pi].
    */
   exportConstraintGraph() {
     const pointsObj = {};
@@ -242,6 +281,7 @@ class SketcherCanvas3D {
     return {
       points: pointsObj,
       constraints: [...this.constraints],
+      entities: this.entities.map((entity) => ({ ...entity })),
       entityCount: this.entities.length
     };
   }

@@ -15,6 +15,8 @@ class BlockDiagramUI {
     this.draggedBlock = null;
     this.dragOffset = { x: 0, y: 0 };
     this.selectedBlock = null;
+    this.wiringFrom = null;
+    this.wiringCursor = null;
     this.lastMouse = { x: 0, y: 0 };
 
     this.blocks = [];
@@ -26,7 +28,8 @@ class BlockDiagramUI {
 
   init() {
     this.onResize();
-    window.addEventListener('resize', () => this.onResize());
+    this._onResize = () => this.onResize();
+    window.addEventListener('resize', this._onResize);
     if (typeof ResizeObserver !== 'undefined') {
       const host = this.canvas.closest('.canvas-host') || this.canvas.parentElement;
       if (host) {
@@ -38,28 +41,189 @@ class BlockDiagramUI {
     this.render();
   }
 
+  destroy() {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      if (this._onResize) window.removeEventListener('resize', this._onResize);
+      if (this._onMouseMove) window.removeEventListener('mousemove', this._onMouseMove);
+      if (this._onMouseUp) window.removeEventListener('mouseup', this._onMouseUp);
+      if (this._onBlur) window.removeEventListener('blur', this._onBlur);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function' && this._onThemeChange) {
+      document.removeEventListener('omni:theme-change', this._onThemeChange);
+    }
+    if (this.canvas && typeof this.canvas.removeEventListener === 'function') {
+      if (this._onCanvasMouseDown) this.canvas.removeEventListener('mousedown', this._onCanvasMouseDown);
+      if (this._onCanvasWheel) this.canvas.removeEventListener('wheel', this._onCanvasWheel);
+      if (this._onCanvasDblClick) this.canvas.removeEventListener('dblclick', this._onCanvasDblClick);
+    }
+    this._resizeObs?.disconnect?.();
+    this._resizeObs = null;
+    this.draggedBlock = null;
+    this.wiringFrom = null;
+    this.wiringCursor = null;
+    this.isPanning = false;
+  }
+
+  _logicalSize() {
+    const dpr = Number.isFinite(this.dpr) && this.dpr > 0 ? this.dpr : 1;
+    const width =
+      Number.isFinite(this.logicalWidth) && this.logicalWidth > 0 && dpr > 1
+        ? this.logicalWidth
+        : (this.canvas?.width || 800) / dpr;
+    const height =
+      Number.isFinite(this.logicalHeight) && this.logicalHeight > 0 && dpr > 1
+        ? this.logicalHeight
+        : (this.canvas?.height || 500) / dpr;
+    return { width, height, dpr };
+  }
+
   onResize() {
-    this.canvas.width = this.canvas.clientWidth || 800;
-    this.canvas.height = this.canvas.clientHeight || 500;
+    if (!this.canvas) return;
+    const cssW = this.canvas.clientWidth || 800;
+    const cssH = this.canvas.clientHeight || 500;
+    const hasSetTransform = typeof this.ctx?.setTransform === 'function';
+    const rawDpr =
+      typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+        ? window.devicePixelRatio
+        : 1;
+    const dpr = hasSetTransform ? Math.min(3, Math.max(1, rawDpr)) : 1;
+    this.dpr = dpr;
+    this.logicalWidth = cssW;
+    this.logicalHeight = cssH;
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
+    if (hasSetTransform) {
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     this.render();
   }
 
+  _getPointerMetrics(e) {
+    const { width: logicalW, height: logicalH } = this._logicalSize();
+    const rect =
+      this.canvas && typeof this.canvas.getBoundingClientRect === 'function'
+        ? this.canvas.getBoundingClientRect()
+        : { left: 0, top: 0, width: logicalW, height: logicalH };
+    const scaleX = rect && Number.isFinite(rect.width) && rect.width > 0 ? logicalW / rect.width : 1;
+    const scaleY = rect && Number.isFinite(rect.height) && rect.height > 0 ? logicalH / rect.height : 1;
+    const clientX = Number.isFinite(e?.clientX) ? e.clientX : 0;
+    const clientY = Number.isFinite(e?.clientY) ? e.clientY : 0;
+    const mouseX = (clientX - (rect?.left || 0)) * scaleX;
+    const mouseY = (clientY - (rect?.top || 0)) * scaleY;
+    const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : 1;
+    return {
+      rect,
+      scaleX,
+      scaleY,
+      clientX,
+      clientY,
+      mouseX,
+      mouseY,
+      worldX: (mouseX - this.pan.x) / zoom,
+      worldY: (mouseY - this.pan.y) / zoom
+    };
+  }
+
+  _findOutputPortBlock(worldX, worldY) {
+    const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : 1;
+    const threshold = 9 / Math.max(0.5, zoom);
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i];
+      const portX = b.x + b.w;
+      const portY = b.y + b.h / 2;
+      if (Math.hypot(worldX - portX, worldY - portY) <= threshold) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  _findWireTargetBlock(worldX, worldY, sourceBlock) {
+    const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : 1;
+    const threshold = 12 / Math.max(0.5, zoom);
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i];
+      if (!b || b === sourceBlock) continue;
+      const inX = b.x;
+      const inY = b.y + b.h / 2;
+      if (Math.hypot(worldX - inX, worldY - inY) <= threshold) {
+        return b;
+      }
+      if (worldX >= b.x && worldX <= b.x + b.w && worldY >= b.y && worldY <= b.y + b.h) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  connectBlocks(fromBlockId, toBlockId) {
+    if (!fromBlockId || !toBlockId || fromBlockId === toBlockId) return false;
+    const hasSrc = this.blocks.some((b) => b.id === fromBlockId);
+    const hasDst = this.blocks.some((b) => b.id === toBlockId);
+    if (!hasSrc || !hasDst) return false;
+    const exists = this.wires.some((w) => w.from === fromBlockId && w.to === toBlockId);
+    if (exists) return false;
+    this.wires.push({ from: fromBlockId, to: toBlockId });
+    this.simulationResult = null;
+    this.render();
+    if (typeof this.onModelChange === 'function') {
+      this.onModelChange(this.blocks, this.wires);
+    }
+    return true;
+  }
+
+  disconnectBlocks(fromBlockId, toBlockId) {
+    const before = this.wires.length;
+    this.wires = this.wires.filter((w) => !(w.from === fromBlockId && w.to === toBlockId));
+    if (this.wires.length === before) return false;
+    this.simulationResult = null;
+    this.render();
+    if (typeof this.onModelChange === 'function') {
+      this.onModelChange(this.blocks, this.wires);
+    }
+    return true;
+  }
+
+  moveBlock(blockId, x, y, snap = true) {
+    const block = this.blocks.find((b) => b.id === blockId);
+    if (!block || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    block.x = snap ? Math.round(x / 5) * 5 : x;
+    block.y = snap ? Math.round(y / 5) * 5 : y;
+    this.render();
+    if (typeof this.onModelChange === 'function') {
+      this.onModelChange(this.blocks, this.wires);
+    }
+    return true;
+  }
+
   setupInteractions() {
-    this.canvas.addEventListener('mousedown', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
+    this._onCanvasMouseDown = (e) => {
+      const button = e && e.button !== undefined ? e.button : 0;
+      if (button !== 0 && button !== 1) return;
+      const { clientX, clientY, worldX, worldY } = this._getPointerMetrics(e);
 
-      const worldX = (mouseX - this.pan.x) / this.zoom;
-      const worldY = (mouseY - this.pan.y) / this.zoom;
+      // Left-clicking directly on an output port starts a visual wire connection drag
+      if (button === 0) {
+        const portOwner = this._findOutputPortBlock(worldX, worldY);
+        if (portOwner) {
+          this.wiringFrom = portOwner;
+          this.wiringCursor = { x: worldX, y: worldY };
+          this.selectedBlock = portOwner;
+          if (typeof this.onSelect === 'function') this.onSelect(this.selectedBlock);
+          this.render();
+          return;
+        }
+      }
 
-      // Check if clicking inside a block for dragging
+      // Check if clicking inside a block for dragging (left click)
       let hit = null;
-      for (let i = this.blocks.length - 1; i >= 0; i--) {
-        const b = this.blocks[i];
-        if (worldX >= b.x && worldX <= b.x + b.w && worldY >= b.y && worldY <= b.y + b.h) {
-          hit = b;
-          break;
+      if (button === 0) {
+        for (let i = this.blocks.length - 1; i >= 0; i--) {
+          const b = this.blocks[i];
+          if (worldX >= b.x && worldX <= b.x + b.w && worldY >= b.y && worldY <= b.y + b.h) {
+            hit = b;
+            break;
+          }
         }
       }
 
@@ -67,67 +231,135 @@ class BlockDiagramUI {
         this.draggedBlock = hit;
         this.selectedBlock = hit;
         this.dragOffset = { x: worldX - hit.x, y: worldY - hit.y };
+        this._dragStartPos = { x: hit.x, y: hit.y };
+        if (typeof this.onSelect === 'function') this.onSelect(this.selectedBlock);
       } else {
         this.isPanning = true;
-        this.selectedBlock = null;
-        this.lastMouse = { x: e.clientX, y: e.clientY };
+        if (button === 0) {
+          this.selectedBlock = null;
+          if (typeof this.onSelect === 'function') this.onSelect(null);
+        }
+        this.lastMouse = { x: clientX, y: clientY };
       }
       this.render();
-    });
+    };
+    this.canvas.addEventListener('mousedown', this._onCanvasMouseDown);
 
-    window.addEventListener('mousemove', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-
-      if (this.draggedBlock) {
-        const worldX = (mouseX - this.pan.x) / this.zoom;
-        const worldY = (mouseY - this.pan.y) / this.zoom;
+    this._onMouseMove = (e) => {
+      if (!this.draggedBlock && !this.isPanning && !this.wiringFrom) {
+        return;
+      }
+      if (this.wiringFrom) {
+        const { worldX, worldY } = this._getPointerMetrics(e);
+        this.wiringCursor = { x: worldX, y: worldY };
+        this.render();
+      } else if (this.draggedBlock) {
+        const { worldX, worldY } = this._getPointerMetrics(e);
         // Snap to 5px grid for clean alignment
         this.draggedBlock.x = Math.round((worldX - this.dragOffset.x) / 5) * 5;
         this.draggedBlock.y = Math.round((worldY - this.dragOffset.y) / 5) * 5;
         this.render();
       } else if (this.isPanning) {
-        const dx = e.clientX - this.lastMouse.x;
-        const dy = e.clientY - this.lastMouse.y;
+        const { scaleX, scaleY, clientX, clientY } = this._getPointerMetrics(e);
+        const dx = (clientX - this.lastMouse.x) * scaleX;
+        const dy = (clientY - this.lastMouse.y) * scaleY;
         this.pan.x += dx;
         this.pan.y += dy;
-        this.lastMouse = { x: e.clientX, y: e.clientY };
+        this.lastMouse = { x: clientX, y: clientY };
         this.render();
       }
-    });
+    };
+    window.addEventListener('mousemove', this._onMouseMove);
 
-    window.addEventListener('mouseup', () => {
+    this._onMouseUp = (e) => {
+      if (this.wiringFrom) {
+        const source = this.wiringFrom;
+        const dropCoords =
+          e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)
+            ? this._getPointerMetrics(e)
+            : this.wiringCursor
+              ? { worldX: this.wiringCursor.x, worldY: this.wiringCursor.y }
+              : null;
+        this.wiringFrom = null;
+        this.wiringCursor = null;
+        const target = dropCoords ? this._findWireTargetBlock(dropCoords.worldX, dropCoords.worldY, source) : null;
+        if (target) {
+          this.connectBlocks(source.id, target.id);
+        } else {
+          this.render();
+        }
+        return;
+      }
+      const movedBlock =
+        this.draggedBlock &&
+        (!this._dragStartPos ||
+          this.draggedBlock.x !== this._dragStartPos.x ||
+          this.draggedBlock.y !== this._dragStartPos.y);
       this.draggedBlock = null;
+      this._dragStartPos = null;
       this.isPanning = false;
-    });
-
-    this.canvas.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        const rect = this.canvas.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const mouseY = e.clientY - rect.top;
-
-        const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
-        const newZoom = Math.max(0.4, Math.min(3.0, this.zoom * zoomFactor));
-
-        this.pan.x = mouseX - (mouseX - this.pan.x) * (newZoom / this.zoom);
-        this.pan.y = mouseY - (mouseY - this.pan.y) * (newZoom / this.zoom);
-        this.zoom = newZoom;
-
+      if (movedBlock) {
         this.render();
-      },
-      { passive: false }
-    );
+        if (typeof this.onModelChange === 'function') {
+          this.onModelChange(this.blocks, this.wires);
+        }
+      }
+    };
+    window.addEventListener('mouseup', this._onMouseUp);
 
-    this.canvas.addEventListener('dblclick', () => {
+    this._onBlur = () => {
+      const hadTransient = Boolean(this.wiringFrom || this.draggedBlock || this.isPanning);
+      this.draggedBlock = null;
+      this._dragStartPos = null;
+      this.wiringFrom = null;
+      this.wiringCursor = null;
+      this.isPanning = false;
+      if (hadTransient) this.render();
+    };
+    window.addEventListener('blur', this._onBlur);
+
+    this._onCanvasWheel = (e) => {
+      if (typeof e?.preventDefault === 'function') e.preventDefault();
+      const { scaleX, scaleY, mouseX, mouseY } = this._getPointerMetrics(e);
+      const isPinch = Boolean(e?.ctrlKey || e?.metaKey);
+      const hasDeltaX = typeof e?.deltaX === 'number' && Number.isFinite(e.deltaX);
+      const isMouseWheel =
+        !hasDeltaX ||
+        e.deltaMode === 1 ||
+        (e.deltaX === 0 && typeof e.wheelDeltaY === 'number' && e.wheelDeltaY !== 0 && e.wheelDeltaY % 120 === 0);
+      const deltaY = typeof e?.deltaY === 'number' && Number.isFinite(e.deltaY) ? e.deltaY : 0;
+      if (!isPinch && !isMouseWheel) {
+        // Two-finger trackpad swipe pans the canvas.
+        this.pan.x -= (e.deltaX || 0) * scaleX;
+        this.pan.y -= deltaY * scaleY;
+        this.render();
+        return;
+      }
+
+      const zoomFactor = deltaY < 0 ? 1.15 : 0.87;
+      const newZoom = Math.max(0.4, Math.min(3.0, this.zoom * zoomFactor));
+
+      this.pan.x = mouseX - (mouseX - this.pan.x) * (newZoom / this.zoom);
+      this.pan.y = mouseY - (mouseY - this.pan.y) * (newZoom / this.zoom);
+      this.zoom = newZoom;
+
+      this.render();
+    };
+    this.canvas.addEventListener('wheel', this._onCanvasWheel, { passive: false });
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      this._onThemeChange = () => this.render();
+      document.addEventListener('omni:theme-change', this._onThemeChange);
+    }
+
+    this._onCanvasDblClick = () => {
       this.pan = { x: 0, y: 0 };
       this.zoom = 1.0;
       this.selectedBlock = null;
+      if (typeof this.onSelect === 'function') this.onSelect(null);
       this.render();
-    });
+    };
+    this.canvas.addEventListener('dblclick', this._onCanvasDblClick);
   }
 
   loadPreset() {
@@ -147,6 +379,11 @@ class BlockDiagramUI {
     this.blocks = [];
     this.wires = [];
     this.simulationResult = null;
+    this.draggedBlock = null;
+    this.wiringFrom = null;
+    this.wiringCursor = null;
+    this.isPanning = false;
+    this.selectedBlock = null;
     this.render();
   }
 
@@ -216,6 +453,11 @@ class BlockDiagramUI {
     this.blocks = blocks;
     this.wires = wires;
     this.simulationResult = null;
+    this.draggedBlock = null;
+    this.wiringFrom = null;
+    this.wiringCursor = null;
+    this.isPanning = false;
+    this.selectedBlock = null;
     this.render();
   }
 
@@ -258,28 +500,101 @@ class BlockDiagramUI {
     };
   }
 
+  _palette() {
+    const classList = typeof document !== 'undefined' ? document.body?.classList : null;
+    const light = Boolean(classList?.contains?.('theme-light'));
+    const highContrast = !light && Boolean(classList?.contains?.('theme-high-contrast'));
+    if (light) {
+      return {
+        bg: '#f8fafc',
+        grid: '#cbd5e1',
+        shadow: 'rgba(15, 23, 42, 0.14)',
+        block: '#ffffff',
+        scope: '#f1f5f9',
+        scopeScreen: '#ffffff',
+        blockStroke: '#94a3b8',
+        title: '#0f172a',
+        muted: '#475569',
+        accent: '#0284c7',
+        wire: '#0284c7',
+        paramText: '#0369a1',
+        stripeDefault: '#0284c7',
+        stripePid: '#4f46e5',
+        stripeScope: '#047857',
+        hudBg: 'rgba(255, 255, 255, 0.94)',
+        hudStroke: '#cbd5e1'
+      };
+    }
+    if (highContrast) {
+      return {
+        bg: '#000000',
+        grid: '#263244',
+        shadow: 'rgba(0, 0, 0, 0.85)',
+        block: '#0a0c10',
+        scope: '#05070a',
+        scopeScreen: '#000000',
+        blockStroke: '#64748b',
+        title: '#ffffff',
+        muted: '#cbd5e1',
+        accent: '#6aa8ff',
+        wire: '#6aa8ff',
+        paramText: '#6aa8ff',
+        stripeDefault: '#6aa8ff',
+        stripePid: '#c4b5fd',
+        stripeScope: '#4ade80',
+        hudBg: 'rgba(10, 12, 16, 0.94)',
+        hudStroke: '#64748b'
+      };
+    }
+    return {
+      bg: '#090e1a',
+      grid: '#1e293b',
+      shadow: 'rgba(0, 0, 0, 0.6)',
+      block: '#162032',
+      scope: '#070c18',
+      scopeScreen: '#030712',
+      blockStroke: '#334155',
+      title: '#f8fafc',
+      muted: '#94a3b8',
+      accent: '#38bdf8',
+      wire: '#38bdf8',
+      paramText: '#38bdf8',
+      stripeDefault: '#38bdf8',
+      stripePid: '#818cf8',
+      stripeScope: '#10b981',
+      hudBg: 'rgba(15, 23, 42, 0.88)',
+      hudStroke: '#334155'
+    };
+  }
+
   render() {
     const { ctx, canvas } = this;
-    if (!ctx) return;
+    if (!ctx || !canvas) return;
+    const P = this._palette();
+    const { width, height, dpr } = this._logicalSize();
+
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     ctx.save();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, width, height);
 
-    // Dark Substrate Background
-    ctx.fillStyle = '#090e1a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Theme-aware Substrate Background
+    ctx.fillStyle = P.bg;
+    ctx.fillRect(0, 0, width, height);
 
     // Apply Pan & Zoom Transform
     ctx.translate(this.pan.x, this.pan.y);
     ctx.scale(this.zoom, this.zoom);
 
     // 1. Engineering Dot Grid
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = P.grid;
     const gridSize = 25;
     const minX = -this.pan.x / this.zoom;
-    const maxX = (canvas.width - this.pan.x) / this.zoom;
+    const maxX = (width - this.pan.x) / this.zoom;
     const minY = -this.pan.y / this.zoom;
-    const maxY = (canvas.height - this.pan.y) / this.zoom;
+    const maxY = (height - this.pan.y) / this.zoom;
 
     for (let x = Math.floor(minX / gridSize) * gridSize; x < maxX; x += gridSize) {
       for (let y = Math.floor(minY / gridSize) * gridSize; y < maxY; y += gridSize) {
@@ -289,7 +604,7 @@ class BlockDiagramUI {
 
     // 2. Draw Bezier Signal Wires
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = P.wire;
 
     for (const wire of this.wires) {
       const src = this.blocks.find((b) => b.id === wire.from);
@@ -307,7 +622,7 @@ class BlockDiagramUI {
         ctx.stroke();
 
         // Arrow head indicator
-        ctx.fillStyle = '#38bdf8';
+        ctx.fillStyle = P.wire;
         ctx.beginPath();
         ctx.moveTo(x2, y2);
         ctx.lineTo(x2 - 8, y2 - 4.5);
@@ -316,51 +631,70 @@ class BlockDiagramUI {
       }
     }
 
+    if (this.wiringFrom && this.wiringCursor) {
+      const wx1 = this.wiringFrom.x + this.wiringFrom.w;
+      const wy1 = this.wiringFrom.y + this.wiringFrom.h / 2;
+      const wx2 = this.wiringCursor.x;
+      const wy2 = this.wiringCursor.y;
+      const wdx = Math.abs(wx2 - wx1) * 0.5;
+      ctx.save();
+      ctx.strokeStyle = P.accent;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(wx1, wy1);
+      ctx.bezierCurveTo(wx1 + wdx, wy1, wx2 - wdx, wy2, wx2, wy2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Draw only caller-supplied visual blocks and returned simulation samples.
     for (const b of this.blocks) {
       const isSelected = this.selectedBlock && this.selectedBlock.id === b.id;
 
       // Drop Shadow
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+      ctx.shadowColor = P.shadow;
       ctx.shadowBlur = 12;
       ctx.shadowOffsetY = 4;
 
       // Block Body Fill
-      ctx.fillStyle = b.type === 'scope' ? '#070c18' : '#162032';
-      ctx.strokeStyle = isSelected ? '#38bdf8' : '#334155';
+      ctx.fillStyle = b.type === 'scope' ? P.scope : P.block;
+      ctx.strokeStyle = isSelected ? P.accent : P.blockStroke;
       ctx.lineWidth = isSelected ? 2.5 : 1.5;
 
       ctx.beginPath();
-      ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+      else ctx.rect(b.x, b.y, b.w, b.h);
       ctx.fill();
       ctx.stroke();
       ctx.shadowColor = 'transparent';
 
       // Top Header Stripe
-      ctx.fillStyle = b.type === 'pid' ? '#818cf8' : b.type === 'scope' ? '#10b981' : '#38bdf8';
+      ctx.fillStyle = b.type === 'pid' ? P.stripePid : b.type === 'scope' ? P.stripeScope : P.stripeDefault;
       ctx.fillRect(b.x, b.y, b.w, 4);
 
       // Connection Port Dots (Inputs on left, Outputs on right)
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = P.wire;
       ctx.beginPath();
       ctx.arc(b.x, b.y + b.h / 2, 4.5, 0, 2 * Math.PI);
       ctx.arc(b.x + b.w, b.y + b.h / 2, 4.5, 0, 2 * Math.PI);
       ctx.fill();
 
       // Block Type Name
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = P.title;
       ctx.font = 'bold 11px system-ui';
       ctx.textAlign = 'center';
       ctx.fillText(b.type, b.x + b.w / 2, b.y + 20);
 
       // Block Instance Label / Subtitle
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = P.muted;
       ctx.font = '10px system-ui';
       ctx.fillText(b.name, b.x + b.w / 2, b.y + 36);
 
       // Parameter readouts are unitless by this view's explicit signal-graph contract.
       ctx.font = 'bold 9px monospace';
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = P.paramText;
       const numericParams = Object.entries(b.params)
         .filter(([, value]) => Number.isFinite(value))
         .slice(0, 3)
@@ -375,11 +709,11 @@ class BlockDiagramUI {
           sy = b.y + 44,
           sw = b.w - 20,
           sh = b.h - 52;
-        ctx.fillStyle = '#030712';
+        ctx.fillStyle = P.scopeScreen;
         ctx.fillRect(sx, sy, sw, sh);
 
         // Graticule Grid
-        ctx.strokeStyle = '#1e293b';
+        ctx.strokeStyle = P.grid;
         ctx.lineWidth = 1;
         for (let gx = sx; gx <= sx + sw; gx += sw / 5) {
           ctx.beginPath();
@@ -394,7 +728,7 @@ class BlockDiagramUI {
           ctx.stroke();
         }
 
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = P.muted;
         ctx.font = '9px monospace';
         ctx.textAlign = 'center';
         const samples = this.simulationResult?.signals?.[b.id];
@@ -407,7 +741,7 @@ class BlockDiagramUI {
           }
           const range = maxValue - minValue || 1;
           const stride = Math.max(1, Math.ceil(samples.length / 512));
-          ctx.strokeStyle = '#10b981';
+          ctx.strokeStyle = P.stripeScope;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           for (let i = 0; i < samples.length; i += stride) {
@@ -421,7 +755,7 @@ class BlockDiagramUI {
             ctx.lineTo(sx + sw, sy + sh - ((samples[last] - minValue) / range) * sh);
           }
           ctx.stroke();
-          ctx.fillStyle = '#94a3b8';
+          ctx.fillStyle = P.muted;
           ctx.textAlign = 'left';
           ctx.fillText(`Unitless • ${samples.length} returned samples`, sx, sy + sh + 1);
         } else {
@@ -432,20 +766,25 @@ class BlockDiagramUI {
 
     ctx.restore();
 
-    // Top-Left Header Badge
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.strokeStyle = '#334155';
+    // Top-Left Header Badge (positioned below centered #viewport-toolbar)
+    const hudX = 14;
+    const hudY = 48;
+    const hudW = Math.min(310, Math.max(200, width - 28));
+    const hudH = 48;
+    ctx.fillStyle = P.hudBg;
+    ctx.strokeStyle = P.hudStroke;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(14, 14, 300, 48, 6);
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(hudX, hudY, hudW, hudH, 6);
+    else ctx.rect(hudX, hudY, hudW, hudH);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = P.accent;
     ctx.font = 'bold 11px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText('Experimental Block Diagram Canvas', 24, 32);
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('Experimental Block Diagram Canvas', hudX + 10, hudY + 18);
+    ctx.fillStyle = P.muted;
     ctx.font = '10px monospace';
     const modelStatus =
       this.blocks.length === 0
@@ -453,7 +792,7 @@ class BlockDiagramUI {
         : this.simulationResult
           ? 'Caller model • experimental result loaded'
           : 'Caller model loaded • simulation not run';
-    ctx.fillText(`${modelStatus} • Zoom: ${(this.zoom * 100).toFixed(0)}%`, 24, 48);
+    ctx.fillText(`${modelStatus} • Zoom: ${(this.zoom * 100).toFixed(0)}%`, hudX + 10, hudY + 34);
   }
 }
 

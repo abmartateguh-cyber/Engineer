@@ -24,9 +24,11 @@
     const icon = documentRef.createElement('span');
     icon.className = 'command-item-icon icon-slot';
     icon.setAttribute('data-omni-icon', asText(command.icon));
+    icon.setAttribute('data-icon-size', '16');
     left.appendChild(icon);
 
     const textContainer = documentRef.createElement('div');
+    textContainer.className = 'command-item-text';
     const title = documentRef.createElement('div');
     title.className = 'command-item-title';
     title.textContent = asText(command.title);

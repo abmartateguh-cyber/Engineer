@@ -147,9 +147,16 @@ class ViewportGizmos {
    * Starts an interactive drag gesture on an axis
    */
   startDrag(axis, worldPoint) {
+    if (!axis || !worldPoint || typeof worldPoint[Symbol.iterator] !== 'function') {
+      return false;
+    }
+    const pts = [...worldPoint];
+    if (pts.length < 3 || !pts.slice(0, 3).every(Number.isFinite)) {
+      return false;
+    }
     this.activeAxis = axis;
     this.isDragging = true;
-    this.dragStartPoint = [...worldPoint];
+    this.dragStartPoint = pts.slice(0, 3);
     this.initialTransform = {
       position: [...this.position],
       rotation: [...this.rotation],
@@ -163,6 +170,7 @@ class ViewportGizmos {
         initialTransform: this.initialTransform
       });
     }
+    return true;
   }
 
   /**

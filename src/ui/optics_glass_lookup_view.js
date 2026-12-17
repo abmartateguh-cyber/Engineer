@@ -18,10 +18,10 @@
     const needle = String(query || '')
       .trim()
       .toLowerCase();
-    const list = Array.isArray(glasses) ? glasses : [];
+    const list = Array.isArray(glasses) ? glasses.filter((glass) => glass && typeof glass === 'object') : [];
     if (!needle) return list.slice();
     return list.filter((glass) =>
-      [glass.name, glass.supplier, glass.type].some((text) => String(text).toLowerCase().includes(needle))
+      [glass.name, glass.supplier, glass.type].some((text) => String(text ?? '').toLowerCase().includes(needle))
     );
   }
 
@@ -94,25 +94,28 @@
         spectrumModel.points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ')
       );
       polyline.setAttribute('fill', 'none');
-      polyline.setAttribute('stroke', 'var(--accent-cyan, #38bdf8)');
+      polyline.setAttribute('stroke', 'var(--accent-text, var(--accent, currentColor))');
       polyline.setAttribute('stroke-width', '2');
       svg.appendChild(polyline);
 
       const minLabel = documentRef.createElementNS(SVG_NS, 'text');
       minLabel.setAttribute('x', String(SPECTRUM_MARGIN));
       minLabel.setAttribute('y', String(SPECTRUM_HEIGHT - 6));
+      minLabel.setAttribute('text-anchor', 'start');
       minLabel.textContent = `${spectrumModel.minWavelength.toFixed(2)} µm`;
       svg.appendChild(minLabel);
 
       const maxLabel = documentRef.createElementNS(SVG_NS, 'text');
-      maxLabel.setAttribute('x', String(SPECTRUM_WIDTH - SPECTRUM_MARGIN - 44));
+      maxLabel.setAttribute('x', String(SPECTRUM_WIDTH - SPECTRUM_MARGIN));
       maxLabel.setAttribute('y', String(SPECTRUM_HEIGHT - 6));
+      maxLabel.setAttribute('text-anchor', 'end');
       maxLabel.textContent = `${spectrumModel.maxWavelength.toFixed(2)} µm`;
       svg.appendChild(maxLabel);
 
       const indexLabel = documentRef.createElementNS(SVG_NS, 'text');
       indexLabel.setAttribute('x', String(SPECTRUM_MARGIN));
       indexLabel.setAttribute('y', String(SPECTRUM_MARGIN - 4));
+      indexLabel.setAttribute('text-anchor', 'start');
       indexLabel.textContent = `n ${spectrumModel.maxIndex.toFixed(4)} … ${spectrumModel.minIndex.toFixed(4)}`;
       svg.appendChild(indexLabel);
     }
@@ -135,33 +138,35 @@
     container.appendChild(row);
   }
 
+  function formatExponentialList(values) {
+    return values
+      .map((value) => (typeof value === 'number' && Number.isFinite(value) ? value.toExponential(3) : 'Unavailable'))
+      .join(', ');
+  }
+
   function renderGlassDetails(documentRef, container, glass) {
-    if (!container || !glass) return { success: false, error: 'No glass record to render.' };
+    if (!container || !documentRef?.createElement) return { success: false, error: 'Glass details container unavailable.' };
     container.replaceChildren();
-    appendRow(documentRef, container, 'Glass', glass.name);
+    if (!glass || typeof glass !== 'object') return { success: false, error: 'No glass record to render.' };
+    appendRow(documentRef, container, 'Glass', glass.name || 'Unknown glass');
     appendRow(documentRef, container, 'Supplier / type', `${glass.supplier || 'unknown'} · ${glass.type || 'unknown'}`);
-    appendRow(documentRef, container, 'nd', typeof glass.nd === 'number' ? glass.nd.toFixed(5) : 'Unavailable');
+    appendRow(
+      documentRef,
+      container,
+      'nd',
+      typeof glass.nd === 'number' && Number.isFinite(glass.nd) ? glass.nd.toFixed(5) : 'Unavailable'
+    );
     appendRow(
       documentRef,
       container,
       'Abbe Vd',
-      typeof glass.Abbe_Vd === 'number' ? glass.Abbe_Vd.toFixed(2) : 'Unavailable'
+      typeof glass.Abbe_Vd === 'number' && Number.isFinite(glass.Abbe_Vd) ? glass.Abbe_Vd.toFixed(2) : 'Unavailable'
     );
     if (Array.isArray(glass.sellmeier?.B) && Array.isArray(glass.sellmeier?.C)) {
-      appendRow(
-        documentRef,
-        container,
-        'Sellmeier B',
-        glass.sellmeier.B.map((value) => value.toExponential(3)).join(', ')
-      );
-      appendRow(
-        documentRef,
-        container,
-        'Sellmeier C',
-        glass.sellmeier.C.map((value) => value.toExponential(3)).join(', ')
-      );
+      appendRow(documentRef, container, 'Sellmeier B', formatExponentialList(glass.sellmeier.B));
+      appendRow(documentRef, container, 'Sellmeier C', formatExponentialList(glass.sellmeier.C));
     }
-    if (typeof glass.dndTPerK === 'number') {
+    if (typeof glass.dndTPerK === 'number' && Number.isFinite(glass.dndTPerK)) {
       appendRow(documentRef, container, 'dndT/dT (K⁻¹)', glass.dndTPerK.toExponential(3));
     }
     appendRow(documentRef, container, 'Data status', glass.dataStatus || 'caller-supplied');
@@ -179,7 +184,10 @@
   function mount(documentRef, root, api, options = {}) {
     if (!root || !documentRef?.createElement) return { success: false, error: 'Glass panel root unavailable.' };
     let glasses = [];
+    let loadSeq = 0;
     const wavelengthsUm = options.wavelengthsUm || [0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.8, 1.0, 1.5, 2.0];
+    const defaultNote =
+      'Experimental: datasheet-published Sellmeier coefficients; computed n(λ) is not independently validated.';
 
     const panel = documentRef.createElement('div');
     panel.className = 'param-group optics-glass-panel';
@@ -203,21 +211,27 @@
 
     const note = documentRef.createElement('div');
     note.className = 'status-indicator status-warn';
-    note.textContent =
-      'Experimental: datasheet-published Sellmeier coefficients; computed n(λ) is not independently validated.';
+    note.textContent = defaultNote;
     panel.appendChild(note);
 
     root.replaceChildren(panel);
 
+    function renderSelected(glass) {
+      renderGlassDetails(documentRef, details, glass);
+      const model = buildSpectrumModel(glass?.spectrum);
+      renderSpectrumSvg(documentRef, svgContainer, model);
+    }
+
     function populateSelect() {
       select.replaceChildren();
       for (const glass of glasses) {
+        if (!glass || typeof glass !== 'object' || !glass.name) continue;
         const option = documentRef.createElement('option');
         option.value = glass.name;
         option.textContent = `${glass.name} (${glass.supplier || '?'})`;
         select.appendChild(option);
       }
-      if (glasses.length > 0) {
+      if (glasses.length > 0 && glasses[0]?.name) {
         select.value = glasses[0].name;
         renderSelected(glasses[0]);
       } else {
@@ -226,14 +240,8 @@
       }
     }
 
-    function renderSelected(glass) {
-      renderGlassDetails(documentRef, details, glass);
-      const model = buildSpectrumModel(glass?.spectrum);
-      renderSpectrumSvg(documentRef, svgContainer, model);
-    }
-
     select.addEventListener('change', () => {
-      const glass = glasses.find((entry) => entry.name === select.value);
+      const glass = glasses.find((entry) => entry && entry.name === select.value);
       if (glass) renderSelected(glass);
     });
 
@@ -244,13 +252,31 @@
         note.textContent = 'Optics glass IPC route is unavailable in this build.';
         return;
       }
+      const seq = ++loadSeq;
       const query = typeof options.query === 'string' ? options.query : '';
-      api.opticsGlassLookup({ query, wavelengthsUm }).then(
+      let lookupPromise;
+      try {
+        lookupPromise = Promise.resolve(api.opticsGlassLookup({ query, wavelengthsUm }));
+      } catch (err) {
+        lookupPromise = Promise.reject(err);
+      }
+      lookupPromise.then(
         (response) => {
-          glasses = response?.success === true && Array.isArray(response.glasses) ? response.glasses : [];
+          if (seq !== loadSeq) return;
+          if (!response || response.success !== true) {
+            glasses = [];
+            populateSelect();
+            note.textContent = response?.error?.message || 'Glass lookup returned no records.';
+            return;
+          }
+          note.textContent = defaultNote;
+          glasses = Array.isArray(response.glasses) ? response.glasses : [];
           populateSelect();
         },
         () => {
+          if (seq !== loadSeq) return;
+          glasses = [];
+          populateSelect();
           note.textContent = 'Glass lookup failed; check the renderer console.';
         }
       );

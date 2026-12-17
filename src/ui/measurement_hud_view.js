@@ -15,6 +15,18 @@
     return Boolean(point) && [point.x, point.y, point.z].every(Number.isFinite);
   }
 
+  function hydrateHudIcons(hud) {
+    const iconsApi = global?.OmniIcons || (typeof window !== 'undefined' ? window?.OmniIcons : null);
+    if (!iconsApi || typeof iconsApi.hydrateAll !== 'function' || typeof hud?.querySelectorAll !== 'function') {
+      return;
+    }
+    try {
+      iconsApi.hydrateAll(hud);
+    } catch (_) {
+      // Non-fatal in minimal FakeDocument test mocks
+    }
+  }
+
   function renderMeasurementHud(hud, documentRef, state = {}) {
     if (!hud || typeof hud.replaceChildren !== 'function' || typeof documentRef?.createElement !== 'function') {
       return { success: false, error: 'The measurement HUD is unavailable.' };
@@ -23,32 +35,26 @@
     const phase = Object.prototype.hasOwnProperty.call(TITLES, state.phase) ? state.phase : 'unavailable';
     const title = documentRef.createElement('div');
     title.className = 'measurement-hud-title';
-    title.style.fontWeight = '700';
-    title.style.color = 'var(--accent-cyan)';
-    title.style.marginBottom = '3px';
-    title.style.display = 'flex';
-    title.style.alignItems = 'center';
-    title.style.gap = '6px';
 
     const icon = documentRef.createElement('span');
-    icon.className = 'icon-slot';
+    icon.className = 'icon-slot measurement-hud-icon';
     icon.setAttribute('data-omni-icon', 'caliper');
+    icon.setAttribute('data-icon-size', '14');
+    icon.setAttribute('aria-hidden', 'true');
     title.appendChild(icon);
 
     const titleText = documentRef.createElement('span');
+    titleText.className = 'measurement-hud-title-text';
     titleText.textContent = TITLES[phase];
     title.appendChild(titleText);
 
     const content = documentRef.createElement('div');
+    let axes = null;
     if (phase === 'active') {
       content.className = 'measurement-hud-message';
-      content.style.color = 'var(--text-muted)';
-      content.style.fontSize = '10px';
       content.textContent = 'Click first 3D vertex or component face to anchor...';
     } else if (phase === 'anchored') {
       content.className = 'measurement-hud-message';
-      content.style.color = 'var(--text-muted)';
-      content.style.fontSize = '10px';
       content.textContent = finitePoint(state.point)
         ? `P1(${state.point.x.toFixed(1)}, ${state.point.y.toFixed(1)}, ${state.point.z.toFixed(1)}) — Click second point...`
         : 'Measurement coordinates are unavailable.';
@@ -63,46 +69,40 @@
         delta.z >= 0;
       if (validResult) {
         content.className = 'measurement-hud-result';
-        content.style.fontSize = '13px';
-        content.style.fontWeight = '700';
-        content.style.color = '#fff';
         content.textContent = `Length: ${state.distance.toFixed(2)} mm`;
 
-        const axes = documentRef.createElement('div');
+        axes = documentRef.createElement('div');
         axes.className = 'measurement-hud-axes';
-        axes.style.color = 'var(--text-dim)';
-        axes.style.fontSize = '9px';
-        axes.style.fontFamily = 'var(--font-mono)';
-        axes.style.marginTop = '2px';
         axes.textContent = `ΔX: ${delta.x.toFixed(2)} mm | ΔY: ${delta.y.toFixed(2)} mm | ΔZ: ${delta.z.toFixed(2)} mm`;
-        hud.replaceChildren(title, content, axes);
-        return { success: true };
+      } else {
+        content.className = 'measurement-hud-message';
+        content.textContent = 'Measurement values are unavailable.';
       }
-      content.className = 'measurement-hud-message';
-      content.style.color = 'var(--text-muted)';
-      content.style.fontSize = '10px';
-      content.textContent = 'Measurement values are unavailable.';
     } else {
       content.className = 'measurement-hud-message';
-      content.style.color = 'var(--text-muted)';
-      content.style.fontSize = '10px';
       content.textContent = 'Measurement values are unavailable.';
     }
 
-    hud.replaceChildren(title, content);
+    if (axes) {
+      hud.replaceChildren(title, content, axes);
+    } else {
+      hud.replaceChildren(title, content);
+    }
+    hydrateHudIcons(hud);
     return { success: true };
   }
 
   function render(arg1, arg2, arg3 = {}) {
     let docRef = arg1;
     let container = arg2;
-    let data = arg3;
+    const data = arg3;
     if (arg1 && typeof arg1.replaceChildren === 'function') {
       container = arg1;
       docRef = arg2;
     }
     const state = {
       phase: data?.phase || 'result',
+      point: data?.point,
       distance: data?.distanceMm !== undefined ? data.distanceMm : data?.distance,
       delta: {
         x: data?.deltaX !== undefined ? data.deltaX : (data?.delta?.x ?? 0),

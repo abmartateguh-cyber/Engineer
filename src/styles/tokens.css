@@ -1,40 +1,119 @@
 /**
- * OmniEng Unified Design Tokens (Quiet Technical Precision)
- * Single source of truth for surfaces, borders, typography, and accents.
+ * OmniEng Unified Design Tokens ("Precision Draft & Instrument")
+ * Single source of truth for calibrated elevation surfaces, WCAG 1.4.11 control
+ * boundaries, typography, shell metrics, and semantic instrument signals across
+ * Studio Slate Dark (:root), Daylight Drafting Paper (.theme-light), and
+ * High-Contrast Instrument (.theme-high-contrast).
  */
 
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 :root {
-  /* Precision surface palette (Stage 2 canonical values) */
-  --surface-canvas: #090d12;
-  --surface-base: #0e1117;
-  --surface-raised: #161b22;
-  --border-standard: #30363d;
-  --accent-primary: #388bfd;
-  --accent-primary-hover: #5ea1ff;
-  --accent-primary-tint: rgba(56, 139, 253, 0.16);
+  /* =========================================================================
+     1. Calibrated 4-Step Elevation Ladder (Studio Slate Dark)
+     ========================================================================= */
+  --surface-0: #181c24; /* Canvas well / deep viewport bed */
+  --surface-1: #222731; /* Docked panel / topbar island */
+  --surface-2: #2b313e; /* Raised button / card / input surface */
+  --surface-3: #141820; /* Recessed segmented channel / track */
+  --surface-track: var(--surface-3);
+  --surface-floating: rgba(28, 33, 42, 0.94); /* Matte HUD frame */
+  --surface-hover: #353d4d;
+  --bg-app: var(--surface-0);
+  --input-bg: #181c24;
+  --drafting-mat-bg: #161b24;
+  --drafting-mat-dot: rgba(255, 255, 255, 0.06);
 
-  /* Surfaces (dark technical workstation) */
-  --surface-0: var(--surface-canvas); /* app background / canvas well */
-  --surface-1: var(--surface-base); /* panels / sidebar background */
-  --surface-2: var(--surface-raised); /* raised: menus, inputs, cards */
-  --surface-3: #1f242c; /* hover / active elevated */
-  --line: var(--border-standard); /* region dividers and borders */
-  --line-soft: #1c2129; /* subtle inner dividers */
+  /* Legacy surface aliases */
+  --surface-canvas: var(--surface-0);
+  --surface-base: var(--surface-1);
+  --surface-raised: var(--surface-2);
+  --bg-primary: var(--surface-0);
+  --bg-secondary: var(--surface-1);
+  --bg-tertiary: var(--surface-2);
+  --bg-card: var(--surface-2);
+  --bg-surface-elevated: var(--surface-2);
 
-  /* Text hierarchy */
-  --fg-1: #e8ebf0; /* primary label and value */
-  --fg-2: #a3abb8; /* secondary / muted label */
-  --fg-3: #6b7482; /* subtle / disabled / caption */
+  /* =========================================================================
+     2. Quiet Dividers & WCAG 1.4.11 (>= 3:1) Interactive Control Borders
+     ========================================================================= */
+  --line-soft: #2c3340; /* Quiet 1px inner hairline divider */
+  --line: #384152; /* Standard 1px panel/region divider */
+  --line-strong: #515d73; /* Emphasized structural rule */
+  --border-control: #7b8292; /* >= 3.1:1 boundary vs surface-1 & surface-2 */
+  --border-control-hover: #9aa3b5;
 
-  /* Single focal accent + semantic indicators */
-  --accent: var(--accent-primary);
+  /* Legacy border aliases */
+  --border-standard: var(--line-strong);
+  --border: var(--line);
+  --border-color: var(--border-control);
+  --border-subtle: var(--line-soft);
+  --ramBorder-subtle: var(--line-soft);
+
+  /* =========================================================================
+     3. Tactile Bevels & Restrained Elevation (Zero Neon Glow)
+     ========================================================================= */
+  --bevel-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --bevel-inset: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-hud: 0 8px 24px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+
+  /* =========================================================================
+     4. Text Hierarchy (WCAG 2.2 AA+)
+     ========================================================================= */
+  --fg-1: #f4f6fa; /* Primary label & readout */
+  --fg-2: #cbd5e1; /* Secondary / muted label */
+  --fg-3: #94a3b8; /* Caption / metadata (>= 4.5:1 on surface-1 & surface-2) */
+
+  --text-main: var(--fg-1);
+  --text-secondary: var(--fg-2);
+  --text-muted: var(--fg-2);
+  --text-dim: var(--fg-3);
+
+  /* =========================================================================
+     5. Calibrated Focal Accents, Semantic Signals & Cartesian Axes
+     ========================================================================= */
+  --accent-text: #38bdf8;
+  --accent-btn-bg: #0369a1; /* >= 5.9:1 with #FFFFFF ink */
+  --accent-btn-hover: #075985;
+  --accent-btn-ink: #ffffff;
+  --accent-ring: #38bdf8;
+
+  --accent-primary: var(--accent-text);
+  --accent-strong: var(--accent-btn-bg);
+  --accent-primary-hover: #60c8fa;
+  --accent-primary-tint: rgba(56, 189, 248, 0.16);
+  --accent: var(--accent-text);
   --accent-tint: var(--accent-primary-tint);
   --accent-hover: var(--accent-primary-hover);
-  --ok: #3fb68b;
-  --warn: #e0a43a;
-  --err: #e5566b;
+  --accent-cyan: var(--accent);
+  --accent-blue: var(--accent);
+  --accent-indigo: #818cf8;
+  --accent-orange: #fb923c;
 
-  /* Precision Spacing Scale (4px / 8px grid) */
+  --sig-ok: #34d399;
+  --sig-warn: #fbbf24;
+  --sig-err: #fb7185;
+  --ok: var(--sig-ok);
+  --warn: var(--sig-warn);
+  --err: var(--sig-err);
+  --success: var(--sig-ok);
+  --warning: var(--sig-warn);
+  --danger: var(--sig-err);
+  --accent-green: var(--sig-ok);
+  --accent-amber: var(--sig-warn);
+  --accent-rose: var(--sig-err);
+
+  /* Cartesian Coordinate Axes */
+  --axis-x: #ef4444;
+  --axis-y: #22c55e;
+  --axis-z: #3b82f6;
+
+  /* =========================================================================
+     6. Precision Spacing Scale (4px / 8px Grid)
+     ========================================================================= */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -47,28 +126,34 @@
   --space-10: 64px;
   --space-12: 96px;
 
-  /* Legacy Spacing Aliases (4px grid) */
+  /* Legacy spacing aliases */
   --sp-1: var(--space-1);
   --sp-2: var(--space-2);
   --sp-3: var(--space-3);
   --sp-4: var(--space-4);
   --sp-5: var(--space-6);
 
-  /* Corner Radii */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-pill: 999px;
-
-  /* Legacy Radius Aliases */
+  /* =========================================================================
+     7. Concentric Corner Radii
+     ========================================================================= */
+  --r-xs: 3px;
   --r-sm: 4px;
   --r-md: 6px;
-  --r-lg: 10px;
+  --r-lg: 8px;
+  --r-pill: 9999px;
 
-  /* Typography Scale */
-  --font-scale-xs: 10px;
+  /* Legacy radius aliases */
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: 12px;
+  --radius-pill: var(--r-pill);
+
+  /* =========================================================================
+     8. Typography Scale & Motion
+     ========================================================================= */
+  --font-scale-xs: 11px;
   --font-scale-sm: 11px;
   --font-scale-md: 12px;
   --font-scale-lg: 13px;
@@ -89,84 +174,226 @@
   --tracking-wide: 0.04em;
   --tracking-wider: 0.08em;
 
-  /* Legacy Font Sizes */
   --fs-xs: 11px;
   --fs-sm: 12px;
   --fs-md: 13px;
   --fs-lg: 15px;
 
-  /* Control Heights */
-  --ctl-h: 28px;
-  --row-h: 32px;
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, Monaco, 'Liberation Mono', monospace;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Shell Layout Metrics (read by JS for canvas safe-area) */
-  --topbar-h: 36px; /* 36px Top Command Bar */
-  --toolbar-h: 36px; /* 36px Dynamic Contextual Ribbon */
-  --commandbar-h: 36px;
-  --ribbon-h: 36px;
-  --status-h: 24px;
+  /* =========================================================================
+     9. Shell Layout Metrics & Control Heights
+     ========================================================================= */
+  --ctl-h: 30px;
+  --row-h: 30px;
+  --topbar-h: 40px;
+  --toolbar-h: 40px;
+  --commandbar-h: 40px;
+  --ribbon-h: 40px;
+  --statusbar-h: 28px;
+  --status-h: var(--statusbar-h);
   --rail-w: 48px;
-  --left-w: 260px;
-  --right-w: 320px;
+  --left-w: 248px;
+  --right-w: 312px;
   --ai-h-collapsed: 44px;
   --ai-h-expanded: 240px;
-
-  /* Diagnostics Console Metrics (Stage 2) */
   --diag-h-collapsed: 36px;
   --diag-h-expanded: 240px;
   --diag-tab-h: 32px;
   --hud-capsule-h: 40px;
   --viewcube-size: 44px;
 
-  /* Typography */
-  --font-ui:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, Monaco, 'Liberation Mono', monospace;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  /* Legacy aliases for backward compatibility */
-  --bg-primary: var(--surface-0);
-  --bg-secondary: var(--surface-1);
-  --bg-tertiary: var(--surface-2);
-  --bg-card: var(--surface-2);
-  --border-color: var(--line);
-  --border-subtle: var(--line-soft, #1c2129);
-  --ramBorder-subtle: var(--line-soft, #1c2129);
-  --text-main: var(--fg-1);
-  --text-muted: var(--fg-2);
-  --text-dim: var(--fg-3);
-  --accent-cyan: var(--accent);
-  --accent-blue: var(--accent);
-  --accent-green: var(--ok);
-  --accent-amber: var(--warn);
-  --accent-rose: var(--err);
-
-  /* Dock tokens */
+  /* =========================================================================
+     10. Dock Tokens
+     ========================================================================= */
   --dock-bg: var(--surface-1);
   --dock-border: var(--line);
   --dock-header-bg: var(--surface-2);
-  --dock-active-tab: var(--accent);
-  --dock-hover-bg: var(--surface-3);
+  --dock-active-tab: var(--accent-text);
+  --dock-hover-bg: var(--surface-hover);
   --dock-text-primary: var(--fg-1);
   --dock-text-muted: var(--fg-2);
 }
 
-body.theme-high-contrast {
+/* ============================================================================
+   Theme 2: Daylight Drafting Paper (.theme-light)
+   ============================================================================ */
+body.theme-light,
+.pid-card.theme-light,
+.theme-light {
+  --surface-0: #e6ebf2;
+  --surface-1: #f7f8fa;
+  --surface-2: #ffffff;
+  --surface-3: #e4e9f1;
+  --surface-track: var(--surface-3);
+  --surface-floating: rgba(255, 255, 255, 0.96);
+  --surface-hover: #eef2f7;
+  --bg-app: var(--surface-0);
+  --input-bg: #ffffff;
+  --drafting-mat-bg: #dce3ec;
+  --drafting-mat-dot: rgba(15, 23, 42, 0.085);
+
+  --surface-canvas: var(--surface-0);
+  --surface-base: var(--surface-1);
+  --surface-raised: var(--surface-2);
+  --bg-primary: var(--surface-0);
+  --bg-secondary: var(--surface-1);
+  --bg-tertiary: var(--surface-2);
+  --bg-card: var(--surface-2);
+  --bg-surface-elevated: var(--surface-2);
+
+  --line-soft: #e2e7f0;
+  --line: #cfd7e3;
+  --line-strong: #9aa5b8;
+  --border-control: #848e9e;
+  --border-control-hover: #5e6878;
+
+  --border-standard: var(--line);
+  --border: var(--line);
+  --border-color: var(--border-control);
+  --border-subtle: var(--line-soft);
+  --ramBorder-subtle: var(--line-soft);
+
+  --bevel-top: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --bevel-inset: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+  --shadow-hud: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.06);
+
+  --fg-1: #0f172a;
+  --fg-2: #334155;
+  --fg-3: #475569;
+  --text-main: var(--fg-1);
+  --text-secondary: var(--fg-2);
+  --text-muted: var(--fg-2);
+  --text-dim: var(--fg-3);
+
+  --accent-text: #0369a1;
+  --accent-btn-bg: #0369a1;
+  --accent-btn-hover: #075985;
+  --accent-btn-ink: #ffffff;
+  --accent-ring: #0369a1;
+
+  --accent-primary: var(--accent-text);
+  --accent-strong: var(--accent-btn-bg);
+  --accent-primary-hover: var(--accent-btn-hover);
+  --accent-primary-tint: rgba(3, 105, 161, 0.12);
+  --accent: var(--accent-text);
+  --accent-tint: var(--accent-primary-tint);
+  --accent-hover: var(--accent-btn-hover);
+  --accent-cyan: var(--accent);
+  --accent-blue: var(--accent);
+  --accent-indigo: #4338ca;
+  --accent-orange: #c2410c;
+
+  --sig-ok: #065f46;
+  --sig-warn: #92400e;
+  --sig-err: #be123c;
+  --ok: var(--sig-ok);
+  --warn: var(--sig-warn);
+  --err: var(--sig-err);
+  --success: var(--sig-ok);
+  --warning: var(--sig-warn);
+  --danger: var(--sig-err);
+  --accent-green: var(--sig-ok);
+  --accent-amber: var(--sig-warn);
+  --accent-rose: var(--sig-err);
+
+  --dock-bg: var(--surface-1);
+  --dock-border: var(--line);
+  --dock-header-bg: var(--surface-2);
+  --dock-active-tab: var(--accent-text);
+  --dock-hover-bg: var(--surface-hover);
+  --dock-text-primary: var(--fg-1);
+  --dock-text-muted: var(--fg-2);
+}
+
+/* ============================================================================
+   Theme 3: High-Contrast Instrument (.theme-high-contrast)
+   ============================================================================ */
+body.theme-high-contrast,
+.pid-card.theme-high-contrast,
+.theme-high-contrast {
   --surface-0: #000000;
-  --surface-1: #0a0c10;
-  --surface-2: #12161f;
-  --surface-3: #1a202c;
-  --line: #5b6472;
-  --line-soft: #38404d;
+  --surface-1: #0a0d12;
+  --surface-2: #141922;
+  --surface-3: #05070a;
+  --surface-track: var(--surface-3);
+  --surface-floating: #0a0d12;
+  --surface-hover: #1d2430;
+  --bg-app: var(--surface-0);
+  --input-bg: #000000;
+  --drafting-mat-bg: #000000;
+  --drafting-mat-dot: rgba(255, 255, 255, 0.14);
+
+  --surface-canvas: var(--surface-0);
+  --surface-base: var(--surface-1);
+  --surface-raised: var(--surface-2);
+  --bg-primary: var(--surface-0);
+  --bg-secondary: var(--surface-1);
+  --bg-tertiary: var(--surface-2);
+  --bg-card: var(--surface-2);
+  --bg-surface-elevated: var(--surface-2);
+
+  --line-soft: #334155;
+  --line: #64748b;
+  --line-strong: #94a3b8;
+  --border-control: #cbd5e1;
+  --border-control-hover: #ffffff;
+
+  --border-standard: var(--line-strong);
+  --border: var(--line);
+  --border-color: var(--border-control);
+  --border-subtle: var(--line-soft);
+  --ramBorder-subtle: var(--line-soft);
+
+  --bevel-top: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --bevel-inset: inset 0 1px 2px rgba(0, 0, 0, 0.75);
+  --shadow-hud: 0 0 0 1px #cbd5e1, 0 8px 20px rgba(0, 0, 0, 0.85);
+
   --fg-1: #ffffff;
-  --fg-2: #d0d6df;
-  --fg-3: #949eb0;
-  --accent: #6aa8ff;
-  --accent-tint: rgba(106, 168, 255, 0.22);
-  --accent-hover: #5596f5;
-  --border-color: #5b6472;
-  --dock-bg: #0a0c10;
-  --dock-border: #5b6472;
-  --dock-header-bg: #12161f;
-  --dock-active-tab: #6aa8ff;
+  --fg-2: #e2e8f0;
+  --fg-3: #cbd5e1;
+  --text-main: var(--fg-1);
+  --text-secondary: var(--fg-2);
+  --text-muted: var(--fg-2);
+  --text-dim: var(--fg-3);
+
+  --accent-text: #7dd3fc;
+  --accent-btn-bg: #0369a1;
+  --accent-btn-hover: #075985;
+  --accent-btn-ink: #ffffff;
+  --accent-ring: #7dd3fc;
+
+  --accent-primary: var(--accent-text);
+  --accent-strong: var(--accent-btn-bg);
+  --accent-primary-hover: #bae6fd;
+  --accent-primary-tint: rgba(125, 211, 252, 0.22);
+  --accent: var(--accent-text);
+  --accent-tint: var(--accent-primary-tint);
+  --accent-hover: #bae6fd;
+  --accent-cyan: var(--accent);
+  --accent-blue: var(--accent);
+
+  --sig-ok: #4ade80;
+  --sig-warn: #facc15;
+  --sig-err: #fda4af;
+  --ok: var(--sig-ok);
+  --warn: var(--sig-warn);
+  --err: var(--sig-err);
+  --success: var(--sig-ok);
+  --warning: var(--sig-warn);
+  --danger: var(--sig-err);
+  --accent-green: var(--sig-ok);
+  --accent-amber: var(--sig-warn);
+  --accent-rose: var(--sig-err);
+
+  --dock-bg: var(--surface-1);
+  --dock-border: var(--border-control);
+  --dock-header-bg: var(--surface-2);
+  --dock-active-tab: var(--accent-text);
+  --dock-hover-bg: var(--surface-hover);
+  --dock-text-primary: var(--fg-1);
+  --dock-text-muted: var(--fg-2);
 }

@@ -24,7 +24,7 @@
       const line = rawLine.trim();
       if (!line) continue;
       const fields = line.split(',').map((field) => field.trim());
-      if (fields.length < 3) {
+      if (fields.length !== 3 || fields.some((field) => field === '')) {
         return { success: false, error: `Row ${rowCount + 1} must have x1,x2,y fields.` };
       }
       const values = fields.map((field) => Number(field));
@@ -83,19 +83,21 @@
       lossModel.points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ')
     );
     polyline.setAttribute('fill', 'none');
-    polyline.setAttribute('stroke', 'var(--accent-green, #22c55e)');
+    polyline.setAttribute('stroke', 'var(--sig-ok, var(--ok, currentColor))');
     polyline.setAttribute('stroke-width', '2');
     svg.appendChild(polyline);
 
     const firstLabel = documentRef.createElementNS(SVG_NS, 'text');
     firstLabel.setAttribute('x', String(LOSS_MARGIN));
     firstLabel.setAttribute('y', String(LOSS_HEIGHT - 6));
+    firstLabel.setAttribute('text-anchor', 'start');
     firstLabel.textContent = `epoch 0 · ${lossModel.maxLoss.toExponential(3)}`;
     svg.appendChild(firstLabel);
 
     const lastLabel = documentRef.createElementNS(SVG_NS, 'text');
-    lastLabel.setAttribute('x', String(LOSS_WIDTH - LOSS_MARGIN - 96));
+    lastLabel.setAttribute('x', String(LOSS_WIDTH - LOSS_MARGIN));
     lastLabel.setAttribute('y', String(LOSS_HEIGHT - 6));
+    lastLabel.setAttribute('text-anchor', 'end');
     lastLabel.textContent = `epoch ${lossModel.points.length - 1} · ${lossModel.minLoss.toExponential(3)}`;
     svg.appendChild(lastLabel);
 
@@ -104,6 +106,18 @@
   }
 
   function parsePredictInput(x1, x2) {
+    if (
+      x1 === null ||
+      x2 === null ||
+      typeof x1 === 'boolean' ||
+      typeof x2 === 'boolean' ||
+      typeof x1 === 'object' ||
+      typeof x2 === 'object' ||
+      String(x1).trim() === '' ||
+      String(x2).trim() === ''
+    ) {
+      return { success: false, error: 'Prediction inputs must be finite numbers.' };
+    }
     const values = [Number(x1), Number(x2)];
     if (values.some((value) => !Number.isFinite(value))) {
       return { success: false, error: 'Prediction inputs must be finite numbers.' };
@@ -114,6 +128,8 @@
   function mount(documentRef, root, api, options = {}) {
     if (!root || !documentRef?.createElement) return { success: false, error: 'Surrogate panel root unavailable.' };
     let trainedModel = null;
+    let trainSeq = 0;
+    let predictSeq = 0;
 
     const panel = documentRef.createElement('div');
     panel.className = 'param-group ai-surrogate-panel';
@@ -186,23 +202,44 @@
         status.textContent = 'Surrogate train IPC route is unavailable in this build.';
         return;
       }
+      const seq = ++trainSeq;
+      predictSeq++;
+      trainedModel = null;
+      predictOutput.textContent = '';
+      trainButton.disabled = true;
       status.textContent = 'Training…';
-      api.aiTrainSurrogate({ dataset: { inputs: parsed.inputs, outputs: parsed.outputs } }).then(
-        (response) => {
-          if (response?.success !== true || !response.model) {
-            status.textContent = response?.error?.message || 'Training failed.';
-            return;
+      let trainPromise;
+      try {
+        trainPromise = Promise.resolve(api.aiTrainSurrogate({ dataset: { inputs: parsed.inputs, outputs: parsed.outputs } }));
+      } catch (err) {
+        trainPromise = Promise.reject(err);
+      }
+      trainPromise.then(
+          (response) => {
+            if (seq !== trainSeq) return;
+            trainButton.disabled = false;
+            if (response?.success !== true || !response.model) {
+              status.textContent = response?.error?.message || 'Training failed.';
+              return;
+            }
+            trainedModel = response.model;
+            const initialLoss =
+              typeof response.initialLoss === 'number' && Number.isFinite(response.initialLoss)
+                ? response.initialLoss.toExponential(3)
+                : 'n/a';
+            const finalLoss =
+              typeof response.finalLoss === 'number' && Number.isFinite(response.finalLoss)
+                ? response.finalLoss.toExponential(3)
+                : 'n/a';
+            status.textContent = `Trained: ${parsed.rowCount} rows · initial ${initialLoss} → final ${finalLoss} · converged ${response.converged === true ? 'yes' : 'no'}`;
+            renderLossSvg(documentRef, lossContainer, buildLossLineModel(response.lossHistory));
+          },
+          () => {
+            if (seq !== trainSeq) return;
+            trainButton.disabled = false;
+            status.textContent = 'Training failed; check the renderer console.';
           }
-          trainedModel = response.model;
-          const initialLoss = typeof response.initialLoss === 'number' ? response.initialLoss.toExponential(3) : 'n/a';
-          const finalLoss = typeof response.finalLoss === 'number' ? response.finalLoss.toExponential(3) : 'n/a';
-          status.textContent = `Trained: ${parsed.rowCount} rows · initial ${initialLoss} → final ${finalLoss} · converged ${response.converged === true ? 'yes' : 'no'}`;
-          renderLossSvg(documentRef, lossContainer, buildLossLineModel(response.lossHistory));
-        },
-        () => {
-          status.textContent = 'Training failed; check the renderer console.';
-        }
-      );
+        );
     }
 
     function predict() {
@@ -219,8 +256,19 @@
         predictOutput.textContent = parsed.error;
         return;
       }
-      api.aiPredictSurrogate({ model: trainedModel, x: [parsed.input] }).then(
+      const seq = ++predictSeq;
+      predictButton.disabled = true;
+      predictOutput.textContent = 'Predicting…';
+      let predictPromise;
+      try {
+        predictPromise = Promise.resolve(api.aiPredictSurrogate({ model: trainedModel, x: [parsed.input] }));
+      } catch (err) {
+        predictPromise = Promise.reject(err);
+      }
+      predictPromise.then(
         (response) => {
+          if (seq !== predictSeq) return;
+          predictButton.disabled = false;
           if (response?.success !== true || !Array.isArray(response.predictions)) {
             predictOutput.textContent = response?.error?.message || 'Prediction failed.';
             return;
@@ -230,6 +278,8 @@
             typeof value === 'number' && Number.isFinite(value) ? `y ≈ ${value.toFixed(4)}` : 'Prediction unavailable';
         },
         () => {
+          if (seq !== predictSeq) return;
+          predictButton.disabled = false;
           predictOutput.textContent = 'Prediction failed; check the renderer console.';
         }
       );

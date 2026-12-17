@@ -20,93 +20,320 @@
     <!-- Web Workstation Universal IPC Bridge Polyfill -->
     <script src="ui/browser_ipc_bridge.js"></script>
   </head>
-  <body class="app-shell">
+  <body class="app-shell theme-light">
     <!-- 1. Top Bar Region -->
     <header class="topbar app-header" role="banner">
       <div class="topbar-brand brand-section">
-        <div class="topbar-logo logo-badge"><span class="logo-mark">O</span> OMNIENG</div>
+        <button
+          class="tool-btn"
+          id="btn-toggle-sidebar"
+          title="Toggle Left Engineering Tree &amp; Solvers Panel (Ctrl+B)"
+          aria-label="Toggle Left Engineering Tree &amp; Solvers Panel"
+        >
+          <span class="omni-icon icon-slot" data-omni-icon="hierarchyTree" data-icon-size="16" aria-hidden="true"></span>
+          <span>Tree &amp; Solvers</span>
+        </button>
+        <div class="topbar-logo logo-badge">
+          <span class="logo-mark">O</span> <span class="logo-text">OMNIENG</span>
+        </div>
         <span class="sr-only">Experimental Engineering Workbench</span>
       </div>
 
-      <!-- Segmented Studio Switcher -->
-      <nav class="studio-switcher" role="tablist" aria-label="Engineering Domain Studios">
-        <button
-          class="studio-btn active"
-          data-studio="consumer"
-          role="tab"
-          aria-selected="true"
-          aria-label="Consumer Electronics Studio"
-          title="Consumer Electronics Studio"
-        >
-          <span class="icon-slot" data-omni-icon="studioConsumer" aria-hidden="true"></span>
-          <span class="studio-label">Consumer</span>
-        </button>
-        <button
-          class="studio-btn"
-          data-studio="eda"
-          role="tab"
-          aria-selected="false"
-          aria-label="Semiconductor and EDA Studio"
-          title="Semiconductor & EDA Studio"
-        >
-          <span class="icon-slot" data-omni-icon="studioEda" aria-hidden="true"></span>
-          <span class="studio-label">EDA</span>
-        </button>
-        <button
-          class="studio-btn"
-          data-studio="aerospace"
-          role="tab"
-          aria-selected="false"
-          aria-label="Drone and Aerospace Studio"
-          title="Drone & Aerospace Studio"
-        >
-          <span class="icon-slot" data-omni-icon="studioAerospace" aria-hidden="true"></span>
-          <span class="studio-label">Aero</span>
-        </button>
-        <button
-          class="studio-btn"
-          data-studio="oilgas"
-          role="tab"
-          aria-selected="false"
-          aria-label="Oil and Gas Process Studio"
-          title="Oil & Gas Process Studio"
-        >
-          <span class="icon-slot" data-omni-icon="studioPlant" aria-hidden="true"></span>
-          <span class="studio-label">Plant</span>
-        </button>
-        <button
-          class="studio-btn"
-          data-studio="simulink"
-          role="tab"
-          aria-selected="false"
-          aria-label="Block Diagram and Controls Studio"
-          title="Block Diagram and Controls Studio"
-        >
-          <span class="icon-slot" data-omni-icon="studioSimulink" aria-hidden="true"></span>
-          <span class="studio-label">Controls</span>
-        </button>
-        <button
-          class="studio-btn"
-          data-studio="universal_cad"
-          role="tab"
-          aria-selected="false"
-          aria-label="Parametric CAD Studio"
-          title="Parametric CAD Studio"
-        >
-          <span class="icon-slot" data-omni-icon="studioCad" aria-hidden="true"></span>
-          <span class="studio-label">CAD</span>
-        </button>
-      </nav>
+      <div class="topbar-center">
+        <!-- Workstation Dropdown Menus -->
+        <nav class="topbar-menus ws-menu-bar ws-menubar" role="menubar" aria-label="Workstation Menus">
+          <!-- Insert Solid -->
+          <div class="ws-menu-group" role="none">
+            <button
+              class="ws-menu-trigger tool-btn"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="Insert Solid Primitives"
+            >
+              <span class="omni-icon icon-slot" data-omni-icon="menuInsert" data-icon-size="16" aria-hidden="true"></span>
+              <span>Solid</span>
+              <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span>
+            </button>
+            <div class="ws-menu-dropdown" role="menu">
+              <button class="ws-dropdown-item tool-btn" id="btn-add-box" role="menuitem" title="Box Primitive">
+                <span class="omni-icon icon-slot" data-omni-icon="cube" data-icon-size="16" aria-hidden="true"></span>
+                <span>Box Primitive</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-add-cyl" role="menuitem" title="Cylinder Primitive">
+                <span class="omni-icon icon-slot" data-omni-icon="cadHole" data-icon-size="16" aria-hidden="true"></span>
+                <span>Cylinder Primitive</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-add-sphere" role="menuitem" title="Sphere Primitive">
+                <span class="omni-icon icon-slot" data-omni-icon="dlsOpt" data-icon-size="16" aria-hidden="true"></span>
+                <span>Sphere Primitive</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Features -->
+          <div class="ws-menu-group" role="none">
+            <button
+              class="ws-menu-trigger tool-btn"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="Parametric Features"
+            >
+              <span class="omni-icon icon-slot" data-omni-icon="cadExtrude" data-icon-size="16" aria-hidden="true"></span>
+              <span>Features</span>
+              <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span>
+            </button>
+            <div class="ws-menu-dropdown" role="menu">
+              <button class="ws-dropdown-item tool-btn" id="btn-new-sketch" role="menuitem" title="New 2D Sketch">
+                <span class="omni-icon icon-slot" data-omni-icon="sketcher" data-icon-size="16" aria-hidden="true"></span>
+                <span>New 2D Sketch</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-extrude" role="menuitem" title="Extrude Boss / Base">
+                <span class="omni-icon icon-slot" data-omni-icon="cadExtrude" data-icon-size="16" aria-hidden="true"></span>
+                <span>Extrude</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-revolve" role="menuitem" title="Revolve Around Axis">
+                <span class="omni-icon icon-slot" data-omni-icon="cadRevolve" data-icon-size="16" aria-hidden="true"></span>
+                <span>Revolve</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-loft" role="menuitem" title="Loft Through Profiles">
+                <span class="omni-icon icon-slot" data-omni-icon="cadLoft" data-icon-size="16" aria-hidden="true"></span>
+                <span>Loft</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-sweep" role="menuitem" title="Sweep Profile Along Path">
+                <span class="omni-icon icon-slot" data-omni-icon="cadSweep" data-icon-size="16" aria-hidden="true"></span>
+                <span>Sweep</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-shell" role="menuitem" title="Hollow Shell">
+                <span class="omni-icon icon-slot" data-omni-icon="cadShell" data-icon-size="16" aria-hidden="true"></span>
+                <span>Shell</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-fillet" role="menuitem" title="Fillet Rounding">
+                <span class="omni-icon icon-slot" data-omni-icon="fillet" data-icon-size="16" aria-hidden="true"></span>
+                <span>Fillet</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-chamfer" role="menuitem" title="Chamfer Bevel">
+                <span class="omni-icon icon-slot" data-omni-icon="chamfer" data-icon-size="16" aria-hidden="true"></span>
+                <span>Chamfer</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-boolean" role="menuitem" title="Boolean Operations">
+                <span class="omni-icon icon-slot" data-omni-icon="assembly" data-icon-size="16" aria-hidden="true"></span>
+                <span>Boolean</span>
+              </button>
+              <button
+                class="ws-dropdown-item tool-btn"
+                id="btn-pattern"
+                role="menuitem"
+                title="Linear &amp; Circular Pattern"
+              >
+                <span class="omni-icon icon-slot" data-omni-icon="cadPattern" data-icon-size="16" aria-hidden="true"></span>
+                <span>Pattern</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-Run-CAE" role="menuitem" title="Run Fast CAE Analysis">
+                <span class="omni-icon icon-slot" data-omni-icon="fea" data-icon-size="16" aria-hidden="true"></span>
+                <span>Run CAE</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- View & Shading -->
+          <div class="ws-menu-group" role="none">
+            <button
+              class="ws-menu-trigger tool-btn"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="View &amp; Shading Modes"
+            >
+              <span class="omni-icon icon-slot" data-omni-icon="menuView" data-icon-size="16" aria-hidden="true"></span>
+              <span>View</span>
+              <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span>
+            </button>
+            <div class="ws-menu-dropdown" role="menu">
+              <button
+                class="ws-dropdown-item tool-btn"
+                id="btn-view-shaded"
+                role="menuitem"
+                title="Shaded Solid Geometry"
+              >
+                <span class="omni-icon icon-slot" data-omni-icon="solid" data-icon-size="16" aria-hidden="true"></span>
+                <span>Shaded Solid</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-view-wire" role="menuitem" title="Wireframe Mesh">
+                <span class="omni-icon icon-slot" data-omni-icon="wireframe" data-icon-size="16" aria-hidden="true"></span>
+                <span>Wireframe</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-view-cae" role="menuitem" title="CAE Stress Contour Map">
+                <span class="omni-icon icon-slot" data-omni-icon="fea" data-icon-size="16" aria-hidden="true"></span>
+                <span>CAE Stress Map</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Camera -->
+          <div class="ws-menu-group" role="none">
+            <button
+              class="ws-menu-trigger tool-btn"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="Camera Orientation"
+            >
+              <span class="omni-icon icon-slot" data-omni-icon="navGizmo" data-icon-size="16" aria-hidden="true"></span>
+              <span>Camera</span>
+              <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span>
+            </button>
+            <div class="ws-menu-dropdown" role="menu">
+              <button class="ws-dropdown-item tool-btn" id="btn-cam-iso" role="menuitem" title="Isometric View">
+                <span class="omni-icon icon-slot" data-omni-icon="camIso" data-icon-size="16" aria-hidden="true"></span>
+                <span>Isometric (Iso)</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-cam-top" role="menuitem" title="Top Plan View">
+                <span class="omni-icon icon-slot" data-omni-icon="camTop" data-icon-size="16" aria-hidden="true"></span>
+                <span>Top View</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-cam-front" role="menuitem" title="Front Elevation">
+                <span class="omni-icon icon-slot" data-omni-icon="camFront" data-icon-size="16" aria-hidden="true"></span>
+                <span>Front View</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-cam-right" role="menuitem" title="Right Side View">
+                <span class="omni-icon icon-slot" data-omni-icon="gizmo3d" data-icon-size="16" aria-hidden="true"></span>
+                <span>Right View</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-cam-fit" role="menuitem" title="Fit to Framing">
+                <span class="omni-icon icon-slot" data-omni-icon="maximize" data-icon-size="16" aria-hidden="true"></span>
+                <span>Fit to Frame</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Export -->
+          <div class="ws-menu-group" role="none">
+            <button
+              class="ws-menu-trigger tool-btn"
+              role="menuitem"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="Export Model Geometry"
+            >
+              <span class="omni-icon icon-slot" data-omni-icon="download" data-icon-size="16" aria-hidden="true"></span>
+              <span>Export</span>
+              <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span>
+            </button>
+            <div class="ws-menu-dropdown" role="menu">
+              <button class="ws-dropdown-item tool-btn" id="btn-export-step" role="menuitem" title="Export STEP (.stp)">
+                <span class="omni-icon icon-slot" data-omni-icon="step" data-icon-size="16" aria-hidden="true"></span>
+                <span>Export STEP (.stp)</span>
+              </button>
+              <button class="ws-dropdown-item tool-btn" id="btn-export-stl" role="menuitem" title="Export STL (.stl)">
+                <span class="omni-icon icon-slot" data-omni-icon="download" data-icon-size="16" aria-hidden="true"></span>
+                <span>Export STL (.stl)</span>
+              </button>
+            </div>
+          </div>
+        </nav>
+
+        <!-- Segmented Studio Switcher -->
+        <nav class="studio-switcher segmented-track" role="tablist" aria-label="Engineering Domain Studios">
+          <button
+            class="studio-btn segmented-item active"
+            data-studio="consumer"
+            role="tab"
+            aria-selected="true"
+            aria-label="Consumer Electronics Studio"
+            title="Consumer Electronics Studio"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="studioConsumer" data-icon-size="16" aria-hidden="true"></span>
+            <span class="studio-label">Consumer</span>
+          </button>
+          <button
+            class="studio-btn segmented-item"
+            data-studio="eda"
+            role="tab"
+            aria-selected="false"
+            aria-label="Semiconductor and EDA Studio"
+            title="Semiconductor &amp; EDA Studio"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="studioEda" data-icon-size="16" aria-hidden="true"></span>
+            <span class="studio-label">EDA</span>
+          </button>
+          <button
+            class="studio-btn segmented-item"
+            data-studio="aerospace"
+            role="tab"
+            aria-selected="false"
+            aria-label="Drone and Aerospace Studio"
+            title="Drone &amp; Aerospace Studio"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="studioAerospace" data-icon-size="16" aria-hidden="true"></span>
+            <span class="studio-label">Aero</span>
+          </button>
+          <button
+            class="studio-btn segmented-item"
+            data-studio="oilgas"
+            role="tab"
+            aria-selected="false"
+            aria-label="Oil and Gas Process Studio"
+            title="Oil &amp; Gas Process Studio"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="studioPlant" data-icon-size="16" aria-hidden="true"></span>
+            <span class="studio-label">Plant</span>
+          </button>
+          <button
+            class="studio-btn segmented-item"
+            data-studio="simulink"
+            role="tab"
+            aria-selected="false"
+            aria-label="Block Diagram and Controls Studio"
+            title="Block Diagram and Controls Studio"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="studioSimulink" data-icon-size="16" aria-hidden="true"></span>
+            <span class="studio-label">Controls</span>
+          </button>
+          <button
+            class="studio-btn segmented-item"
+            data-studio="universal_cad"
+            role="tab"
+            aria-selected="false"
+            aria-label="Parametric CAD Studio"
+            title="Parametric CAD Studio"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="studioCad" data-icon-size="16" aria-hidden="true"></span>
+            <span class="studio-label">CAD</span>
+          </button>
+        </nav>
+      </div>
 
       <!-- Topbar Actions -->
       <div class="topbar-actions header-actions" role="toolbar" aria-label="Global Actions">
+        <button
+          class="tool-btn primary"
+          id="btn-launch-pid-studio"
+          title="Open Industrial P&amp;ID Studio (ISO 10628 / ISA-5.1)"
+          aria-label="Open Industrial P&amp;ID Studio (ISO 10628 / ISA-5.1)"
+        >
+          <span class="omni-icon icon-slot" data-omni-icon="piping" data-icon-size="16" aria-hidden="true"></span>
+          <span>P&amp;ID Studio</span>
+        </button>
+
+        <button
+          class="tool-btn"
+          id="btn-theme-toggle"
+          title="Toggle Studio Slate / Daylight Light Theme"
+          aria-label="Toggle Studio Slate / Daylight Light Theme"
+        >
+          <span>Daylight</span>
+          <span class="omni-icon icon-slot" data-omni-icon="themeLight" data-icon-size="16" aria-hidden="true"></span>
+        </button>
+
         <button
           class="btn icon-btn palette-trigger-btn"
           id="btn-open-palette"
           title="Global Command Palette (Ctrl+K)"
           aria-label="Global Command Palette (Ctrl+K)"
         >
-          <span class="icon-slot" data-omni-icon="search" aria-hidden="true"></span>
+          <span class="omni-icon icon-slot" data-omni-icon="search" data-icon-size="16" aria-hidden="true"></span>
           <span class="shortcut-hint">Ctrl+K</span>
         </button>
         <button
@@ -115,7 +342,7 @@
           title="Toggle High-Contrast Workstation Theme"
           aria-label="Toggle High-Contrast Workstation Theme"
         >
-          <span id="theme-icon" class="icon-slot" data-omni-icon="themeDark" aria-hidden="true"></span>
+          <span id="theme-icon" class="omni-icon icon-slot" data-omni-icon="themeDark" data-icon-size="16" aria-hidden="true"></span>
         </button>
         <div class="tier-badge" id="tier-badge" role="status" aria-label="Workstation Security Tier">
           <span class="tier-dot" aria-hidden="true"></span>
@@ -154,44 +381,46 @@
 
       <!-- Render Styles -->
       <div class="toolbar-group ribbon-group" role="group" aria-label="Render Style">
-        <button
-          class="btn ribbon-btn active"
-          id="ribbon-btn-shaded"
-          title="Shaded Solid Geometry"
-          aria-label="Shaded Solid Geometry"
-        >
-          <span class="icon-slot" data-omni-icon="solid" aria-hidden="true"></span> Solid
-        </button>
-        <button
-          class="btn ribbon-btn"
-          id="ribbon-btn-wire"
-          title="Wireframe Mesh Overlay"
-          aria-label="Wireframe Mesh Overlay"
-        >
-          <span class="icon-slot" data-omni-icon="wireframe" aria-hidden="true"></span> Wire
-        </button>
-        <button
-          class="btn ribbon-btn"
-          id="ribbon-btn-xray"
-          title="Transparent Internal X-Ray"
-          aria-label="Transparent Internal X-Ray"
-        >
-          <span class="icon-slot" data-omni-icon="xray" aria-hidden="true"></span> X-Ray
-        </button>
-        <button
-          class="btn ribbon-btn"
-          id="ribbon-btn-fea"
-          title="Illustrative Stress Color Map (No Solver Result)"
-          aria-label="Illustrative Stress Color Map (No Solver Result)"
-        >
-          <span class="icon-slot" data-omni-icon="fea" aria-hidden="true"></span> Stress Map
-        </button>
+        <div class="segmented-track ribbon-render-track" role="group" aria-label="Render Mode">
+          <button
+            class="btn ribbon-btn segmented-item active"
+            id="ribbon-btn-shaded"
+            title="Shaded Solid Geometry"
+            aria-label="Shaded Solid Geometry"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="solid" data-icon-size="14" aria-hidden="true"></span> Solid
+          </button>
+          <button
+            class="btn ribbon-btn segmented-item"
+            id="ribbon-btn-wire"
+            title="Wireframe Mesh Overlay"
+            aria-label="Wireframe Mesh Overlay"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="wireframe" data-icon-size="14" aria-hidden="true"></span> Wire
+          </button>
+          <button
+            class="btn ribbon-btn segmented-item"
+            id="ribbon-btn-xray"
+            title="Transparent Internal X-Ray"
+            aria-label="Transparent Internal X-Ray"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="xray" data-icon-size="14" aria-hidden="true"></span> X-Ray
+          </button>
+          <button
+            class="btn ribbon-btn segmented-item"
+            id="ribbon-btn-fea"
+            title="Illustrative Stress Color Map (No Solver Result)"
+            aria-label="Illustrative Stress Color Map (No Solver Result)"
+          >
+            <span class="omni-icon icon-slot" data-omni-icon="fea" data-icon-size="14" aria-hidden="true"></span> Stress Map
+          </button>
+        </div>
         <select
           class="ribbon-select"
           id="ribbon-fea-colormap"
           title="Select FEA Stress Colormap"
           aria-label="Select FEA Stress Colormap"
-          style="margin-left: 4px; height: 26px;"
+          style="margin-left: 4px; height: 26px"
         >
           <option value="turbo" selected>Turbo</option>
           <option value="viridis">Viridis</option>
@@ -265,7 +494,7 @@
           data-studio-cat="common"
           title="Toggle 4-View Engineering Quad Layout"
         >
-          <span class="icon-slot" data-omni-icon="assembly" aria-hidden="true"></span> Quad
+          <span class="icon-slot" data-omni-icon="designSystem" aria-hidden="true"></span> Quad
         </button>
       </div>
 
@@ -357,10 +586,11 @@
           <span class="icon-slot" data-omni-icon="designSystem"></span> Fig 1.0
         </button>
         <button class="btn ribbon-btn" id="btn-storytelling-play" title="Play Cinematic Breakdown Tour">
-          <span class="icon-slot" data-omni-icon="play"></span> Tour
+          <span class="icon-slot" data-omni-icon="playTour"></span> Tour
         </button>
         <button class="btn ribbon-btn" id="btn-storytelling-next" title="Next Breakdown Stage">
-          <span class="icon-slot" data-omni-icon="camReset"></span> Stage ▹
+          <span class="icon-slot" data-omni-icon="camReset"></span> Stage
+          <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronRight" data-icon-size="12" aria-hidden="true"></span>
         </button>
       </div>
 
@@ -374,12 +604,14 @@
           popovertarget="tools-menu"
           title="Specialist Engineering & Domain Tools"
         >
-          <span class="icon-slot" data-omni-icon="gear"></span>
-          <span>Tools ▾</span>
+          <span class="omni-icon icon-slot" data-omni-icon="gear" data-icon-size="14" aria-hidden="true"></span>
+          <span>Tools</span>
+          <span class="omni-icon icon-slot ws-caret" data-omni-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span>
         </button>
         <select
           class="ribbon-select"
           id="ribbon-user-level"
+          aria-label="Experience level"
           data-studio-cat="common"
           title="Adaptive User Experience Level"
           style="height: 24px; font-size: 10px"
@@ -569,30 +801,65 @@
 
     <!-- 3. Activity Rail -->
     <aside class="activity-rail" role="navigation" aria-label="Activity Rail">
-      <button class="icon-btn active" id="rail-btn-samples" title="Example Templates (Alt+1)">
-        <span class="icon-slot" data-omni-icon="studioConsumer"></span>
+      <button class="icon-btn rail-btn active" id="rail-btn-samples" title="Example Templates (Alt+1)" aria-label="Example Templates">
+        <span class="omni-icon icon-slot" data-omni-icon="cadPattern" data-icon-size="18" aria-hidden="true"></span>
       </button>
-      <button class="icon-btn" id="rail-btn-tree" title="Parametric Feature Tree (Alt+2)">
-        <span class="icon-slot" data-omni-icon="assembly"></span>
+      <button class="icon-btn rail-btn" id="rail-btn-tree" title="Parametric Feature Tree (Alt+2)" aria-label="Parametric Feature Tree">
+        <span class="omni-icon icon-slot" data-omni-icon="tree" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <div class="activity-rail-separator"></div>
+      <button class="icon-btn rail-btn" id="act-model" title="3D Solid Modeling & CAD (Alt+3)" aria-label="3D Solid Modeling &amp; CAD">
+        <span class="omni-icon icon-slot" data-omni-icon="cube" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-sketch" title="2D Parametric Constraint Sketcher" aria-label="2D Parametric Constraint Sketcher">
+        <span class="omni-icon icon-slot" data-omni-icon="sketcher" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-assembly" title="Multi-body Assembly Mates" aria-label="Multi-body Assembly Mates">
+        <span class="omni-icon icon-slot" data-omni-icon="assembly" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-cae" title="FEA Structural & Thermal Simulation" aria-label="FEA Structural &amp; Thermal Simulation">
+        <span class="omni-icon icon-slot" data-omni-icon="mesher" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-cam" title="CNC Machining & G-Code CAM" aria-label="CNC Machining &amp; G-Code CAM">
+        <span class="omni-icon icon-slot" data-omni-icon="camGcode" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-drawing" title="2D Engineering Drawings & Drafting" aria-label="2D Engineering Drawings &amp; Drafting">
+        <span class="omni-icon icon-slot" data-omni-icon="drawing2d" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-System" title="Control Systems & Block Diagrams" aria-label="Control Systems &amp; Block Diagrams">
+        <span class="omni-icon icon-slot" data-omni-icon="simulink" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-Flight" title="Aerospace Flight Dynamics & Propulsion" aria-label="Aerospace Flight Dynamics &amp; Propulsion">
+        <span class="omni-icon icon-slot" data-omni-icon="rocket" data-icon-size="18" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn rail-btn" id="act-Plant" title="Process Engineering & P&ID Studio" aria-label="Process Engineering &amp; P&amp;ID Studio">
+        <span class="omni-icon icon-slot" data-omni-icon="flowsheet" data-icon-size="18" aria-hidden="true"></span>
       </button>
       <div class="activity-rail-bottom">
-        <button class="icon-btn" id="rail-btn-toggle-left" title="Toggle Left Sidebar (Ctrl+B)">
-          <span class="icon-slot" data-omni-icon="stepBackward"></span>
+        <button class="icon-btn rail-btn" id="rail-btn-toggle-left" title="Toggle Left Sidebar (Ctrl+B)" aria-label="Toggle Left Sidebar">
+          <span class="omni-icon icon-slot" data-omni-icon="splitDock" data-icon-size="18" aria-hidden="true"></span>
         </button>
-        <button class="icon-btn" id="rail-btn-toggle-right" title="Toggle Properties Inspector (Ctrl+I)">
-          <span class="icon-slot" data-omni-icon="gear"></span>
+        <button class="icon-btn rail-btn" id="rail-btn-toggle-right" title="Toggle Properties Inspector (Ctrl+I)" aria-label="Toggle Properties Inspector">
+          <span class="omni-icon icon-slot" data-omni-icon="inspectorSliders" data-icon-size="18" aria-hidden="true"></span>
         </button>
       </div>
     </aside>
 
     <!-- 4. Left Sidebar -->
-    <aside class="left-sidebar" id="left-sidebar">
+    <aside class="left-sidebar sidebar" id="left-sidebar">
       <div class="sidebar-tab-header">
         <div class="sidebar-tab active" id="tab-samples">Sample Catalog</div>
         <div class="sidebar-tab" id="tab-tree">Feature Tree</div>
+        <button type="button" id="btn-close-left-sidebar" class="icon-btn sidebar-close-btn" title="Hide panel (Ctrl+B)" aria-label="Hide left panel">
+          <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+        </button>
       </div>
       <div class="sidebar-content" id="sidebar-samples-content">
         <div class="section-label">Synthetic Example Templates</div>
+        <div class="catalog-view-toggle" role="group" aria-label="Template list view">
+          <button type="button" id="catalog-view-cards" class="catalog-view-btn" aria-pressed="false">Cards</button>
+          <button type="button" id="catalog-view-compact" class="catalog-view-btn" aria-pressed="true">Compact</button>
+        </div>
         <div id="sample-list-container"></div>
       </div>
       <div class="sidebar-content" id="sidebar-tree-content" style="display: none">
@@ -601,6 +868,8 @@
       </div>
     </aside>
 
+    <div id="splitter-left" class="dock-splitter dock-splitter-vertical" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize left panel" title="Drag to resize panel"></div>
+
     <!-- 5. Center Stage -->
     <main class="stage center-viewport" id="center-stage">
       <!-- Row 1: Workspace Document Tab Bar -->
@@ -608,42 +877,24 @@
         <div class="workspace-tabs-list" id="workspace-tabs-list">
           <div class="workspace-tab active" data-doc-id="doc-main-cad">
             <span class="doc-icon icon-slot" data-omni-icon="studioCad"></span>
-            <span class="doc-title">Main_Assembly.omni</span>
-            <span class="doc-badge">CAD</span>
-            <span class="doc-close-btn">&times;</span>
-          </div>
-          <div class="workspace-tab" data-doc-id="doc-optics">
-            <span class="doc-icon icon-slot" data-omni-icon="optics"></span>
-            <span class="doc-title">Doublet_Lens.zmx</span>
-            <span class="doc-badge">Optics</span>
-            <span class="doc-close-btn">&times;</span>
-          </div>
-          <div class="workspace-tab" data-doc-id="doc-power-pdn">
-            <span class="doc-icon icon-slot" data-omni-icon="bolt"></span>
-            <span class="doc-title">Power_Grid_PDN.cir</span>
-            <span class="doc-badge">EDA</span>
-            <span class="doc-close-btn">&times;</span>
-          </div>
-          <div class="workspace-tab" data-doc-id="doc-asme-vessel">
-            <span class="doc-icon icon-slot" data-omni-icon="asme"></span>
-            <span class="doc-title">Pressure_Vessel_Example.omni</span>
-            <span class="doc-badge">Illustrative</span>
+            <span class="doc-title">Untitled_Workspace.omni</span>
+            <span class="doc-badge">Blank</span>
             <span class="doc-close-btn">&times;</span>
           </div>
         </div>
-        <button class="workspace-new-tab-btn" id="btn-new-doc-tab" title="Create New Document Tab">+</button>
+        <button type="button" class="workspace-new-tab-btn" id="btn-new-doc-tab" title="Create New Document Tab" aria-label="Create New Document Tab">+</button>
       </div>
 
       <!-- Row 2: Stage Mode Bar & Solvers Progress -->
       <div class="stage-mode-bar" id="viewport-toolbar">
-        <div class="viewport-mode-tabs" role="tablist" aria-label="Active Canvas Mode">
-          <button class="v-mode-btn active" id="btn-view-3d">3D CAD / CAE</button>
-          <button class="v-mode-btn" id="btn-view-diagram">Block Diagram</button>
-          <button class="v-mode-btn" id="btn-view-eda">IC / EDA</button>
-          <button class="v-mode-btn" id="btn-view-pcb">PCB</button>
-          <button class="v-mode-btn" id="btn-view-pid" title="Process & Instrumentation Diagram (P&ID)">P&ID</button>
-          <button class="v-mode-btn" id="btn-view-vle">VLE</button>
-          <button class="v-mode-btn" id="btn-view-tray">Column Profile</button>
+        <div class="viewport-mode-tabs segmented-track" role="tablist" aria-label="Active Canvas Mode">
+          <button class="v-mode-btn segmented-item active" id="btn-view-3d">3D CAD / CAE</button>
+          <button class="v-mode-btn segmented-item" id="btn-view-diagram">Block Diagram</button>
+          <button class="v-mode-btn segmented-item" id="btn-view-eda">IC / EDA</button>
+          <button class="v-mode-btn segmented-item" id="btn-view-pcb">PCB</button>
+          <button class="v-mode-btn segmented-item" id="btn-view-pid" title="Process & Instrumentation Diagram (P&ID)">P&ID</button>
+          <button class="v-mode-btn segmented-item" id="btn-view-vle">VLE</button>
+          <button class="v-mode-btn segmented-item" id="btn-view-tray">Column Profile</button>
         </div>
 
         <!-- Global Solver Asynchronous Progress Bar -->
@@ -658,7 +909,9 @@
             </div>
             <div class="solver-progress-right">
               <span class="solver-progress-pct" id="solver-progress-pct">0%</span>
-              <button class="solver-progress-cancel" id="btn-cancel-solver" title="Cancel Solver Run">&times;</button>
+              <button class="solver-progress-cancel" id="btn-cancel-solver" title="Cancel Solver Run" aria-label="Cancel Solver Run">
+                <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="12" aria-hidden="true"></span>
+              </button>
             </div>
           </div>
         </div>
@@ -680,6 +933,90 @@
         <canvas id="diagram-canvas"></canvas>
         <!-- 2D EDA & P&ID Canvas -->
         <canvas id="eda-canvas"></canvas>
+        <!-- Inline P&ID stage (studio root is reparented here in PID view) -->
+        <div id="pid-stage-host" hidden></div>
+        <!-- Start workspace overlay (shown on clean boot / New Project) -->
+        <div id="start-workspace-overlay" hidden>
+          <div class="start-workspace-card" role="dialog" aria-labelledby="start-workspace-title">
+            <div class="start-card-header">
+              <div class="start-card-header-main">
+                <div class="start-brand-mark">
+                  <span class="logo-mark" aria-hidden="true">O</span>
+                  <span class="logo-text">OMNIENG</span>
+                </div>
+                <h2 id="start-workspace-title" class="start-workspace-heading">New Engineering Workspace</h2>
+                <p class="start-workspace-subtext">Start from a blank canvas or open an existing project.</p>
+              </div>
+              <button
+                type="button"
+                class="start-dismiss-btn"
+                id="start-btn-dismiss"
+                title="Dismiss launcher"
+                aria-label="Dismiss launcher"
+              >
+                &times;
+              </button>
+            </div>
+
+            <button type="button" class="start-hero-card" id="start-btn-new-pid">
+              <span class="start-hero-icon icon-slot" data-omni-icon="draftingSheet" data-icon-size="24" aria-hidden="true"></span>
+              <span class="start-hero-body">
+                <span class="start-hero-title-row">
+                  <span class="start-hero-title">New Blank P&amp;ID White Sheet</span>
+                  <span class="start-hero-badge">ISO A1 &middot; 841&times;594 mm &middot; ISA-5.1</span>
+                </span>
+                <span class="start-hero-desc">
+                  Pure white CAD drafting sheet with symbol library, orthogonal piping &amp; title block
+                </span>
+              </span>
+            </button>
+
+            <div class="start-domain-grid">
+              <button type="button" class="start-domain-card" id="start-btn-new-cad">
+                <span class="start-domain-icon icon-slot" data-omni-icon="studioCad" data-icon-size="20" aria-hidden="true"></span>
+                <span class="start-domain-body">
+                  <span class="start-domain-title">3D Parametric CAD</span>
+                  <span class="start-domain-desc">Empty solid modeling canvas</span>
+                </span>
+              </button>
+              <button type="button" class="start-domain-card" id="start-btn-new-flowsheet">
+                <span class="start-domain-icon icon-slot" data-omni-icon="flowsheet" data-icon-size="20" aria-hidden="true"></span>
+                <span class="start-domain-body">
+                  <span class="start-domain-title">Process Flowsheet (PFD)</span>
+                  <span class="start-domain-desc">Stream &amp; unit operation solver</span>
+                </span>
+              </button>
+              <button type="button" class="start-domain-card" id="start-btn-new-controls">
+                <span class="start-domain-icon icon-slot" data-omni-icon="studioSimulink" data-icon-size="20" aria-hidden="true"></span>
+                <span class="start-domain-body">
+                  <span class="start-domain-title">Controls Diagram</span>
+                  <span class="start-domain-desc">Signal block workspace</span>
+                </span>
+              </button>
+              <button type="button" class="start-domain-card" id="start-btn-new-eda">
+                <span class="start-domain-icon icon-slot" data-omni-icon="studioEda" data-icon-size="20" aria-hidden="true"></span>
+                <span class="start-domain-body">
+                  <span class="start-domain-title">EDA / Silicon RTL</span>
+                  <span class="start-domain-desc">Blank Verilog &amp; layout</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="start-footer-bar">
+              <button type="button" class="start-footer-btn" id="start-btn-open-project">
+                <span class="omni-icon icon-slot" data-omni-icon="menuFolder" data-icon-size="16" aria-hidden="true"></span>
+                <span>Open Project (.omni / .pid.json)</span>
+              </button>
+              <button type="button" class="start-footer-link" id="start-btn-browse-templates">
+                Reference Templates (Optional)
+              </button>
+            </div>
+
+            <p class="start-workspace-note">
+              Experimental engineering workbench &middot; verify all inputs and outputs
+            </p>
+          </div>
+        </div>
 
         <!-- Overlay Layer -->
         <div class="overlay-layer">
@@ -688,6 +1025,7 @@
             <div class="anatomy-card-header">
               <span class="anatomy-fig-badge">FIG 1.0</span>
               <span class="anatomy-fig-title" id="anatomy-fig-title">ILLUSTRATIVE ELECTRO-MECHANICAL ASSEMBLY</span>
+              <button type="button" id="btn-close-anatomy-card" class="modal-close-btn" aria-label="Close anatomy card" title="Close (click Fig 1.0 again or Esc)"><span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
             </div>
             <div class="anatomy-card-meta-topright">
               <span class="anatomy-live-dot"></span>
@@ -732,14 +1070,14 @@
           <!-- Transient experimental impact estimate playback -->
           <div class="transient-playback-bar" id="transient-playback-bar" style="display: none">
             <div class="playback-controls">
-              <button class="playback-btn" id="btn-transient-reset" title="Reset estimate to t=0">
-                <span class="icon-slot" data-omni-icon="stepBackward"></span>
+              <button type="button" class="playback-btn" id="btn-transient-reset" title="Reset estimate to t=0" aria-label="Reset estimate to t=0">
+                <span class="icon-slot" data-omni-icon="stepBackward" aria-hidden="true"></span>
               </button>
-              <button class="playback-btn" id="btn-transient-play" title="Play experimental estimate">
-                <span class="icon-slot" data-omni-icon="play"></span>
+              <button type="button" class="playback-btn" id="btn-transient-play" title="Play experimental estimate" aria-label="Play experimental estimate">
+                <span class="icon-slot" data-omni-icon="play" aria-hidden="true"></span>
               </button>
-              <button class="playback-btn" id="btn-transient-pause" title="Pause estimate">
-                <span class="icon-slot" data-omni-icon="pause"></span>
+              <button type="button" class="playback-btn" id="btn-transient-pause" title="Pause estimate" aria-label="Pause estimate">
+                <span class="icon-slot" data-omni-icon="pause" aria-hidden="true"></span>
               </button>
             </div>
             <div class="playback-timeline">
@@ -747,6 +1085,7 @@
               <input
                 type="range"
                 id="transient-time-slider"
+                aria-label="Transient frame scrubber"
                 class="transient-slider"
                 min="0"
                 max="49"
@@ -885,7 +1224,7 @@
       </section>
 
       <!-- Row 4: Bottom OmniAI Co-Pilot Panel -->
-      <footer class="ai-copilot-panel" id="ai-copilot-dock">
+      <footer class="ai-copilot-panel collapsed" id="ai-copilot-dock">
         <div class="ai-header">
           <div class="ai-title">
             <span class="icon-slot" data-omni-icon="aiRobot"></span>
@@ -893,8 +1232,8 @@
           </div>
           <div class="ai-header-controls">
             <span style="font-size: 10px; color: var(--fg-3)">Dual Manual/AI Mode</span>
-            <button class="dock-toggle-btn" id="btn-toggle-ai-dock" title="Toggle Co-Pilot Dock (Ctrl+J)">
-              <span class="icon-slot" data-omni-icon="chevronDown"></span>
+            <button type="button" class="dock-toggle-btn" id="btn-toggle-ai-dock" title="Toggle Co-Pilot Dock (Ctrl+J)" aria-label="Toggle Co-Pilot Dock">
+              <span class="icon-slot" data-omni-icon="chevronDown" aria-hidden="true"></span>
               <span class="shortcut-tag">Ctrl+J</span>
             </button>
           </div>
@@ -941,11 +1280,14 @@
             type="text"
             class="ai-prompt-input"
             id="ai-input"
+            aria-label="AI prompt"
             placeholder="Enter a keyword for an experimental example route..."
           />
           <button class="ai-send-btn" id="ai-send-btn">Execute Action</button>
         </div>
       </footer>
+
+      <div id="splitter-diag" class="dock-splitter dock-splitter-horizontal" tabindex="0" role="separator" aria-orientation="horizontal" aria-label="Resize diagnostics panel" title="Drag to resize diagnostics"></div>
 
       <!-- Row 5: Collapsible Multi-Tab Diagnostics Console (Stage 2) -->
       <section class="diagnostics-console" id="diagnostics-console" aria-label="Engineering Diagnostics Console">
@@ -1003,6 +1345,8 @@
       </section>
     </main>
 
+    <div id="splitter-right" class="dock-splitter dock-splitter-vertical" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize right panel" title="Drag to resize panel"></div>
+
     <!-- 6. Right Inspector -->
     <aside class="right-inspector" id="right-inspector">
       <div class="inspector-header">
@@ -1028,6 +1372,9 @@
             <span id="inspector-studio-title">Consumer Electronics Studio</span>
           </button>
         </div>
+        <button type="button" id="btn-close-right-inspector" class="icon-btn sidebar-close-btn" title="Hide panel (Ctrl+I)" aria-label="Hide right panel">
+          <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+        </button>
       </div>
 
       <!-- Tab 1: Live Interactive Object Property Grid -->
@@ -1067,7 +1414,7 @@
         >
           <span id="stenographer-ledger-state">Audit: checking</span>
         </span>
-        <span style="font-size: 10px; color: var(--fg-3)">Render FPS: unavailable</span>
+        <span id="status-fps" style="font-size: 10px; color: var(--fg-3)">Render FPS: unavailable</span>
         <span style="font-size: 10px; color: var(--fg-3)"
           >Precision: <span style="color: var(--accent); font-family: var(--font-mono)">IEEE 754 Float64</span></span
         >
@@ -1105,7 +1452,7 @@
             title="Cancel current compute job"
             style="
               padding: 1px 6px;
-              font-size: 9px;
+              font-size: 10px;
               border-radius: 3px;
               background: var(--surface-3);
               border: 1px solid var(--line);
@@ -1118,6 +1465,16 @@
         </div>
       </div>
       <div class="status-bar-right">
+        <span
+          role="button"
+          tabindex="0"
+          class="status-pill-action"
+          id="btn-open-ai-dock"
+          title="Toggle OmniAI Co-Pilot Dock (Ctrl+J)"
+          aria-controls="ai-copilot-dock"
+        >
+          OmniAI
+        </span>
         <label
           for="status-keymap-selector"
           style="font-size: 10px; color: var(--fg-3); display: flex; align-items: center; gap: 4px"
@@ -1146,7 +1503,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="verilog"></span> Experimental Verilog Subset Inspector
           </div>
-          <button class="modal-close-btn" id="btn-close-verilog">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-verilog" aria-label="Close Experimental Verilog Subset Inspector">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body">
           <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px">
@@ -1156,6 +1515,7 @@
           <textarea
             class="code-editor-textarea"
             id="verilog-source-input"
+            aria-label="Verilog source"
             placeholder="Paste a Verilog module here. Example supported form: assign y = a & b;"
           ></textarea>
 
@@ -1179,7 +1539,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="cloudHpc"></span> Compute Provider Status
           </div>
-          <button class="modal-close-btn" id="btn-close-hpc">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-hpc" aria-label="Close Compute Provider Status">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body">
           <div class="telemetry-card" style="margin-top: 0">
@@ -1193,18 +1555,20 @@
           <div class="cluster-grid" id="hpc-nodes-grid">No scheduler telemetry is available.</div>
 
           <div
+            class="modal-surface-box"
             style="
               margin-top: 14px;
               border: 1px solid var(--border-color);
               border-radius: 8px;
               padding: 12px;
-              background: rgba(15, 23, 42, 0.5);
+              background: var(--surface-2);
             "
           >
             <div class="telemetry-label" style="margin-bottom: 8px">Job request</div>
             <div style="display: grid; grid-template-columns: 1fr 130px; gap: 8px">
               <input
                 id="hpc-job-type-input"
+                aria-label="Job type (provider-defined)"
                 placeholder="Job type (provider-defined)"
                 autocomplete="off"
                 spellcheck="false"
@@ -1212,13 +1576,14 @@
                   padding: 6px 8px;
                   border-radius: 6px;
                   border: 1px solid var(--border-color);
-                  background: rgba(15, 23, 42, 0.8);
+                  background: var(--input-bg, var(--surface-0));
                   color: var(--text-main);
                   font-size: 12px;
                 "
               />
               <input
                 id="hpc-job-ranks-input"
+                aria-label="Ranks"
                 type="number"
                 min="1"
                 step="1"
@@ -1228,7 +1593,7 @@
                   padding: 6px 8px;
                   border-radius: 6px;
                   border: 1px solid var(--border-color);
-                  background: rgba(15, 23, 42, 0.8);
+                  background: var(--input-bg, var(--surface-0));
                   color: var(--text-main);
                   font-size: 12px;
                 "
@@ -1236,6 +1601,7 @@
             </div>
             <textarea
               id="hpc-job-params-input"
+              aria-label="Parameter object as JSON"
               placeholder='Parameter object as JSON, e.g. {"mesh":"wing_v3.h5","solver":"rans"}'
               rows="3"
               spellcheck="false"
@@ -1245,7 +1611,7 @@
                 padding: 6px 8px;
                 border-radius: 6px;
                 border: 1px solid var(--border-color);
-                background: rgba(15, 23, 42, 0.8);
+                background: var(--input-bg, var(--surface-0));
                 color: var(--text-main);
                 font-size: 11px;
                 font-family: monospace;
@@ -1283,14 +1649,16 @@
             <button class="ribbon-btn" id="btn-print-report">
               <span class="icon-slot" data-omni-icon="printer"></span> Print / PDF
             </button>
-            <button class="modal-close-btn" id="btn-close-report">&times;</button>
+            <button type="button" class="modal-close-btn" id="btn-close-report" aria-label="Close Engineering Evidence Report">
+              <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+            </button>
           </div>
         </div>
         <div class="modal-body" style="padding: 0">
           <iframe
             id="report-iframe"
             sandbox=""
-            style="width: 100%; height: 100%; border: none; background: #0b0f19"
+            style="width: 100%; height: 100%; border: none; background: #ffffff"
           ></iframe>
         </div>
       </div>
@@ -1303,12 +1671,19 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="bode"></span> Experimental Bode Frequency Response Example
           </div>
-          <button class="modal-close-btn" id="btn-close-bode">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-bode" aria-label="Close Experimental Bode Frequency Response">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body">
-          <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 12px">
+          <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap">
             <label style="font-size: 11px; color: var(--text-muted)">Transfer Function Preset:</label>
-            <select id="bode-preset-select" class="ribbon-select" style="padding: 4px 8px; font-size: 11px">
+            <select
+              id="bode-preset-select"
+              aria-label="Bode preset"
+              class="ribbon-select"
+              style="padding: 4px 8px; font-size: 11px; width: auto; flex: 1; min-width: 180px"
+            >
               <option value="synthetic_second_order">Synthetic second-order example (unvalidated)</option>
               <option value="synthetic_actuator">Synthetic actuator example (unvalidated)</option>
               <option value="synthetic_first_order">Synthetic first-order lag (unvalidated)</option>
@@ -1325,7 +1700,7 @@
           <div
             id="bode-plot-svg-container"
             style="
-              background: #060911;
+              background: var(--surface-0);
               border: 1px solid var(--border-color);
               border-radius: 6px;
               padding: 10px;
@@ -1350,7 +1725,9 @@
             <span class="icon-slot" data-omni-icon="optics"></span> Experimental Optical Analysis — Supply a
             Prescription
           </div>
-          <button class="modal-close-btn" id="btn-close-optical-inspector">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-optical-inspector" aria-label="Close Experimental Optical Analysis">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="optical-inspector-body">
           <!-- Rendered by OpticalInspectorUI -->
@@ -1365,7 +1742,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="oscilloscope"></span> Experimental SPICE Waveform Viewer
           </div>
-          <button class="modal-close-btn" id="btn-close-spice-oscilloscope">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-spice-oscilloscope" aria-label="Close Experimental SPICE Waveform Viewer">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="spice-oscilloscope-body">
           <!-- Rendered by SpiceOscilloscopeUI -->
@@ -1380,7 +1759,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="flowsheet"></span> Experimental Cyclic Process Flowsheet Example
           </div>
-          <button class="modal-close-btn" id="btn-close-flowsheet-pfd">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-flowsheet-pfd" aria-label="Close Experimental Cyclic Process Flowsheet">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="flowsheet-pfd-body">
           <!-- Rendered by FlowsheetPfdUI -->
@@ -1393,9 +1774,11 @@
       <div class="modal-card" style="width: 1040px; max-height: 92vh">
         <div class="modal-header">
           <div class="modal-title">
-            <span class="icon-slot" data-omni-icon="piping"></span> P&ID Studio — Oil &amp; Gas
+            <span class="icon-slot" data-omni-icon="piping"></span> P&amp;ID Studio — Process &amp; Power Plant (ISA-5.1)
           </div>
-          <button class="modal-close-btn" id="btn-close-pid-studio">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-pid-studio" aria-label="Close P&amp;ID Studio">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="pid-studio-body">
           <!-- Rendered by PIDStudioUI -->
@@ -1411,7 +1794,9 @@
             <span class="icon-slot" data-omni-icon="wizards"></span> Universal Guided Design Wizards (Apprentice to
             Master)
           </div>
-          <button class="modal-close-btn" id="btn-close-design-wizards">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-design-wizards" aria-label="Close Universal Guided Design Wizards">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="design-wizards-body">
           <!-- Rendered dynamically by App -->
@@ -1427,12 +1812,14 @@
             <span class="icon-slot" data-omni-icon="drawing2d"></span> Experimental 2D Drafting &amp; Geometric
             Tolerance Sheet
           </div>
-          <button class="modal-close-btn" id="btn-close-drafting-sheet">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-drafting-sheet" aria-label="Close Experimental 2D Drafting Sheet">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div
           class="modal-body"
           id="drafting-sheet-body"
-          style="padding: 15px; overflow-y: auto; text-align: center; background: #020617"
+          style="padding: 15px; overflow-y: auto; text-align: center; background: var(--surface-0)"
         >
           <!-- Rendered dynamically by App -->
         </div>
@@ -1446,7 +1833,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="sketcher"></span> Experimental Variational Geometry Sketcher
           </div>
-          <button class="modal-close-btn" id="btn-close-variational-sketcher">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-variational-sketcher" aria-label="Close Experimental Variational Geometry Sketcher">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="variational-sketcher-body" style="padding: 16px">
           <div
@@ -1461,7 +1850,7 @@
           >
             <div style="display: flex; gap: 8px; align-items: center">
               <label style="font-size: 11px; color: var(--text-muted)">Parametric Preset:</label>
-              <select id="sketcher-preset-select" class="ribbon-select" style="padding: 4px 8px; font-size: 11px">
+              <select id="sketcher-preset-select" aria-label="Sketcher preset" class="ribbon-select" style="padding: 4px 8px; font-size: 11px">
                 <option value="quad_constrained">Constrained Rectangle (H, V, Length=40, Height=30)</option>
                 <option value="triplet_triangle">Right Triangle with Hypotenuse Distance</option>
                 <option value="tangent_arc">Tangent Arc & Line Intersection</option>
@@ -1495,7 +1884,7 @@
               id="canvas-variational-sketcher"
               width="860"
               height="420"
-              style="display: block; cursor: crosshair"
+              style="display: block; max-width: 100%; height: auto; cursor: crosshair"
             ></canvas>
             <div
               style="
@@ -1517,22 +1906,28 @@
           </div>
           <div
             id="sketcher-telemetry"
+            class="modal-surface-box"
             style="
               margin-top: 12px;
               display: flex;
+              flex-wrap: wrap;
+              gap: 10px;
               justify-content: space-between;
               font-size: 11px;
               color: var(--text-muted);
               font-family: monospace;
               padding: 8px 12px;
-              background: rgba(15, 23, 42, 0.6);
+              background: var(--surface-2);
               border-radius: 6px;
               border: 1px solid var(--border-color);
             "
           >
-            <span>Residual Norm: <strong id="sketcher-residual" style="color: #38bdf8">—</strong></span>
-            <span>Iterations: <strong id="sketcher-iterations" style="color: #4ade80">—</strong></span>
-            <span>Degrees of Freedom: <strong id="sketcher-dof" style="color: #a78bfa">—</strong></span>
+            <span>Residual Norm: <strong id="sketcher-residual" style="color: var(--accent-cyan)">—</strong></span>
+            <span>Iterations: <strong id="sketcher-iterations" style="color: var(--ok)">—</strong></span>
+            <span
+              >Degrees of Freedom:
+              <strong id="sketcher-dof" style="color: var(--accent-indigo, #6366f1)">—</strong></span
+            >
             <span>Status: <strong style="color: var(--warn)">Experimental</strong></span>
           </div>
         </div>
@@ -1546,19 +1941,29 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="autoHeal"></span> Experimental Polygon Geometry Repair Example
           </div>
-          <button class="modal-close-btn" id="btn-close-topological-healer">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-topological-healer" aria-label="Close Experimental Polygon Geometry Repair">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="topological-healer-body" style="padding: 18px">
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px">
+          <div
+            style="
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+              gap: 16px;
+              margin-bottom: 16px;
+            "
+          >
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 border: 1px solid var(--border-color);
                 border-radius: 8px;
                 padding: 14px;
               "
             >
-              <div style="font-size: 12px; font-weight: 600; color: #f87171; margin-bottom: 8px">
+              <div style="font-size: 12px; font-weight: 600; color: var(--err); margin-bottom: 8px">
                 Dirty Model Topology Inspection
               </div>
               <table
@@ -1567,47 +1972,51 @@
               >
                 <tr>
                   <td style="padding: 4px 0">Non-Manifold Edges:</td>
-                  <td id="healer-nonmanifold-count" style="text-align: right; color: #f87171; font-weight: 600">
+                  <td id="healer-nonmanifold-count" style="text-align: right; color: var(--err); font-weight: 600">
                     3 detected
                   </td>
                 </tr>
                 <tr>
                   <td style="padding: 4px 0">Sliver Faces (Aspect &gt; 50:1):</td>
-                  <td id="healer-sliver-count" style="text-align: right; color: #f87171; font-weight: 600">
+                  <td id="healer-sliver-count" style="text-align: right; color: var(--err); font-weight: 600">
                     1 face (Area 0.002 mm²)
                   </td>
                 </tr>
                 <tr>
                   <td style="padding: 4px 0">Micro-Gap Vertex Tolerance:</td>
-                  <td id="healer-gap-val" style="text-align: right; color: #fbbf24; font-weight: 600">0.022 mm gap</td>
+                  <td id="healer-gap-val" style="text-align: right; color: var(--warn); font-weight: 600">
+                    0.022 mm gap
+                  </td>
                 </tr>
                 <tr>
                   <td style="padding: 4px 0">Initial Watertight Status:</td>
-                  <td id="healer-watertight-status" style="text-align: right; color: #f87171; font-weight: 700">
+                  <td id="healer-watertight-status" style="text-align: right; color: var(--err); font-weight: 700">
                     BROKEN / OPEN SHELL
                   </td>
                 </tr>
               </table>
             </div>
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 border: 1px solid var(--border-color);
                 border-radius: 8px;
                 padding: 14px;
               "
             >
-              <div style="font-size: 12px; font-weight: 600; color: #38bdf8; margin-bottom: 8px">
+              <div style="font-size: 12px; font-weight: 600; color: var(--accent-cyan); margin-bottom: 8px">
                 Healing &amp; Stitching Parameters
               </div>
               <div style="margin-bottom: 10px">
                 <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px"
                   >Vertex Stitching Radius:
-                  <span id="lbl-healing-tol" style="color: #38bdf8; font-weight: 600">0.050 mm</span></label
+                  <span id="lbl-healing-tol" style="color: var(--accent-cyan); font-weight: 600">0.050 mm</span></label
                 >
                 <input
                   type="range"
                   id="slider-healing-tol"
+                  aria-label="Healing tolerance"
                   min="0.005"
                   max="0.200"
                   step="0.005"
@@ -1623,14 +2032,14 @@
           <div
             id="healing-telemetry-panel"
             style="
-              background: #030712;
+              background: var(--input-bg, var(--surface-0));
               border: 1px solid var(--border-color);
               border-radius: 8px;
               padding: 14px;
               min-height: 120px;
             "
           >
-            <div style="font-size: 11px; color: #94a3b8; font-family: monospace" id="healing-log-output">
+            <div style="font-size: 11px; color: var(--text-muted); font-family: monospace" id="healing-log-output">
               Click 'Execute Auto-Heal Solid' to stitch vertex micro-gaps, collapse degenerated slivers, and restore
               watertight B-Rep manifold topology...
             </div>
@@ -1646,7 +2055,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="dlsOpt"></span> Experimental Optical Merit Optimizer
           </div>
-          <button class="modal-close-btn" id="btn-close-dls-optimizer">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-dls-optimizer" aria-label="Close Experimental Optical Merit Optimizer">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="dls-optimizer-body" style="padding: 16px">
           <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 12px">
@@ -1670,7 +2081,14 @@
               <code>tolerance</code>, <code>finiteDiffStep</code>.
             </div>
           </details>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px">
+          <div
+            style="
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+              gap: 10px;
+              margin-bottom: 12px;
+            "
+          >
             <label style="font-size: 11px; color: var(--text-muted)"
               >Optical system JSON
               <textarea
@@ -1682,7 +2100,7 @@
                   display: block;
                   width: 100%;
                   margin-top: 4px;
-                  background: #030712;
+                  background: var(--input-bg, var(--surface-0));
                   color: var(--fg-1);
                   border: 1px solid var(--border-color);
                   border-radius: 6px;
@@ -1703,7 +2121,7 @@
                   display: block;
                   width: 100%;
                   margin-top: 4px;
-                  background: #030712;
+                  background: var(--input-bg, var(--surface-0));
                   color: var(--fg-1);
                   border: 1px solid var(--border-color);
                   border-radius: 6px;
@@ -1724,7 +2142,7 @@
                   display: block;
                   width: 100%;
                   margin-top: 4px;
-                  background: #030712;
+                  background: var(--input-bg, var(--surface-0));
                   color: var(--fg-1);
                   border: 1px solid var(--border-color);
                   border-radius: 6px;
@@ -1745,7 +2163,7 @@
                   display: block;
                   width: 100%;
                   margin-top: 4px;
-                  background: #030712;
+                  background: var(--input-bg, var(--surface-0));
                   color: var(--fg-1);
                   border: 1px solid var(--border-color);
                   border-radius: 6px;
@@ -1780,16 +2198,22 @@
               id="canvas-dls-convergence"
               width="840"
               height="220"
-              style="display: block; margin: 0 auto"
+              style="display: block; max-width: 100%; height: auto; margin: 0 auto"
             ></canvas>
           </div>
           <div
             id="dls-metrics-summary"
-            style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; font-size: 11px"
+            style="
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+              gap: 10px;
+              font-size: 11px;
+            "
           >
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 padding: 8px 10px;
                 border-radius: 6px;
                 border: 1px solid var(--border-color);
@@ -1798,14 +2222,15 @@
               <div style="color: var(--text-muted)">Initial Merit:</div>
               <div
                 id="lbl-dls-init-merit"
-                style="font-size: 14px; font-weight: 700; color: #f87171; font-family: monospace"
+                style="font-size: 14px; font-weight: 700; color: var(--err); font-family: monospace"
               >
                 Unavailable
               </div>
             </div>
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 padding: 8px 10px;
                 border-radius: 6px;
                 border: 1px solid var(--border-color);
@@ -1814,27 +2239,32 @@
               <div style="color: var(--text-muted)">Optimized Merit:</div>
               <div
                 id="lbl-dls-opt-merit"
-                style="font-size: 14px; font-weight: 700; color: #4ade80; font-family: monospace"
+                style="font-size: 14px; font-weight: 700; color: var(--ok); font-family: monospace"
               >
                 Unavailable
               </div>
             </div>
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 padding: 8px 10px;
                 border-radius: 6px;
                 border: 1px solid var(--border-color);
               "
             >
               <div style="color: var(--text-muted)">Paraxial Focal Estimate:</div>
-              <div id="lbl-dls-focal" style="font-size: 14px; font-weight: 700; color: #38bdf8; font-family: monospace">
+              <div
+                id="lbl-dls-focal"
+                style="font-size: 14px; font-weight: 700; color: var(--accent-cyan); font-family: monospace"
+              >
                 Unavailable
               </div>
             </div>
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 padding: 8px 10px;
                 border-radius: 6px;
                 border: 1px solid var(--border-color);
@@ -1843,14 +2273,15 @@
               <div style="color: var(--text-muted)">Terminal Ray Spread:</div>
               <div
                 id="lbl-dls-spread"
-                style="font-size: 14px; font-weight: 700; color: #a78bfa; font-family: monospace"
+                style="font-size: 14px; font-weight: 700; color: var(--accent-indigo, #6366f1); font-family: monospace"
               >
                 Unavailable
               </div>
             </div>
             <div
+              class="modal-surface-box"
               style="
-                background: rgba(15, 23, 42, 0.6);
+                background: var(--surface-2);
                 padding: 8px 10px;
                 border-radius: 6px;
                 border: 1px solid var(--border-color);
@@ -1859,7 +2290,7 @@
               <div style="color: var(--text-muted)">Termination:</div>
               <div
                 id="lbl-dls-termination"
-                style="font-size: 14px; font-weight: 700; color: #a78bfa; font-family: monospace"
+                style="font-size: 14px; font-weight: 700; color: var(--accent-indigo, #6366f1); font-family: monospace"
               >
                 Unavailable
               </div>
@@ -1876,12 +2307,15 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="asme"></span> Experimental Stress-Line Screen (No ASME Assessment)
           </div>
-          <button class="modal-close-btn" id="btn-close-asme-report">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-asme-report" aria-label="Close Experimental Stress-Line Screen">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="asme-report-body" style="padding: 18px; overflow-y: auto">
           <div
+            class="modal-surface-box"
             style="
-              background: rgba(15, 23, 42, 0.7);
+              background: var(--surface-2);
               border: 1px solid var(--border-color);
               border-radius: 8px;
               padding: 14px;
@@ -1893,13 +2327,13 @@
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+                border-bottom: 1px solid var(--line-soft);
                 padding-bottom: 8px;
                 margin-bottom: 10px;
               "
             >
               <div>
-                <span style="font-weight: 700; color: #fff; font-size: 13px">EXPERIMENTAL STRESS SCREEN</span>
+                <span style="font-weight: 700; color: var(--fg-1); font-size: 13px">EXPERIMENTAL STRESS SCREEN</span>
                 <div style="font-size: 11px; color: var(--text-muted)">
                   No released code assessment or certification evidence is available.
                 </div>
@@ -1910,9 +2344,9 @@
                   display: inline-flex;
                   align-items: center;
                   gap: 6px;
-                  background: rgba(251, 191, 36, 0.15);
-                  border: 1px solid #fbbf24;
-                  color: #fbbf24;
+                  background: rgba(217, 119, 6, 0.14);
+                  border: 1px solid var(--warn);
+                  color: var(--warn);
                   padding: 4px 10px;
                   border-radius: 20px;
                   font-weight: 700;
@@ -1923,10 +2357,16 @@
               </div>
             </div>
             <table
-              style="width: 100%; font-size: 11px; color: #cbd5e1; border-collapse: collapse; font-family: monospace"
+              style="
+                width: 100%;
+                font-size: 11px;
+                color: var(--fg-2);
+                border-collapse: collapse;
+                font-family: monospace;
+              "
             >
               <thead>
-                <tr style="color: #94a3b8; border-bottom: 1px solid rgba(255, 255, 255, 0.1)">
+                <tr style="color: var(--fg-3); border-bottom: 1px solid var(--line-soft)">
                   <th style="text-align: left; padding: 6px 4px">Stress Category</th>
                   <th style="text-align: left; padding: 6px 4px">Classification</th>
                   <th style="text-align: right; padding: 6px 4px">Calculated</th>
@@ -1965,13 +2405,22 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="cadDiff"></span> Experimental Caller-Input CAD Comparison
           </div>
-          <button class="modal-close-btn" id="btn-close-cad-diff">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-cad-diff" aria-label="Close Experimental Caller-Input CAD Comparison">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="cad-diff-body" style="padding: 16px">
           <div id="cad-diff-status" role="status" aria-live="polite" class="sample-status" style="margin-bottom: 10px">
             No comparison was run. Supply two revisions and explicit centroid thresholds.
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px">
+          <div
+            style="
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+              gap: 12px;
+              margin-bottom: 10px;
+            "
+          >
             <label for="diff-rev-a-input" style="font-size: 10px; color: var(--text-muted)">
               Base revision JSON (centroids in mm, volume in mm³)
               <textarea
@@ -1997,7 +2446,16 @@
             Each object requires commitId, units { length: "mm", volume: "mm3" }, volumeMm3, and faces with unique id
             and centroidMm { x, y, z }. persistentId is optional. The comparison reports centroid correspondence only.
           </div>
-          <div style="display: flex; justify-content: flex-end; align-items: end; gap: 10px; margin-bottom: 14px">
+          <div
+            style="
+              display: flex;
+              justify-content: flex-end;
+              align-items: end;
+              gap: 10px;
+              margin-bottom: 14px;
+              flex-wrap: wrap;
+            "
+          >
             <label style="font-size: 10px; color: var(--text-muted)">
               Match tolerance (mm)
               <input id="diff-tolerance-mm" type="number" min="0" step="any" required />
@@ -2014,7 +2472,7 @@
           <div
             style="
               display: grid;
-              grid-template-columns: repeat(4, 1fr);
+              grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
               gap: 10px;
               margin-bottom: 14px;
               font-size: 11px;
@@ -2022,55 +2480,63 @@
           >
             <div
               style="
-                background: rgba(34, 197, 94, 0.15);
-                border: 1px solid #22c55e;
+                background: rgba(34, 197, 94, 0.14);
+                border: 1px solid var(--ok);
                 border-radius: 6px;
                 padding: 10px;
                 text-align: center;
               "
             >
-              <div style="color: #4ade80; font-weight: 700">Added faces</div>
-              <div id="diff-added-vol" style="font-size: 13px; font-weight: 700; color: #fff; margin-top: 2px">--</div>
-            </div>
-            <div
-              style="
-                background: rgba(239, 68, 68, 0.15);
-                border: 1px solid #ef4444;
-                border-radius: 6px;
-                padding: 10px;
-                text-align: center;
-              "
-            >
-              <div style="color: #f87171; font-weight: 700">Removed faces</div>
-              <div id="diff-removed-vol" style="font-size: 13px; font-weight: 700; color: #fff; margin-top: 2px">
+              <div style="color: var(--ok); font-weight: 700">Added faces</div>
+              <div id="diff-added-vol" style="font-size: 13px; font-weight: 700; color: var(--fg-1); margin-top: 2px">
                 --
               </div>
             </div>
             <div
               style="
-                background: rgba(234, 179, 8, 0.15);
-                border: 1px solid #eab308;
+                background: rgba(239, 68, 68, 0.14);
+                border: 1px solid var(--err);
                 border-radius: 6px;
                 padding: 10px;
                 text-align: center;
               "
             >
-              <div style="color: #fde047; font-weight: 700">Modified faces</div>
-              <div id="diff-modified-faces" style="font-size: 13px; font-weight: 700; color: #fff; margin-top: 2px">
+              <div style="color: var(--err); font-weight: 700">Removed faces</div>
+              <div id="diff-removed-vol" style="font-size: 13px; font-weight: 700; color: var(--fg-1); margin-top: 2px">
                 --
               </div>
             </div>
             <div
               style="
-                background: rgba(100, 116, 139, 0.15);
-                border: 1px solid #64748b;
+                background: rgba(234, 179, 8, 0.14);
+                border: 1px solid var(--warn);
                 border-radius: 6px;
                 padding: 10px;
                 text-align: center;
               "
             >
-              <div style="color: #cbd5e1; font-weight: 700">Unchanged faces (heuristic)</div>
-              <div id="diff-unchanged-pct" style="font-size: 13px; font-weight: 700; color: #fff; margin-top: 2px">
+              <div style="color: var(--warn); font-weight: 700">Modified faces</div>
+              <div
+                id="diff-modified-faces"
+                style="font-size: 13px; font-weight: 700; color: var(--fg-1); margin-top: 2px"
+              >
+                --
+              </div>
+            </div>
+            <div
+              style="
+                background: rgba(100, 116, 139, 0.14);
+                border: 1px solid var(--line-strong);
+                border-radius: 6px;
+                padding: 10px;
+                text-align: center;
+              "
+            >
+              <div style="color: var(--fg-2); font-weight: 700">Unchanged faces (heuristic)</div>
+              <div
+                id="diff-unchanged-pct"
+                style="font-size: 13px; font-weight: 700; color: var(--fg-1); margin-top: 2px"
+              >
                 --
               </div>
               <div style="color: var(--text-muted)">of revision A</div>
@@ -2082,13 +2548,13 @@
             role="status"
             aria-live="polite"
             style="
-              background: #030712;
+              background: var(--input-bg, var(--surface-0));
               border: 1px solid var(--border-color);
               border-radius: 8px;
               padding: 12px;
               font-size: 11px;
               font-family: monospace;
-              color: #94a3b8;
+              color: var(--text-muted);
             "
           >
             No comparison was run. Face matching and volume deltas remain experimental and use only supplied inputs.
@@ -2102,7 +2568,9 @@
       <div class="modal-card" style="width: 640px; max-width: 90vw">
         <div class="modal-header">
           <div class="modal-title"><span class="icon-slot" data-omni-icon="ebom"></span> Experimental eBOM Manager</div>
-          <button class="modal-close-btn" id="btn-close-ebom-manager">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-ebom-manager" aria-label="Close Experimental eBOM Manager">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" id="ebom-manager-body" style="padding: 16px">
           <div class="sample-status" id="ebom-status" role="status">
@@ -2122,7 +2590,7 @@
             Root quantity is the requested assembly count; child quantities are per parent. Mass uses kg and cost uses
             USD. Missing values are rejected; no sample records are inserted.
           </div>
-          <div style="display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0">
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0; flex-wrap: wrap">
             <button class="ribbon-btn" id="btn-consolidate-hardware" disabled>Show consolidated parts</button>
             <button class="ribbon-btn" id="btn-export-ebom-csv" disabled>Export CSV</button>
             <button class="btn-primary" id="btn-run-ebom" style="width: auto; padding: 5px 14px">Run roll-up</button>
@@ -2132,7 +2600,14 @@
               Experimental calculation from caller-supplied values; not a sourced procurement or verified mass estimate.
               Requested totals include each node's supplied unit values; the flattened view lists leaf rows only.
             </div>
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0">
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+                gap: 10px;
+                margin: 12px 0;
+              "
+            >
               <div>Leaf parts requested: <strong id="ebom-total-parts">—</strong></div>
               <div>Mass (kg): <strong id="ebom-total-weight">—</strong></div>
               <div>Cost (USD): <strong id="ebom-total-cost">—</strong></div>
@@ -2166,7 +2641,9 @@
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="gdt"></span> Experimental Primitive Geometry Metrics
           </div>
-          <button class="modal-close-btn" id="btn-close-nist-validation">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-nist-validation" aria-label="Close Experimental Primitive Geometry Metrics">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body">
           <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px">
@@ -2174,9 +2651,10 @@
             STEP geometry or certify standards conformance.
           </p>
           <div
+            class="modal-surface-box"
             style="
-              background: var(--bg-surface-elevated, #161b22);
-              border: 1px solid var(--border-color, #30363d);
+              background: var(--surface-2);
+              border: 1px solid var(--border-color);
               border-radius: 6px;
               padding: 12px;
               margin-bottom: 14px;
@@ -2187,7 +2665,7 @@
                 <span style="color: var(--text-muted); display: block">Volume (mm³):</span>
                 <span
                   id="nist-val-volume"
-                  style="font-family: monospace; font-size: 14px; color: var(--accent-cyan, #58a6ff); font-weight: 600"
+                  style="font-family: monospace; font-size: 14px; color: var(--accent-primary); font-weight: 600"
                   >--</span
                 >
               </div>
@@ -2195,19 +2673,19 @@
                 <span style="color: var(--text-muted); display: block">Total Surface Area (mm²):</span>
                 <span
                   id="nist-val-area"
-                  style="font-family: monospace; font-size: 14px; color: var(--accent-green, #3fb950); font-weight: 600"
+                  style="font-family: monospace; font-size: 14px; color: var(--ok); font-weight: 600"
                   >--</span
                 >
               </div>
               <div style="grid-column: span 2">
                 <span style="color: var(--text-muted); display: block">Centroid Coordinates [X, Y, Z] (mm):</span>
-                <span id="nist-val-centroid" style="font-family: monospace; font-size: 13px; color: #f0883e">--</span>
+                <span id="nist-val-centroid" style="font-family: monospace; font-size: 13px; color: var(--warn)">--</span>
               </div>
               <div style="grid-column: span 2">
                 <span style="color: var(--text-muted); display: block">Bounding Box [Min - Max] (mm):</span>
                 <span
                   id="nist-val-bbox"
-                  style="font-family: monospace; font-size: 12px; color: var(--text-main, #c9d1d9)"
+                  style="font-family: monospace; font-size: 12px; color: var(--fg-1)"
                   >--</span
                 >
               </div>
@@ -2219,9 +2697,9 @@
               font-size: 11px;
               padding: 6px 10px;
               border-radius: 4px;
-              background: rgba(56, 139, 253, 0.1);
-              border: 1px solid rgba(56, 139, 253, 0.3);
-              color: #58a6ff;
+              background: var(--accent-tint);
+              border: 1px solid var(--border-subtle);
+              color: var(--accent-text, var(--accent-primary));
             "
           >
             These sample-box metrics do not validate an imported STEP file or establish standards conformance.
@@ -2244,14 +2722,17 @@
             <span class="icon-slot" data-omni-icon="rocket"></span>
             <span>Aerospace Subsystem Data</span>
           </div>
-          <button class="modal-close-btn" id="btn-close-nasa-wbs">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-nasa-wbs" aria-label="Close Aerospace Subsystem Data">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="modal-body" style="padding: 18px; overflow-y: auto; flex: 1">
           <!-- Availability notice; unsourced registry content was withdrawn. -->
           <div
+            class="modal-surface-box"
             style="
-              background: linear-gradient(135deg, rgba(15, 23, 42, 0.85), rgba(30, 41, 59, 0.85));
-              border: 1px solid rgba(56, 189, 248, 0.25);
+              background: var(--surface-2);
+              border: 1px solid var(--border-color);
               border-radius: 8px;
               padding: 14px;
               margin-bottom: 16px;
@@ -2262,28 +2743,30 @@
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                flex-wrap: wrap;
+                gap: 8px;
+                border-bottom: 1px solid var(--line-soft);
                 padding-bottom: 10px;
                 margin-bottom: 12px;
               "
             >
               <div>
-                <div style="font-weight: 700; color: #fff; font-size: 13px; letter-spacing: 0.5px">
+                <div style="font-weight: 700; color: var(--fg-1); font-size: 13px; letter-spacing: 0.5px">
                   SUBSYSTEM REGISTRY UNAVAILABLE
                 </div>
                 <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
                   The previous unsourced subsystem records and vehicle metrics have been withdrawn.
                 </div>
               </div>
-              <div style="display: flex; gap: 8px">
+              <div style="display: flex; gap: 8px; flex-wrap: wrap">
                 <span
                   style="
                     display: inline-flex;
                     align-items: center;
                     gap: 6px;
-                    background: rgba(56, 189, 248, 0.15);
-                    border: 1px solid #38bdf8;
-                    color: #38bdf8;
+                    background: var(--accent-tint);
+                    border: 1px solid var(--accent-cyan);
+                    color: var(--accent-cyan);
                     padding: 4px 10px;
                     border-radius: 20px;
                     font-weight: 700;
@@ -2297,9 +2780,9 @@
                     display: inline-flex;
                     align-items: center;
                     gap: 6px;
-                    background: rgba(74, 222, 128, 0.15);
-                    border: 1px solid #4ade80;
-                    color: #4ade80;
+                    background: rgba(5, 150, 105, 0.14);
+                    border: 1px solid var(--ok);
+                    color: var(--ok);
                     padding: 4px 10px;
                     border-radius: 20px;
                     font-weight: 700;
@@ -2323,16 +2806,18 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
             padding: 12px 18px;
             border-top: 1px solid var(--border-color);
-            background: rgba(15, 23, 42, 0.6);
+            background: var(--surface-2);
           "
         >
           <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px">
             <span class="icon-slot" data-omni-icon="info"></span>
             <span>3D views are illustrative synthetic examples and contain no source-verified subsystem data.</span>
           </div>
-          <div style="display: flex; gap: 10px">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap">
             <button class="ribbon-btn" id="btn-nasa-wbs-view-engine">
               <span class="icon-slot" data-omni-icon="spaceEngine"></span> View Illustrative Engine Model
             </button>
@@ -2344,38 +2829,42 @@
       </div>
     </div>
 
-    <!-- Modal: Experimental Spacecraft Subsystem Example -->
+    <!-- Modal: Experimental Spacecraft Engineering & Earth-Moon Mission Studio -->
     <div class="modal-overlay" id="modal-nasa-spaceship-interior">
       <div class="modal-card" style="width: 1080px; max-height: 94vh; display: flex; flex-direction: column">
         <div class="modal-header">
           <div class="modal-title">
             <span class="icon-slot" data-omni-icon="satellite"></span>
-            <span>Illustrative Spacecraft Example</span>
+            <span>Experimental Spaceship Engineering &amp; Earth–Moon Mission Studio</span>
           </div>
-          <button class="modal-close-btn" id="btn-close-nasa-ship-spec">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-nasa-ship-spec" aria-label="Close Spaceship Engineering and Earth-Moon Mission Studio">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
 
         <div class="modal-body" style="padding: 16px; overflow-y: auto; flex: 1">
-          <!-- No source-verified spacecraft specification is currently available. -->
+          <!-- Experimental parametric spacecraft & mission studio header -->
           <div
+            class="modal-surface-box"
             style="
-              background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.9));
-              border: 1px solid rgba(168, 85, 247, 0.3);
+              background: var(--surface-2);
+              border: 1px solid var(--border-color);
               border-radius: 8px;
               padding: 14px;
               margin-bottom: 14px;
             "
           >
-            <div style="font-weight: 700; color: #fff; font-size: 13px; margin-bottom: 6px">
-              SPECIFICATION UNAVAILABLE
+            <div style="font-weight: 700; color: var(--fg-1); font-size: 13px; margin-bottom: 6px">
+              EXPERIMENTAL SPACECRAFT &amp; EARTH–MOON MISSION STUDIO
             </div>
             <div style="font-size: 11px; color: var(--text-muted); line-height: 1.6">
-              The previous unsourced crew, life-support, radiation, avionics, and vehicle values have been withdrawn. No
-              spacecraft design or standards assessment is provided.
+              Coupled multi-stage vehicle sizing, NASA CEA combustion, NASA SP-8007 tank buckling, 1D ablative TPS
+              thermal response, closed-loop Sabatier ECLSS, and 3-body cislunar trajectory integration. All computations
+              are experimental diagnostics and are not independently reviewed or flight-approved.
             </div>
           </div>
 
-          <!-- Spacecraft specification availability filter -->
+          <!-- Spacecraft subsystem filter tabs -->
           <div class="palette-filter-bar" id="nasa-ship-filter-bar">
             <button class="palette-filter-chip active" data-ship-tab="overview">Overview</button>
             <button class="palette-filter-chip" data-ship-tab="propulsion">Propulsion</button>
@@ -2384,9 +2873,8 @@
             <button class="palette-filter-chip" data-ship-tab="eclss">ECLSS</button>
           </div>
 
-          <!-- Availability details are repeated here after the modal is opened. -->
+          <!-- Dynamically populated by SpaceshipMissionStudioUI via app.js renderNasaShipSpecTab() -->
           <div id="nasa-ship-tab-content" style="display: flex; flex-direction: column; gap: 12px">
-            <!-- Dynamically populated by app.js renderNasaShipSpecTab() -->
           </div>
         </div>
 
@@ -2396,18 +2884,20 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
             padding: 12px 18px;
             border-top: 1px solid var(--border-color);
-            background: rgba(15, 23, 42, 0.6);
+            background: var(--surface-2);
           "
         >
           <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px">
             <span class="icon-slot" data-omni-icon="info"></span>
-            <span>Illustrative viewport geometry contains no source-verified spacecraft subsystem data.</span>
+            <span>Experimental parametric spacecraft &amp; cislunar mission model — diagnostic only, not independently reviewed.</span>
           </div>
           <div style="display: flex; gap: 10px">
             <button class="ribbon-btn" id="btn-ship-spec-focus-3d">
-              <span class="icon-slot" data-omni-icon="gizmo3d"></span> Open Illustrative Spacecraft View
+              <span class="icon-slot" data-omni-icon="gizmo3d"></span> View 3D Spacecraft Interior
             </button>
           </div>
         </div>
@@ -2425,12 +2915,15 @@
           <input
             type="text"
             id="command-palette-input"
+            aria-label="Command search"
             class="command-palette-input"
             placeholder="Search commands, tools, studios, or engines... (Esc to close, ↑↓ to navigate, Enter to run)"
             autocomplete="off"
           />
           <span class="command-palette-badge">Ctrl+K</span>
-          <button class="modal-close-btn" id="btn-close-command-palette">&times;</button>
+          <button type="button" class="modal-close-btn" id="btn-close-command-palette" aria-label="Close Command Palette">
+            <span class="omni-icon icon-slot" data-omni-icon="close" data-icon-size="14" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="command-palette-filter-bar" id="command-palette-filters">
           <button class="palette-filter-chip active" data-category="all">All</button>
@@ -2496,16 +2989,16 @@
         <span>Experimental Cantilever Formula Example</span>
       </div>
       <div class="context-menu-item" data-action="measure-caliper">
-        <span class="icon-slot" data-omni-icon="gdt"></span>
+        <span class="icon-slot" data-omni-icon="caliper"></span>
         <span>3D Caliper Measurement</span>
       </div>
       <div class="context-menu-divider"></div>
       <div class="context-menu-item" data-action="toggle-wireframe">
-        <span class="icon-slot" data-omni-icon="gear"></span>
+        <span class="icon-slot" data-omni-icon="wireframe"></span>
         <span>Toggle Wireframe / Shaded</span>
       </div>
       <div class="context-menu-item" data-action="reset-camera">
-        <span class="icon-slot" data-omni-icon="gizmo3d"></span>
+        <span class="icon-slot" data-omni-icon="camReset"></span>
         <span>Reset Camera (Isometric)</span>
       </div>
     </div>
@@ -2516,6 +3009,7 @@
     <script src="ui/procedural_pbr_materials.js"></script>
     <script src="ui/phenomena_shaders.js"></script>
     <script src="ui/storytelling_rails.js"></script>
+    <script src="core/cad/rocket_mesh_transfer.js"></script>
     <script src="ui/nasa_space_rocket_3d.js"></script>
     <script src="ui/measurement_hud_view.js"></script>
     <script src="ui/viewport3d.js"></script>
@@ -2526,12 +3020,22 @@
     <script src="ui/optical_inspector_ui.js"></script>
     <script src="ui/spice_oscilloscope_ui.js"></script>
     <script src="ui/flowsheet_pfd_ui.js"></script>
+    <!-- type=module: both files declare top-level ITEM_COLLECTIONS; module scope avoids a classic-script collision -->
+    <script src="ui/pid_document_model.js"></script>
+    <script src="ui/pid_white_sheet_renderer.js"></script>
     <script src="ui/pid_studio_ui.js"></script>
     <script src="ui/keymap_manager.js"></script>
     <script src="ui/docking_manager.js"></script>
     <script src="ui/safe_dom.js"></script>
     <script src="ui/bode_chart_model.js"></script>
+    <!-- EDA core engines the studio/result views call directly in the renderer
+         (plain browser-compatible scripts: require guarded, window globals set at file end) -->
+    <script src="core/cad/mesh_construction.js"></script>
+    <script src="core/eda/gdsii_stream.js"></script>
+    <script src="core/cad/silicon_layout_generator.js"></script>
+    <script src="core/eda/liberty_sta_signoff.js"></script>
     <script src="ui/eda_result_view.js"></script>
+    <script src="ui/eda_studio_ui.js"></script>
     <script src="ui/engineering_result_view.js"></script>
     <script src="ui/materials_catalog_view.js"></script>
     <script src="ui/optics_glass_lookup_view.js"></script>
@@ -2545,6 +3049,7 @@
     <script src="ui/sketcher_canvas_3d.js"></script>
     <script src="ui/diagnostics_console_view.js"></script>
     <script src="samples/community_samples.js"></script>
+    <script src="ui/spaceship_mission_studio_ui.js"></script>
     <script src="ui/app.js"></script>
   </body>
 </html>

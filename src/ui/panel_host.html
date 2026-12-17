@@ -1,73 +1,164 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:;">
-  <title>OmniEng Detached Panel</title>
-  <link rel="stylesheet" href="../styles/glassmorphic_theme.css">
-  <link rel="stylesheet" href="../styles/main.css">
-  <link rel="stylesheet" href="../styles/docking.css">
-  <style>
-    body {
-      margin: 0;
-      padding: 0;
-      overflow: hidden;
-      background: #0e1217;
-      color: #e1e4e8;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-    }
-    #panel-header {
-      height: 36px;
-      background: rgba(24, 30, 40, 0.95);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 12px;
-      -webkit-app-region: drag;
-    }
-    #panel-title {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      color: #58a6ff;
-    }
-    #panel-content-host {
-      flex: 1;
-      overflow: auto;
-      padding: 16px;
-    }
-    .panel-btn {
-      -webkit-app-region: no-drag;
-      background: transparent;
-      border: none;
-      color: #8b949e;
-      cursor: pointer;
-      font-size: 13px;
-      padding: 4px 8px;
-      border-radius: 4px;
-    }
-    .panel-btn:hover {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-    }
-  </style>
-</head>
-<body>
-  <div id="panel-header">
-    <div id="panel-title">OmniEng Detached Panel</div>
-    <div>
-      <button class="panel-btn" id="btn-dock-back" title="Re-dock to Main Window">Dock Back</button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:;"
+    />
+    <title>OmniEng Detached Panel</title>
+    <link rel="stylesheet" href="../styles/tokens.css" />
+    <link rel="stylesheet" href="../styles/glassmorphic_theme.css" />
+    <link rel="stylesheet" href="../styles/components.css" />
+    <link rel="stylesheet" href="../styles/main.css" />
+    <link rel="stylesheet" href="../styles/docking.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: var(--surface-0);
+        color: var(--fg-1);
+        font-family: var(--font-ui);
+        font-size: var(--fs-sm);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      #panel-header {
+        height: 36px;
+        background: var(--surface-1);
+        border-bottom: 1px solid var(--line);
+        box-shadow: var(--bevel-top);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 var(--sp-3);
+        -webkit-app-region: drag;
+        flex-shrink: 0;
+      }
+      #panel-title {
+        font-size: var(--fs-sm);
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--accent-text);
+      }
+      #panel-content-host {
+        flex: 1;
+        overflow: auto;
+        padding: var(--sp-4);
+        background: var(--surface-0);
+        color: var(--fg-1);
+      }
+      .panel-btn {
+        -webkit-app-region: no-drag;
+        min-height: 24px;
+        min-width: 24px;
+        background: var(--surface-2);
+        border: 1px solid var(--border-control);
+        box-shadow: var(--bevel-top);
+        color: var(--fg-1);
+        cursor: pointer;
+        font-size: var(--fs-sm);
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: var(--r-sm);
+        transition:
+          background-color 0.12s var(--ease),
+          border-color 0.12s var(--ease);
+      }
+      .panel-btn:hover {
+        background: var(--surface-hover);
+        border-color: var(--border-control-hover);
+        color: var(--fg-1);
+      }
+      .panel-btn:focus-visible {
+        outline: 2px solid var(--accent-ring);
+        outline-offset: 2px;
+      }
+      .panel-summary-card {
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        box-shadow: var(--bevel-top);
+        border-radius: var(--r-lg);
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .panel-summary-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border-bottom: 1px solid var(--line-soft);
+        padding-bottom: 8px;
+      }
+      .panel-summary-title {
+        font-size: var(--fs-md);
+        font-weight: 700;
+        color: var(--fg-1);
+      }
+      .panel-summary-badge {
+        font-size: 10px;
+        font-weight: 600;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        padding: 2px 8px;
+        border-radius: var(--r-pill);
+        background: var(--surface-track);
+        color: var(--accent-text);
+        border: 1px solid var(--border-control);
+        white-space: nowrap;
+      }
+      .panel-summary-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .panel-summary-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 0;
+        border-bottom: 1px solid var(--line-soft);
+        font-size: var(--fs-sm);
+      }
+      .panel-summary-label {
+        color: var(--fg-2);
+        font-weight: 500;
+        flex-shrink: 0;
+      }
+      .panel-summary-value {
+        color: var(--fg-1);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--fs-xs);
+        text-align: right;
+        word-break: break-word;
+      }
+      .panel-summary-note {
+        font-size: var(--fs-xs);
+        color: var(--fg-3);
+      }
+      body.theme-high-contrast .panel-summary-card {
+        border-color: var(--border-control);
+      }
+    </style>
+  </head>
+  <body class="theme-light">
+    <div id="panel-header">
+      <div id="panel-title">OmniEng Detached Panel</div>
+      <div>
+        <button class="panel-btn" id="btn-dock-back" title="Re-dock to Main Window">Dock Back</button>
+      </div>
     </div>
-  </div>
-  <div id="panel-content-host">
-    <!-- Panel content injected or rendered here via MessagePort / IPC -->
-  </div>
+    <div id="panel-content-host"></div>
 
-  <script src="panel_host.js"></script>
-</body>
+    <script src="panel_host.js"></script>
+  </body>
 </html>

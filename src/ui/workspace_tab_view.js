@@ -9,9 +9,20 @@
       throw new TypeError('A document with createElement is required to build a workspace tab.');
     }
 
+    const isActive = options.active !== false;
     const tab = documentRef.createElement('div');
-    tab.className = options.active === false ? 'workspace-tab' : 'workspace-tab active';
+    tab.className = isActive ? 'workspace-tab active' : 'workspace-tab';
     tab.setAttribute('data-doc-id', String(options.docId ?? ''));
+    tab.setAttribute('tabindex', '0');
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(isActive));
+    if (typeof tab.addEventListener === 'function') {
+      tab.addEventListener('keydown', (event) => {
+        if (!event || (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar')) return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (typeof tab.click === 'function') tab.click();
+      });
+    }
 
     const icon = documentRef.createElement('span');
     icon.className = 'doc-icon icon-slot';
@@ -30,7 +41,18 @@
 
     const closeButton = documentRef.createElement('span');
     closeButton.className = 'doc-close-btn';
+    closeButton.setAttribute('role', 'button');
+    closeButton.setAttribute('tabindex', '0');
+    closeButton.setAttribute('aria-label', 'Close tab');
     closeButton.textContent = '×';
+    if (typeof closeButton.addEventListener === 'function') {
+      closeButton.addEventListener('keydown', (event) => {
+        if (!event || (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar')) return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (typeof event.stopPropagation === 'function') event.stopPropagation();
+        if (typeof closeButton.click === 'function') closeButton.click();
+      });
+    }
     tab.appendChild(closeButton);
 
     return tab;

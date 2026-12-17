@@ -108,7 +108,8 @@
     const plotWidth = width - paddingLeft - paddingRight;
     const logMin = Math.log10(frequencies[0]);
     const logMax = Math.log10(frequencies[frequencies.length - 1]);
-    const mapX = (frequency) => paddingLeft + ((Math.log10(frequency) - logMin) / (logMax - logMin)) * plotWidth;
+    const logSpan = logMax - logMin || 1e-12;
+    const mapX = (frequency) => paddingLeft + ((Math.log10(frequency) - logMin) / logSpan) * plotWidth;
     const mapMagnitudeY = (db) =>
       paddingTop + (1 - (Math.max(-60, Math.min(40, db)) + 60) / 100) * (magnitudeHeight - paddingTop - paddingBottom);
     const mapPhaseY = (degrees) =>
@@ -138,13 +139,17 @@
 
     const zeroDbY = mapMagnitudeY(0);
     const minus180Y = mapPhaseY(-180);
-    appendSvg('text', { x: paddingLeft, y: 16, fill: '#38bdf8', 'font-weight': '700' }, 'Magnitude (dB)');
+    appendSvg(
+      'text',
+      { x: paddingLeft, y: 16, fill: 'var(--accent-text, var(--accent, #38bdf8))', 'font-weight': '700' },
+      'Magnitude (dB)'
+    );
     appendSvg('line', {
       x1: paddingLeft,
       y1: paddingTop,
       x2: paddingLeft,
       y2: magnitudeHeight - paddingBottom,
-      stroke: '#475569',
+      stroke: 'var(--line-soft, #475569)',
       'stroke-width': 1.5
     });
     appendSvg('line', {
@@ -153,10 +158,10 @@
       x2: width - paddingRight,
       y2: zeroDbY,
       class: 'bode-axis-line',
-      stroke: '#64748b',
+      stroke: 'var(--fg-3, #94a3b8)',
       'stroke-dasharray': '4,2'
     });
-    appendSvg('text', { x: paddingLeft - 32, y: zeroDbY + 3, fill: '#94a3b8' }, '0 dB');
+    appendSvg('text', { x: paddingLeft - 32, y: zeroDbY + 3, fill: 'var(--fg-3, #94a3b8)' }, '0 dB');
     appendSvg('polyline', {
       points: frequencies
         .map((frequency, index) => `${mapX(frequency).toFixed(1)},${mapMagnitudeY(magnitudeDB[index]).toFixed(1)}`)
@@ -166,7 +171,7 @@
 
     appendSvg(
       'text',
-      { x: paddingLeft, y: magnitudeHeight + 32, fill: '#10b981', 'font-weight': '700' },
+      { x: paddingLeft, y: magnitudeHeight + 32, fill: 'var(--sig-ok, var(--ok, #10b981))', 'font-weight': '700' },
       'Phase (degrees)'
     );
     appendSvg('line', {
@@ -174,7 +179,7 @@
       y1: magnitudeHeight + 20 + paddingTop,
       x2: paddingLeft,
       y2: magnitudeHeight + 20 + phaseHeight - paddingBottom,
-      stroke: '#475569',
+      stroke: 'var(--line-soft, #475569)',
       'stroke-width': 1.5
     });
     appendSvg('line', {
@@ -183,10 +188,10 @@
       x2: width - paddingRight,
       y2: minus180Y,
       class: 'bode-axis-line',
-      stroke: '#ef4444',
+      stroke: 'var(--sig-err, var(--err, #ef4444))',
       'stroke-dasharray': '4,2'
     });
-    appendSvg('text', { x: paddingLeft - 38, y: minus180Y + 3, fill: '#ef4444' }, '-180°');
+    appendSvg('text', { x: paddingLeft - 38, y: minus180Y + 3, fill: 'var(--sig-err, var(--err, #ef4444))' }, '-180°');
     appendSvg('polyline', {
       points: frequencies
         .map((frequency, index) => `${mapX(frequency).toFixed(1)},${mapPhaseY(phaseDeg[index]).toFixed(1)}`)
@@ -206,7 +211,11 @@
     if (ticks.length < 2) ticks.push(frequencies[0], frequencies[frequencies.length - 1]);
     for (const tick of [...new Set(ticks)]) {
       const label = Number(tick.toPrecision(3)).toString();
-      appendSvg('text', { x: mapX(tick), y: 365, fill: '#64748b', 'text-anchor': 'middle' }, `${label} rad/s`);
+      appendSvg(
+        'text',
+        { x: mapX(tick), y: 365, fill: 'var(--fg-3, #94a3b8)', 'text-anchor': 'middle' },
+        `${label} rad/s`
+      );
     }
 
     chartContainer.replaceChildren(svg);

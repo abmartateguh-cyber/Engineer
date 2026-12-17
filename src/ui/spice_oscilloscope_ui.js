@@ -7,54 +7,195 @@
 
 class SpiceOscilloscopeUI {
   constructor(containerId, solveCircuit) {
-    this.container = typeof containerId === 'string'
-      ? (typeof document !== 'undefined' && document ? document.getElementById(containerId) : null)
-      : (containerId || (typeof document !== 'undefined' && document ? document.getElementById(containerId) : null));
+    this.container =
+      typeof containerId === 'string'
+        ? typeof document !== 'undefined' && document
+          ? document.getElementById(containerId)
+          : null
+        : containerId || (typeof document !== 'undefined' && document ? document.getElementById(containerId) : null);
     this.solveCircuit = solveCircuit;
     this.canvas = null;
     this.ctx = null;
     this.waveforms = [];
     this.hoverTime = null;
     this.maxTimeMs = 0;
+    this.zoomX = 1.0;
+    this.zoomY = 1.0;
+    this.panX = 0;
+    this.panY = 0;
+    this.isPanning = false;
+    this.lastPointer = { x: 0, y: 0 };
+    this._themeListenerAttached = false;
+    this._onThemeChange = null;
+    this._windowPanBound = false;
+    this._onWindowClearPanning = null;
+    this.draftRequestJson = '';
+    this.lastResult = null;
+    this._solveSeq = 0;
+  }
+
+  destroy() {
+    if (this._onThemeChange && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('omni:theme-change', this._onThemeChange);
+    }
+    this._onThemeChange = null;
+    this._themeListenerAttached = false;
+
+    if (
+      this._onWindowClearPanning &&
+      typeof window !== 'undefined' &&
+      typeof window.removeEventListener === 'function'
+    ) {
+      window.removeEventListener('mouseup', this._onWindowClearPanning);
+      window.removeEventListener('blur', this._onWindowClearPanning);
+    }
+    this._onWindowClearPanning = null;
+    this._windowPanBound = false;
+    this.isPanning = false;
+    this.hoverTime = null;
+  }
+
+  _themeMode() {
+    if (typeof document === 'undefined' || !document.body?.classList) return 'slate';
+    if (document.body.classList.contains('theme-light')) return 'light';
+    if (document.body.classList.contains('theme-high-contrast')) return 'high-contrast';
+    return 'slate';
+  }
+
+  _isLight() {
+    return this._themeMode() === 'light';
+  }
+
+  hasMountedForm() {
+    return Boolean(this.container?.querySelector?.('#spice-request-json'));
+  }
+
+  _palette() {
+    const mode = this._themeMode();
+    if (mode === 'light') {
+      return {
+        frameBg: '#f8fafc',
+        frameBorder: '#cbd5e1',
+        canvasBg: '#ffffff',
+        graticule: '#e2e8f0',
+        axis: '#334155',
+        label: '#334155',
+        reticle: 'rgba(15, 23, 42, 0.5)',
+        traceColors: ['#b45309', '#0284c7', '#be185d', '#6d28d9', '#047857', '#c2410c', '#1d4ed8']
+      };
+    }
+    if (mode === 'high-contrast') {
+      return {
+        frameBg: '#000000',
+        frameBorder: '#64748b',
+        canvasBg: '#000000',
+        graticule: 'rgba(106, 168, 255, 0.24)',
+        axis: '#94a3b8',
+        label: '#f8fafc',
+        reticle: 'rgba(255, 255, 255, 0.85)',
+        traceColors: ['#fde047', '#6aa8ff', '#fb7185', '#c4b5fd', '#4ade80', '#fb923c', '#38bdf8']
+      };
+    }
+    return {
+      frameBg: '#0a0e17',
+      frameBorder: '#334155',
+      canvasBg: '#030712',
+      graticule: 'rgba(56, 189, 248, 0.12)',
+      axis: 'rgba(148, 163, 184, 0.45)',
+      label: '#cbd5e1',
+      reticle: 'rgba(255, 255, 255, 0.65)',
+      traceColors: ['#facc15', '#38bdf8', '#f472b6', '#a78bfa', '#34d399', '#fb923c', '#60a5fa']
+    };
+  }
+
+  _applyThemeToElements() {
+    const P = this._palette();
+    const frame = this.container?.querySelector?.('#spice-scope-frame');
+    if (frame && frame.style) {
+      frame.style.background = P.frameBg;
+      frame.style.borderColor = P.frameBorder;
+    }
+    if (this.canvas && this.canvas.style) {
+      this.canvas.style.background = P.canvasBg;
+    }
+    if (this.waveforms.length > 0) {
+      this.waveforms.forEach((waveform, index) => {
+        waveform.color = P.traceColors[index % P.traceColors.length];
+      });
+      this._renderLegend();
+      this._updateCursorReadout(this.hoverTime ?? 0);
+    }
+    this._drawGraticuleAndTraces();
   }
 
   render() {
     if (!this.container) return;
+    const existingInput = this.container.querySelector?.('#spice-request-json');
+    if (existingInput && typeof existingInput.value === 'string') {
+      this.draftRequestJson = existingInput.value;
+    }
+    const P = this._palette();
     this.container.innerHTML = `
-      <div class="oscilloscope-layout" style="display:flex;flex-direction:column;gap:12px;color:var(--text-main);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-        <div style="background:#0c1220;padding:10px 14px;border-radius:6px;border:1px solid var(--border-color);">
-          <div style="font-weight:700;color:var(--accent-cyan);font-size:13px;">Experimental SPICE waveform viewer</div>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:5px;">Provide an explicit transient request in SI units. This path is experimental and has not passed independent accuracy or convergence review.</div>
+      <div class="oscilloscope-layout">
+        <div class="oscilloscope-header">
+          <div class="oscilloscope-title">Experimental SPICE waveform viewer</div>
+          <div class="oscilloscope-subtitle">Provide an explicit transient request in SI units. This path is experimental and has not passed independent accuracy or convergence review.</div>
         </div>
-        <form id="spice-request-form" style="display:flex;flex-direction:column;gap:8px;">
-          <label for="spice-request-json" style="font-size:12px;font-weight:600;">Circuit and analysis JSON</label>
-          <textarea id="spice-request-json" rows="9" spellcheck="false" aria-describedby="spice-request-help" style="width:100%;box-sizing:border-box;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background:#080d18;color:var(--text-main);border:1px solid var(--border-color);border-radius:5px;padding:10px;resize:vertical;"></textarea>
-          <div id="spice-request-help" style="font-size:11px;line-height:1.5;color:var(--text-muted);">
+        <form id="spice-request-form" class="oscilloscope-form">
+          <label for="spice-request-json" class="oscilloscope-label">Circuit and analysis JSON</label>
+          <textarea id="spice-request-json" class="oscilloscope-textarea code-editor-textarea" rows="9" spellcheck="false" aria-describedby="spice-request-help"></textarea>
+          <div id="spice-request-help" class="oscilloscope-help">
             Required: <code>analysis</code> with <code>type</code>, <code>stopTimeS</code>, <code>stepS</code>, plus a <code>components</code> array. Supported components: <code>resistor</code> (id, n1, n2, resistanceOhm), <code>capacitor</code> (id, n1, n2, capacitanceF, initialVoltageV), <code>inductor</code> (id, n1, n2, inductanceH, initialCurrentA), <code>voltage_source</code> (id, nPlus, nMinus, dcVoltageV, optional waveform), and <code>current_source</code> (id, nFrom, nTo, currentA). Use node <code>0</code> for ground. Voltage waveforms require explicit STEP, SINE, or PULSE values. Limits: 24 components, 12 MNA unknowns, and 2,000 time steps.
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
+          <div class="oscilloscope-actions">
             <button type="submit" class="btn-primary" id="spice-run-button">Run experimental transient</button>
-            <span id="spice-run-status" role="status" aria-live="polite" style="font-size:11px;color:var(--text-muted);">No solve has been run.</span>
+            <span id="spice-run-status" class="oscilloscope-status" role="status" aria-live="polite">No solve has been run.</span>
           </div>
         </form>
-        <div id="spice-result-panel" hidden style="display:flex;flex-direction:column;gap:10px;">
+        <div id="spice-result-panel" hidden class="result-panel">
           <div id="spice-maturity-warning" class="status-indicator status-warn">Experimental solver output; no independent accuracy, convergence, or manufacturing validation is available.</div>
-          <div id="spice-node-legend" style="display:flex;flex-wrap:wrap;gap:12px;font-size:11px;font-weight:600;"></div>
-          <div style="background:#020408;border:2px solid #1e293b;border-radius:8px;padding:10px;">
-            <canvas id="canvas-oscilloscope-screen" width="780" height="320" style="width:100%;height:320px;background:#030712;border-radius:4px;display:block;cursor:crosshair;"></canvas>
-            <div id="scope-cursor-readout" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:6px;font-size:11px;color:var(--text-muted);font-family:monospace;"></div>
+          <div id="spice-node-legend" class="oscilloscope-legend"></div>
+          <div id="spice-scope-frame" class="oscilloscope-frame" style="background:${P.frameBg};border-color:${P.frameBorder};">
+            <canvas id="canvas-oscilloscope-screen" class="oscilloscope-canvas" width="780" height="320" style="background:${P.canvasBg};aspect-ratio:780/320;width:100%;height:auto;"></canvas>
+            <div id="scope-cursor-readout" class="oscilloscope-readout"></div>
           </div>
-          <div id="spice-run-summary" style="font-size:11px;color:var(--text-muted);"></div>
-          <div id="spice-run-warnings" style="font-size:11px;color:var(--warn);"></div>
+          <div id="spice-run-summary" class="oscilloscope-summary"></div>
+          <div id="spice-run-warnings" class="oscilloscope-warnings"></div>
         </div>
       </div>`;
+
+    const requestInput = this.container.querySelector?.('#spice-request-json');
+    if (requestInput) {
+      if (this.draftRequestJson) requestInput.value = this.draftRequestJson;
+      requestInput.addEventListener?.('input', () => {
+        this.draftRequestJson = requestInput.value;
+      });
+    }
 
     this.canvas = this.container.querySelector('#canvas-oscilloscope-screen');
     this.ctx = this.canvas?.getContext('2d') || null;
     this._setupCanvas();
+    if (
+      !this._themeListenerAttached &&
+      typeof document !== 'undefined' &&
+      typeof document.addEventListener === 'function'
+    ) {
+      this._themeListenerAttached = true;
+      this._onThemeChange = () => {
+        if (this.container && this.container.isConnected === false) {
+          this.destroy();
+          return;
+        }
+        this._applyThemeToElements();
+      };
+      document.addEventListener('omni:theme-change', this._onThemeChange);
+    }
     this.container
       .querySelector('#spice-request-form')
       ?.addEventListener('submit', (event) => this._submitRequest(event));
+    if (this.lastResult?.success && this.lastResult?.transient) {
+      this.renderResult(this.lastResult);
+    }
   }
 
   async _submitRequest(event) {
@@ -62,6 +203,9 @@ class SpiceOscilloscopeUI {
     const status = this.container?.querySelector('#spice-run-status');
     const button = this.container?.querySelector('#spice-run-button');
     const input = this.container?.querySelector('#spice-request-json');
+    if (input && typeof input.value === 'string') {
+      this.draftRequestJson = input.value;
+    }
     if (!this.solveCircuit) {
       if (status) status.textContent = 'The SPICE service is unavailable.';
       return;
@@ -71,18 +215,22 @@ class SpiceOscilloscopeUI {
     try {
       request = JSON.parse(input ? input.value : '{}');
     } catch (error) {
-      status.textContent = `Invalid JSON: ${error.message}`;
+      if (status) status.textContent = `Invalid JSON: ${error.message}`;
       return;
     }
 
-    button.disabled = true;
-    status.textContent = 'Running the experimental transient solver…';
+    const seq = ++this._solveSeq;
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Running the experimental transient solver…';
     try {
-      this.renderResult(await this.solveCircuit(request));
+      const result = await this.solveCircuit(request);
+      if (seq !== this._solveSeq) return;
+      this.renderResult(result);
     } catch (error) {
+      if (seq !== this._solveSeq) return;
       this._showFailure(error?.message || 'The SPICE service failed.');
     } finally {
-      button.disabled = false;
+      if (seq === this._solveSeq && button) button.disabled = false;
     }
   }
 
@@ -99,7 +247,7 @@ class SpiceOscilloscopeUI {
       return;
     }
 
-    const colors = ['#facc15', '#00e5ff', '#ec4899', '#a78bfa', '#34d399', '#fb923c', '#60a5fa'];
+    const colors = this._palette().traceColors;
     this.waveforms = Object.entries(nodeSamples)
       .filter(([node]) => node !== '0')
       .map(([name, samples], index) => ({
@@ -114,15 +262,26 @@ class SpiceOscilloscopeUI {
           waveform.points.length > 0 &&
           waveform.points.every((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
       );
-    this.maxTimeMs = Math.max(0, ...times.filter(Number.isFinite));
+    let maxTimeMs = 0;
+    for (const t of times) {
+      if (Number.isFinite(t) && t > maxTimeMs) maxTimeMs = t;
+    }
+    this.maxTimeMs = maxTimeMs;
     if (this.waveforms.length === 0 || this.maxTimeMs <= 0) {
       this._showFailure('The service returned no plottable non-ground node samples.');
       return;
     }
 
-    const status = this.container.querySelector('#spice-run-status');
-    status.textContent = 'Experimental result returned. Review the warning before interpreting it.';
-    this.container.querySelector('#spice-result-panel').hidden = false;
+    this.lastResult = result;
+    this.zoomX = 1.0;
+    this.zoomY = 1.0;
+    this.panX = 0;
+    this.panY = 0;
+
+    const status = this.container?.querySelector?.('#spice-run-status');
+    if (status) status.textContent = 'Experimental result returned. Review the warning before interpreting it.';
+    const resultPanel = this.container?.querySelector?.('#spice-result-panel');
+    if (resultPanel) resultPanel.hidden = false;
     this._renderLegend();
     this._renderSummary(result, times.length);
     this._renderWarnings(result.warnings);
@@ -131,16 +290,19 @@ class SpiceOscilloscopeUI {
   }
 
   _showFailure(message) {
-    const status = this.container.querySelector('#spice-run-status');
-    status.textContent = `No result: ${message}`;
-    this.container.querySelector('#spice-result-panel').hidden = true;
+    this.lastResult = null;
+    const status = this.container?.querySelector?.('#spice-run-status');
+    if (status) status.textContent = `No result: ${message}`;
+    const resultPanel = this.container?.querySelector?.('#spice-result-panel');
+    if (resultPanel) resultPanel.hidden = true;
     this.waveforms = [];
     this.maxTimeMs = 0;
     this._drawGraticuleAndTraces();
   }
 
   _renderLegend() {
-    const legend = this.container.querySelector('#spice-node-legend');
+    const legend = this.container?.querySelector?.('#spice-node-legend');
+    if (!legend) return;
     legend.replaceChildren();
     for (const waveform of this.waveforms) {
       const label = document.createElement('span');
@@ -152,7 +314,8 @@ class SpiceOscilloscopeUI {
 
   _renderSummary(result, sampleCount) {
     const stepMs = result.analysis?.stepS * 1000;
-    const summary = this.container.querySelector('#spice-run-summary');
+    const summary = this.container?.querySelector?.('#spice-run-summary');
+    if (!summary) return;
     const details = [
       `${sampleCount} returned samples`,
       `${this.waveforms.length} node voltage traces`,
@@ -163,23 +326,112 @@ class SpiceOscilloscopeUI {
   }
 
   _renderWarnings(warnings) {
-    const warningContainer = this.container.querySelector('#spice-run-warnings');
+    const warningContainer = this.container?.querySelector?.('#spice-run-warnings');
+    if (!warningContainer) return;
     const safeWarnings = Array.isArray(warnings) ? warnings.filter((warning) => typeof warning === 'string') : [];
     warningContainer.textContent = safeWarnings.join(' ');
   }
 
   _setupCanvas() {
-    if (!this.canvas) return;
+    if (!this.canvas || typeof this.canvas.addEventListener !== 'function') return;
+    this.canvas.addEventListener('mousedown', (event) => {
+      if (event.button === 0 || event.button === 1) {
+        this.isPanning = true;
+        this.lastPointer = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
+      }
+    });
     this.canvas.addEventListener('mousemove', (event) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const fraction = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
+      const rect = this.canvas.getBoundingClientRect
+        ? this.canvas.getBoundingClientRect()
+        : { left: 0, top: 0, width: this.canvas.width, height: this.canvas.height };
+      const width = this.canvas.width || 780;
+      const height = this.canvas.height || 320;
+      const scaleX = rect.width > 0 ? width / rect.width : 1;
+      const scaleY = rect.height > 0 ? height / rect.height : 1;
+
+      if (this.isPanning) {
+        const dx = (event.clientX ?? 0) - this.lastPointer.x;
+        const dy = (event.clientY ?? 0) - this.lastPointer.y;
+        this.panX += dx * scaleX;
+        this.panY += dy * scaleY;
+        this.lastPointer = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
+      }
+
+      const canvasX = ((event.clientX ?? 0) - rect.left) * scaleX;
+      const fraction = width * this.zoomX > 0 ? (canvasX - this.panX) / (width * this.zoomX) : 0;
       this.hoverTime = Math.max(0, Math.min(1, fraction)) * this.maxTimeMs;
       this._updateCursorReadout(this.hoverTime);
       this._drawGraticuleAndTraces();
     });
+    const endPan = () => {
+      this.isPanning = false;
+    };
+    this.canvas.addEventListener('mouseup', endPan);
+    if (!this._windowPanBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._windowPanBound = true;
+      this._onWindowClearPanning = () => {
+        this.isPanning = false;
+      };
+      window.addEventListener('mouseup', this._onWindowClearPanning);
+      window.addEventListener('blur', this._onWindowClearPanning);
+    }
     this.canvas.addEventListener('mouseleave', () => {
+      this.isPanning = false;
       this.hoverTime = null;
       this._updateCursorReadout(0);
+      this._drawGraticuleAndTraces();
+    });
+    this.canvas.addEventListener(
+      'wheel',
+      (event) => {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        const isPinch = Boolean(event.ctrlKey || event.metaKey);
+        const hasDeltaX = typeof event.deltaX === 'number' && Number.isFinite(event.deltaX);
+        const isMouseWheel =
+          !hasDeltaX ||
+          event.deltaMode === 1 ||
+          (event.deltaX === 0 &&
+            typeof event.wheelDeltaY === 'number' &&
+            event.wheelDeltaY !== 0 &&
+            event.wheelDeltaY % 120 === 0);
+
+        const rect = this.canvas.getBoundingClientRect
+          ? this.canvas.getBoundingClientRect()
+          : { left: 0, top: 0, width: this.canvas.width, height: this.canvas.height };
+        const width = this.canvas.width || 780;
+        const height = this.canvas.height || 320;
+        const scaleX = rect.width > 0 ? width / rect.width : 1;
+        const scaleY = rect.height > 0 ? height / rect.height : 1;
+
+        if (!isPinch && !isMouseWheel) {
+          this.panX -= event.deltaX * scaleX;
+          this.panY -= (Number.isFinite(event.deltaY) ? event.deltaY : 0) * scaleY;
+          this._drawGraticuleAndTraces();
+          return;
+        }
+
+        const mouseX = ((event.clientX ?? 0) - rect.left) * scaleX;
+        const mouseY = ((event.clientY ?? 0) - rect.top) * scaleY;
+        const deltaY = typeof event.deltaY === 'number' && Number.isFinite(event.deltaY) ? event.deltaY : 0;
+        const zoomFactor = deltaY < 0 ? 1.15 : 0.87;
+        const scaleTime = !event.shiftKey;
+        const scaleVoltage = !event.altKey;
+        const nextZoomX = scaleTime ? Math.max(0.5, Math.min(20.0, this.zoomX * zoomFactor)) : this.zoomX;
+        const nextZoomY = scaleVoltage ? Math.max(0.5, Math.min(20.0, this.zoomY * zoomFactor)) : this.zoomY;
+
+        this.panX = mouseX - ((mouseX - this.panX) / this.zoomX) * nextZoomX;
+        this.panY = mouseY - ((mouseY - this.panY) / this.zoomY) * nextZoomY;
+        this.zoomX = nextZoomX;
+        this.zoomY = nextZoomY;
+        this._drawGraticuleAndTraces();
+      },
+      { passive: false }
+    );
+    this.canvas.addEventListener('dblclick', () => {
+      this.zoomX = 1.0;
+      this.zoomY = 1.0;
+      this.panX = 0;
+      this.panY = 0;
       this._drawGraticuleAndTraces();
     });
   }
@@ -220,28 +472,53 @@ class SpiceOscilloscopeUI {
     const ctx = this.ctx;
     const width = this.canvas.width;
     const height = this.canvas.height;
+    if (!(width > 0 && height > 0)) return;
+    const P = this._palette();
+    const zoomX = Number.isFinite(this.zoomX) && this.zoomX > 0 ? this.zoomX : 1;
+    const zoomY = Number.isFinite(this.zoomY) && this.zoomY > 0 ? this.zoomY : 1;
+    const panX = Number.isFinite(this.panX) ? this.panX : 0;
+    const panY = Number.isFinite(this.panY) ? this.panY : 0;
+
     ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.08)';
+    if (typeof ctx.fillRect === 'function') {
+      ctx.fillStyle = P.canvasBg;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    ctx.strokeStyle = P.graticule;
     ctx.lineWidth = 1;
-    for (let index = 0; index <= 10; index++) {
-      const x = (index * width) / 10;
+    const divX = (width / 10) * zoomX;
+    const divY = (height / 8) * zoomY;
+    const startCol = Math.ceil((0 - panX) / divX);
+    const endCol = Math.min(startCol + 200, Math.floor((width - panX) / divX));
+    for (let col = startCol; col <= endCol; col++) {
+      const x = col * divX + panX;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-    for (let index = 0; index <= 8; index++) {
-      const y = (index * height) / 8;
+    const startRow = Math.ceil((0 - panY) / divY);
+    const endRow = Math.min(startRow + 200, Math.floor((height - panY) / divY));
+    for (let row = startRow; row <= endRow; row++) {
+      const y = row * divY + panY;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
       ctx.stroke();
     }
 
-    const points = this.waveforms.flatMap((waveform) => waveform.points);
-    if (points.length === 0 || this.maxTimeMs <= 0) return;
-    let minV = Math.min(...points.map((point) => point.v));
-    let maxV = Math.max(...points.map((point) => point.v));
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (const waveform of this.waveforms) {
+      for (const point of waveform.points) {
+        if (Number.isFinite(point.v)) {
+          if (point.v < minV) minV = point.v;
+          if (point.v > maxV) maxV = point.v;
+        }
+      }
+    }
+    if (!Number.isFinite(minV) || !Number.isFinite(maxV) || this.maxTimeMs <= 0) return;
     if (maxV === minV) {
       const padding = Math.max(1, Math.abs(maxV) * 0.1);
       minV -= padding;
@@ -252,13 +529,39 @@ class SpiceOscilloscopeUI {
       maxV += padding;
     }
 
-    for (const waveform of this.waveforms) {
-      ctx.strokeStyle = waveform.color;
+    // Draw zero-volt reference axis when visible
+    const zeroY = (height - ((0 - minV) / (maxV - minV)) * height) * zoomY + panY;
+    if (zeroY >= 0 && zeroY <= height) {
+      ctx.strokeStyle = P.axis;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, zeroY);
+      ctx.lineTo(width, zeroY);
+      ctx.stroke();
+    }
+
+    // Axis scale labels reflecting active zoom/pan window
+    if (typeof ctx.fillText === 'function') {
+      const vTop = maxV - ((0 - panY) / (height * zoomY)) * (maxV - minV);
+      const vBot = maxV - ((height - panY) / (height * zoomY)) * (maxV - minV);
+      const tLeft = ((0 - panX) / (width * zoomX)) * this.maxTimeMs;
+      const tRight = ((width - panX) / (width * zoomX)) * this.maxTimeMs;
+      ctx.fillStyle = P.label;
+      ctx.font = '10px monospace';
+      ctx.fillText(`${vTop.toFixed(2)} V`, 6, 12);
+      ctx.fillText(`${vBot.toFixed(2)} V`, 6, height - 6);
+      ctx.fillText(`${tLeft.toFixed(2)} ms`, 6, height - 18);
+      ctx.fillText(`${tRight.toFixed(2)} ms`, Math.max(6, width - 64), height - 6);
+    }
+
+    for (let idx = 0; idx < this.waveforms.length; idx++) {
+      const waveform = this.waveforms[idx];
+      ctx.strokeStyle = waveform.color || P.traceColors[idx % P.traceColors.length];
       ctx.lineWidth = 2;
       ctx.beginPath();
       waveform.points.forEach((point, index) => {
-        const x = (point.t / this.maxTimeMs) * width;
-        const y = height - ((point.v - minV) / (maxV - minV)) * height;
+        const x = (point.t / this.maxTimeMs) * width * zoomX + panX;
+        const y = (height - ((point.v - minV) / (maxV - minV)) * height) * zoomY + panY;
         if (index === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
@@ -266,8 +569,8 @@ class SpiceOscilloscopeUI {
     }
 
     if (this.hoverTime !== null) {
-      const x = (this.hoverTime / this.maxTimeMs) * width;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      const x = (this.hoverTime / this.maxTimeMs) * width * zoomX + panX;
+      ctx.strokeStyle = P.reticle;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();

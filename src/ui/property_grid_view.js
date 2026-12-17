@@ -39,12 +39,26 @@
     };
 
     const makePositionRow = (axis, label, value) => {
+      const inputId = `prop-input-pos-${axis}`;
+      const axisUpper = String(axis).toUpperCase();
       const row = create('div', 'prop-grid-row');
-      row.appendChild(create('label', '', label));
+      const labelEl = create('label', '', label);
+      labelEl.setAttribute('for', inputId);
+      row.appendChild(labelEl);
       const group = create('div', 'prop-input-group');
-      const decrement = setAttributes(create('button', 'prop-step-btn', '-'), { 'data-axis': axis, 'data-dir': '-1' });
-      const input = makeInput('number', `prop-input-pos-${axis}`, value, { step: '0.5' });
-      const increment = setAttributes(create('button', 'prop-step-btn', '+'), { 'data-axis': axis, 'data-dir': '1' });
+      const decrement = setAttributes(create('button', 'prop-step-btn', '−'), {
+        type: 'button',
+        'aria-label': `Decrease Position ${axisUpper}`,
+        'data-axis': axis,
+        'data-dir': '-1'
+      });
+      const input = makeInput('number', inputId, value, { step: '0.5' });
+      const increment = setAttributes(create('button', 'prop-step-btn', '+'), {
+        type: 'button',
+        'aria-label': `Increase Position ${axisUpper}`,
+        'data-axis': axis,
+        'data-dir': '1'
+      });
       group.appendChild(decrement);
       group.appendChild(input);
       group.appendChild(increment);
@@ -58,12 +72,88 @@
       return section;
     };
 
+    const ud = props.userData && typeof props.userData === 'object' ? props.userData : {};
+    const firstNonEmptyString = (...candidates) => {
+      for (const c of candidates) {
+        if (typeof c === 'string' && c.length > 0) return c;
+      }
+      return '';
+    };
+    const resolvedMaterial = firstNonEmptyString(props.materialName, props.material, ud.materialName, ud.material);
+    const partNumber = firstNonEmptyString(props.partNumber, ud.partNumber, props.componentId, ud.componentId) || null;
+    const massKg = Number.isFinite(props.massKg) ? props.massKg : Number.isFinite(ud.massKg) ? ud.massKg : null;
+    const ceaIsp =
+      props.ispVacS ??
+      props.ceaIspVacS ??
+      props.ispVacuumS ??
+      ud.ispVacS ??
+      ud.ceaIspVacS ??
+      ud.ispVacuumS ??
+      props.performanceTelemetry?.ispVacuumS ??
+      ud.performanceTelemetry?.ispVacuumS ??
+      null;
+    const ceaTc =
+      props.TcK ??
+      props.ceaTcK ??
+      props.chamberTemperatureK ??
+      ud.TcK ??
+      ud.ceaTcK ??
+      ud.chamberTemperatureK ??
+      props.performanceTelemetry?.chamberTemperatureK ??
+      ud.performanceTelemetry?.chamberTemperatureK ??
+      null;
+    const ceaCStar =
+      props.cStarMS ??
+      props.ceaCStarMS ??
+      ud.cStarMS ??
+      ud.ceaCStarMS ??
+      props.performanceTelemetry?.cStarMS ??
+      ud.performanceTelemetry?.cStarMS ??
+      null;
+    const bartzFlux =
+      props.throatHeatFluxMWm2 ??
+      props.bartzPeakHeatFluxMWm2 ??
+      props.peakWallHeatFluxMWm2 ??
+      ud.throatHeatFluxMWm2 ??
+      ud.bartzPeakHeatFluxMWm2 ??
+      ud.peakWallHeatFluxMWm2 ??
+      props.performanceTelemetry?.bartzPeakHeatFluxMWm2 ??
+      ud.performanceTelemetry?.bartzPeakHeatFluxMWm2 ??
+      null;
+    const shockSpacingM = props.shockCellSpacingM ?? ud.shockCellSpacingM ?? null;
+    const planckEmittanceMWm2 = props.planckRadiantEmittanceMWm2 ?? ud.planckRadiantEmittanceMWm2 ?? null;
+    const isEngineeringPart = Boolean(
+      props.isEngineeringPart ||
+      ud.isEngineeringPart ||
+      partNumber ||
+      massKg !== null ||
+      ceaIsp !== null ||
+      ceaTc !== null ||
+      ceaCStar !== null ||
+      bartzFlux !== null ||
+      shockSpacingM !== null ||
+      planckEmittanceMWm2 !== null
+    );
+
     const header = create('div', 'prop-entity-header');
     const icon = create('div', 'prop-entity-icon');
-    icon.appendChild(setAttributes(create('span', 'icon-slot'), { 'data-omni-icon': is3D ? 'assembly' : 'studioEda' }));
+    icon.appendChild(
+      setAttributes(create('span', 'icon-slot'), {
+        'data-omni-icon': is3D ? 'assembly' : 'studioEda',
+        'data-icon-size': '16'
+      })
+    );
     const meta = create('div', 'prop-entity-meta');
-    meta.appendChild(create('div', 'prop-entity-title', props.name || 'Component'));
-    meta.appendChild(create('div', 'prop-entity-type', props.type || (is3D ? 'Solid 3D Body' : 'Schematic Cell')));
+    meta.appendChild(
+      create('div', 'prop-entity-title', props.name || props.partName || ud.partName || partNumber || 'Component')
+    );
+    meta.appendChild(
+      create(
+        'div',
+        'prop-entity-type',
+        props.type || (partNumber ? `Engineering Part (${partNumber})` : is3D ? 'Solid 3D Body' : 'Schematic Cell')
+      )
+    );
     header.appendChild(icon);
     header.appendChild(meta);
 
@@ -75,17 +165,29 @@
     const geometry = makeSection('Geometry and Property Data');
     if (is3D) {
       const materialRow = create('div', 'prop-grid-row');
-      const materialLabel = create('label', '', 'Material label (display only)');
-      materialLabel.setAttribute('for', 'prop-input-material-label');
-      materialRow.appendChild(materialLabel);
-      materialRow.appendChild(
-        makeInput('text', 'prop-input-material-label', String(props.materialName || ''), { maxLength: 120 })
+      const materialLabel = create(
+        'label',
+        '',
+        isEngineeringPart ? 'Engineering Material Specification' : 'Material label (display only)'
       );
+      materialLabel.setAttribute('for', 'prop-input-material-label');
+      const materialInputWrap = create('div', 'prop-input-wrap');
+      materialInputWrap.appendChild(
+        makeInput('text', 'prop-input-material-label', String(resolvedMaterial), { maxLength: 120 })
+      );
+      materialRow.appendChild(materialLabel);
+      materialRow.appendChild(materialInputWrap);
       geometry.appendChild(materialRow);
 
       const disclosure = create('div', 'prop-grid-row');
       disclosure.appendChild(
-        create('span', 'prop-dims-pill', 'Label only; no material properties or source verification are attached.')
+        create(
+          'span',
+          'prop-dims-pill',
+          isEngineeringPart
+            ? 'Watertight B-Rep solid mesh; tetrahedral mass & multiphysics telemetry attached.'
+            : 'Label only; no material properties or source verification are attached.'
+        )
       );
       geometry.appendChild(disclosure);
 
@@ -95,10 +197,17 @@
       geometry.appendChild(boundsRow);
     } else {
       const row = create('div', 'prop-grid-row');
-      row.appendChild(create('label', '', 'Width / Height'));
+      const whLabel = create('label', '', 'Width / Height');
+      whLabel.setAttribute('for', 'prop-input-w');
+      row.appendChild(whLabel);
       const group = create('div', 'prop-input-group');
-      const widthInput = makeInput('number', 'prop-input-w', width, { className: 'pgrid-field-half' });
-      const heightInput = makeInput('number', 'prop-input-h', height, { className: 'pgrid-field-half' });
+      const widthInput = setAttributes(makeInput('number', 'prop-input-w', width, { className: 'pgrid-field-half' }), {
+        'aria-label': 'Width'
+      });
+      const heightInput = setAttributes(
+        makeInput('number', 'prop-input-h', height, { className: 'pgrid-field-half' }),
+        { 'aria-label': 'Height' }
+      );
       group.appendChild(widthInput);
       group.appendChild(heightInput);
       row.appendChild(group);
@@ -107,7 +216,35 @@
 
     const elements = [header, transform, geometry];
 
-    if (props.wbsId || props.userData?.isNasaEntity || props.userData?.isSyntheticExample) {
+    if (isEngineeringPart) {
+      const telemetrySection = makeSection('Engineering Part & Multiphysics Telemetry');
+      telemetrySection.className = 'prop-section pgrid-telemetry-section';
+      const addTelemetryRow = (label, valueText, id) => {
+        const row = create('div', 'prop-grid-row');
+        row.appendChild(create('label', '', label));
+        const pill = create('div', 'prop-dims-pill', valueText);
+        if (id) pill.id = id;
+        row.appendChild(pill);
+        telemetrySection.appendChild(row);
+      };
+      if (partNumber) addTelemetryRow('Part Number', String(partNumber), 'prop-telemetry-part-number');
+      if (resolvedMaterial) addTelemetryRow('Material', String(resolvedMaterial), 'prop-telemetry-material');
+      if (massKg !== null) addTelemetryRow('Dry Mass', `${massKg} kg`, 'prop-telemetry-mass-kg');
+      if (ceaIsp !== null) addTelemetryRow('CEA Isp (vac)', `${ceaIsp} s`, 'prop-telemetry-cea-isp');
+      if (ceaTc !== null) addTelemetryRow('CEA Chamber Temp (Tc)', `${ceaTc} K`, 'prop-telemetry-cea-tc');
+      if (ceaCStar !== null)
+        addTelemetryRow('CEA Characteristic Velocity (c*)', `${ceaCStar} m/s`, 'prop-telemetry-cea-cstar');
+      if (bartzFlux !== null) {
+        addTelemetryRow('Bartz Peak Wall Heat Flux', `${bartzFlux} MW/m²`, 'prop-telemetry-bartz-flux');
+      }
+      if (shockSpacingM !== null) {
+        addTelemetryRow('Mach Shock Cell Spacing (L_shock)', `${shockSpacingM} m`, 'prop-telemetry-shock-spacing');
+      }
+      if (planckEmittanceMWm2 !== null) {
+        addTelemetryRow('Planck Radiant Emittance', `${planckEmittanceMWm2} MW/m²`, 'prop-telemetry-planck-emittance');
+      }
+      elements.push(telemetrySection);
+    } else if (props.wbsId || ud.isNasaEntity) {
       const metadata = create('div', 'prop-section pgrid-metadata-section');
       const metadataTitle = create('div', 'pgrid-metadata-title', 'ILLUSTRATIVE MODEL METADATA');
       const metadataText = create(
@@ -115,7 +252,10 @@
         'pgrid-metadata-text',
         'This geometry is not a source-verified aerospace subsystem record.'
       );
-      const inspectButton = create('button', 'ribbon-btn pgrid-inspect-btn', 'View subsystem data availability');
+      const inspectButton = setAttributes(
+        create('button', 'ribbon-btn pgrid-inspect-btn', 'View subsystem data availability'),
+        { type: 'button' }
+      );
       inspectButton.id = 'btn-inspect-wbs-entity';
       metadata.appendChild(metadataTitle);
       metadata.appendChild(metadataText);
@@ -134,7 +274,9 @@
       const engineering = makeSection('Engineering Parameters');
       for (const [key, label, id] of engineeringFields) {
         const row = create('div', 'prop-grid-row');
-        row.appendChild(create('label', '', label));
+        const labelEl = create('label', '', label);
+        labelEl.setAttribute('for', id);
+        row.appendChild(labelEl);
         row.appendChild(makeInput('text', id, String(props[key])));
         engineering.appendChild(row);
       }
@@ -142,8 +284,16 @@
     }
 
     const actions = create('div', 'prop-section prop-actions-section');
-    actions.appendChild(create('button', 'prop-action-btn prop-btn-primary', 'Apply Changes')).id = 'btn-prop-apply';
-    actions.appendChild(create('button', 'prop-action-btn prop-btn-danger', 'Delete Part')).id = 'btn-prop-delete';
+    const applyBtn = setAttributes(create('button', 'prop-action-btn prop-btn-primary', 'Apply Changes'), {
+      type: 'button'
+    });
+    applyBtn.id = 'btn-prop-apply';
+    const deleteBtn = setAttributes(create('button', 'prop-action-btn prop-btn-danger', 'Delete Part'), {
+      type: 'button'
+    });
+    deleteBtn.id = 'btn-prop-delete';
+    actions.appendChild(applyBtn);
+    actions.appendChild(deleteBtn);
     elements.push(actions);
 
     return elements;

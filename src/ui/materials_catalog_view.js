@@ -13,10 +13,10 @@
     const needle = String(search || '')
       .trim()
       .toLowerCase();
-    const list = Array.isArray(cards) ? cards : [];
+    const list = Array.isArray(cards) ? cards.filter((card) => card && typeof card === 'object') : [];
     if (!needle) return list.slice();
     return list.filter((card) =>
-      [card.id, card.name, card.class].some((text) => String(text).toLowerCase().includes(needle))
+      [card.id, card.name, card.class].some((text) => String(text ?? '').toLowerCase().includes(needle))
     );
   }
 
@@ -50,7 +50,7 @@
 
     const title = documentRef.createElement('div');
     title.className = 'material-card-title';
-    title.textContent = `${card.id} — ${card.name}`;
+    title.textContent = `${card.id || 'UNKNOWN'} — ${card.name || 'Unnamed material'}`;
     cardElement.appendChild(title);
 
     const classLine = documentRef.createElement('div');
@@ -72,11 +72,12 @@
       documentRef,
       cardElement,
       'Poisson ratio ν',
-      typeof card.nu === 'number' ? String(card.nu) : 'Unavailable'
+      typeof card.nu === 'number' && Number.isFinite(card.nu) ? String(card.nu) : 'Unavailable'
     );
     appendRow(documentRef, cardElement, 'Density ρ', formatRho(card.rhoKgM3));
     appendRow(documentRef, cardElement, 'Yield strength Sy at 293 K', formatGPa(card.Sy293Pa));
-    appendRow(documentRef, cardElement, `E at ${temperatureK} K`, formatGPa(card.EAtTemperatureKPa));
+    const tempLabel = Number.isFinite(temperatureK) ? `${temperatureK} K` : '? K';
+    appendRow(documentRef, cardElement, `E at ${tempLabel}`, formatGPa(card.EAtTemperatureKPa));
     return cardElement;
   }
 
@@ -111,23 +112,27 @@
     return input;
   }
 
-  function createTemperatureSlider(documentRef, onChange) {
+  function createTemperatureSlider(documentRef, onChange, initialValue = 293) {
     const slider = documentRef.createElement('input');
     slider.type = 'range';
     slider.className = 'slider-input materials-temperature-slider';
     slider.min = '200';
     slider.max = '1200';
     slider.step = '10';
-    slider.value = '293';
-    slider.addEventListener('input', () => onChange(Number(slider.value)));
+    slider.value = String(Number.isFinite(initialValue) ? initialValue : 293);
+    const handleUpdate = () => onChange(Number(slider.value));
+    slider.addEventListener('input', handleUpdate);
+    slider.addEventListener('change', handleUpdate);
     return slider;
   }
 
   function mount(documentRef, root, api, options = {}) {
     if (!root || !documentRef?.createElement) return { success: false, error: 'Materials panel root unavailable.' };
-    const temperatureK = Number.isFinite(options.temperatureK) ? options.temperatureK : 293;
+    let temperatureK = Number.isFinite(options.temperatureK) ? options.temperatureK : 293;
     let cards = [];
     let search = '';
+    let requestSeq = 0;
+    let loadedQuerySearch = '';
 
     const panel = documentRef.createElement('div');
     panel.className = 'param-group materials-panel';
@@ -145,20 +150,39 @@
     tempLabel.textContent = 'E temperature (K)';
     controls.appendChild(tempLabel);
 
-    const slider = createTemperatureSlider(documentRef, (value) => {
-      tempReadout.textContent = `${value} K`;
-      refresh();
-    });
-    controls.appendChild(slider);
-
     const tempReadout = documentRef.createElement('span');
     tempReadout.className = 'param-val';
     tempReadout.textContent = `${temperatureK} K`;
+
+    const slider = createTemperatureSlider(
+      documentRef,
+      (value) => {
+        const nextTemp = Number.isFinite(value) ? value : Number(slider.value);
+        if (!Number.isFinite(nextTemp)) return;
+        temperatureK = nextTemp;
+        tempReadout.textContent = `${temperatureK} K`;
+        refresh();
+        if (api && typeof api.materialsCatalogQuery === 'function') {
+          load();
+        }
+      },
+      temperatureK
+    );
+    controls.appendChild(slider);
     controls.appendChild(tempReadout);
 
     const searchInput = createSearchInput(documentRef, (value) => {
       search = value;
-      refresh();
+      if (
+        api &&
+        typeof api.materialsCatalogQuery === 'function' &&
+        loadedQuerySearch &&
+        !String(search).toLowerCase().includes(loadedQuerySearch.toLowerCase())
+      ) {
+        load();
+      } else {
+        refresh();
+      }
     });
     controls.appendChild(searchInput);
 
@@ -180,12 +204,18 @@
         renderCatalog(documentRef, results, [], temperatureK, 'Materials IPC route is unavailable in this build.');
         return;
       }
-      api.materialsCatalogQuery({ search, temperatureK }).then(
+      const seq = ++requestSeq;
+      const querySearch = search;
+      const queryTemperatureK = temperatureK;
+      api.materialsCatalogQuery({ search: querySearch, temperatureK: queryTemperatureK }).then(
         (response) => {
+          if (seq !== requestSeq) return;
+          loadedQuerySearch = querySearch;
           cards = response?.success === true && Array.isArray(response.cards) ? response.cards : [];
           refresh();
         },
         () => {
+          if (seq !== requestSeq) return;
           renderCatalog(documentRef, results, [], temperatureK, 'Materials query failed; check the renderer console.');
         }
       );
