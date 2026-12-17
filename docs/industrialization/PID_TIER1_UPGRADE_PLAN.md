@@ -1,9 +1,19 @@
 # P&ID Engine Tier-1 Upgrade Plan — "Perfect Engine, Perfect Product"
 
-Status: PLAN (awaiting owner approval before execution)
-Date: 2026-11-09
+Status: PROGRAMMATIC GATES PASSED; MANUAL VISUAL/PRINT ACCEPTANCE OPEN
+Date: 2026-11-28 (latest measured local checkpoint; original gap analysis below is dated 2026-11-09)
 Owner: engineering
 Target: ISA-5.1 / ISA-5.4 / ISO 10628 / ISO 14617 conformant drawing output, tier-1 product quality
+
+## Current checkpoint — 2026-11-28
+
+The local structural and programmatic checks passed: `pid_qa.js`, `pid_placement_qa.js`,
+P&ID routing/engine tests, the Tier-1 studio UI suite (89/89), and XML parsing for the generated
+LNG sheets. The measured routing run reported 86 attached lines, 33 bridge loops, 186 secondary
+paths, and 1,152 orthogonal segments with zero unbridged collisions. These checks do not establish
+ISA/ISO conformity or final drawing acceptance. Manual visual/print review and independent
+engineering review are still open; the 2026-11-09 gap table below remains historical evidence,
+not a current measured gap assessment.
 
 ---
 

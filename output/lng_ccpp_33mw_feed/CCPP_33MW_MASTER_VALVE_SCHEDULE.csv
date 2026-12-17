@@ -1,0 +1,50 @@
+Tag,Unit,Area,Type,Size_NPS,Line_Number,Actuator,State,Set_Pressure_Barg,Description
+HV-1001A,U-100,LNG Storage & BOG,manual,8,L-1001-08-SS-150-C,hand,LO,,Unloading Arm Upstream Block
+ESDV-1001,U-100,LNG Storage & BOG,xv,8,L-1001-08-SS-150-C,pneumatic-fc,FC,,LNG Unloading Emergency Shutoff (SIL-3)
+HV-1001B,U-100,LNG Storage & BOG,manual,8,L-1001-08-SS-150-C,hand,LO,,Unloading Arm Downstream Block
+PSV-1001,U-100,LNG Storage & BOG,psv,6,L-1004-06-SS-150-C,spring,LO,3.5,LNG Tank Dome Relief to Cold Flare
+NRV-1009,U-100,LNG Storage & BOG,check,4,L-1009-04-SS-150-C,spring,NO,,In-Tank Pump A Discharge Check Valve
+HV-1009,U-100,LNG Storage & BOG,manual,4,L-1009-04-SS-150-C,hand,LO,,In-Tank Pump A Isolation Block Valve
+HV-1011A,U-100,LNG Storage & BOG,manual,6,L-1011-06-SS-150-C,hand,LO,,Recondenser Level Control Upstream Block
+LCV-1001,U-100,LNG Storage & BOG,control,6,L-1011-06-SS-150-C,pneumatic-fc,FC,,Recondenser Sump Level Control Valve
+HV-1011B,U-100,LNG Storage & BOG,manual,6,L-1011-06-SS-150-C,hand,LO,,Recondenser Level Control Downstream Block
+BSV-1011,U-100,LNG Storage & BOG,bsv,2,L-1011-06-SS-150-C,hand,NC,,Recondenser Cryogenic Drain Bleed Valve
+NRV-2003,U-200,HP Regasification,check,4,L-2003-04-SS-600-C,spring,NO,,HP Booster Pump A Discharge Check Valve
+FCV-2001,U-200,HP Regasification,control,4,L-2003-04-SS-600-C,pneumatic-fc,FC,,ORV-A Cryogenic LNG Feed Flow Control
+HV-2003B,U-200,HP Regasification,manual,4,L-2003-04-SS-600-C,hand,LO,,ORV-A Feed Downstream Block Valve
+PSV-2001,U-200,HP Regasification,psv,4,L-2008-06-CS-300-IH,spring,LO,40.4,ORV-A Tube Thermal Relief to Cold Flare
+HV-2012A,U-200,HP Regasification,manual,6,L-2012-06-CS-300-IH,hand,LO,,Sendout Emergency Isolation Upstream Block
+ESDV-2001,U-200,HP Regasification,xv,6,L-2012-06-CS-300-IH,solenoid,FC,,Low-Low Temp Brittle Fracture Trip Valve (SIL-3)
+HV-2012B,U-200,HP Regasification,manual,6,L-2012-06-CS-300-IH,hand,LO,,Sendout Emergency Isolation Downstream Block
+BSV-2012,U-200,HP Regasification,bsv,2,L-2012-06-CS-300-IH,hand,NC,,Sendout Header Bleed Valve
+HV-3005A,U-300,Fuel Conditioning,manual,3,L-3005-03-CS-150-H,hand,LO,,Superheater Steam Upstream Block
+TCV-3001,U-300,Fuel Conditioning,control,3,L-3005-03-CS-150-H,pneumatic-fc,FC,,Fuel Gas Superheat Temp Control Valve
+HV-3005B,U-300,Fuel Conditioning,manual,3,L-3005-03-CS-150-H,hand,LO,,Superheater Steam Downstream Block
+HV-3006A,U-300,Fuel Conditioning,manual,6,L-3006-06-SS-300-H,hand,LO,,JT Pressure Control Upstream Block
+PCV-3001,U-300,Fuel Conditioning,control,6,L-3006-06-SS-300-H,pneumatic-fc,FC,,GTG Fuel Gas Pressure Regulating Valve (32 barg)
+HV-3006B,U-300,Fuel Conditioning,manual,6,L-3006-06-SS-300-H,hand,LO,,JT Pressure Control Downstream Block
+PSV-3001,U-300,Fuel Conditioning,psv,4,L-3007-06-SS-300-H,spring,LO,40.9,Fuel Scrubber Overpressure Relief to Warm Flare
+ESDV-3001,U-300,Fuel Conditioning,xv,6,L-3008-06-SS-300-H,solenoid,FC,,GTG Fuel Gas Master Trip Shutoff Valve (SIL-3)
+BSV-3008,U-300,Fuel Conditioning,bsv,2,L-3008-06-SS-300-H,hand,NC,,GTG Fuel Double-Block Vent Bleed Valve
+HV-4001A,U-400,GTG & HRSG,manual,6,L-4001-06-SS-300-H,hand,LO,,GTG Fuel Skid Inlet Isolation
+FCV-4001,U-400,GTG & HRSG,control,6,L-4001-06-SS-300-H,hydraulic,FC,,GTG DLE Fuel Governor Throttle Valve
+HV-4004A,U-400,GTG & HRSG,manual,6,L-4004-06-CS-600-H,hand,LO,,HRSG Drum Level Control Upstream Block
+LCV-4001,U-400,GTG & HRSG,control,6,L-4004-06-CS-600-H,pneumatic-fc,FC,,HRSG 3-Element Drum Level Control Valve
+HV-4004B,U-400,GTG & HRSG,manual,6,L-4004-06-CS-600-H,hand,LO,,HRSG Drum Level Control Downstream Block
+PSV-4001,U-400,GTG & HRSG,psv,6,L-4005-08-CM-600-H,spring,LO,50,HRSG HP Steam Drum Safety Relief Valve
+HV-4005,U-400,GTG & HRSG,manual,8,L-4005-08-CM-600-H,motor,LO,,Main Steam Non-Return & Stop Valve
+FCV-4002,U-400,GTG & HRSG,control,2,L-4008-02-SS-150-H,pneumatic-fc,FC,,SCR Ammonia Injection Flow Control Valve
+ESDV-5001,U-500,STG & BFW Cycle,xv,8,L-5001-08-CM-600-H,hydraulic,FC,,STG Main Steam Trip & Throttle Stop Valve (SIL-3)
+FCV-5001,U-500,STG & BFW Cycle,control,8,L-5001-08-CM-600-H,hydraulic,FC,,STG Electro-Hydraulic Governor Control Valve
+NRV-5006,U-500,STG & BFW Cycle,check,4,L-5006-04-CS-150-H,spring,NO,,Condensate Pump A Discharge Check Valve
+LCV-5001,U-500,STG & BFW Cycle,control,4,L-5006-04-CS-150-H,pneumatic-fc,FC,,Condenser Hotwell Level Control Valve
+PCV-5001,U-500,STG & BFW Cycle,control,6,L-5008-06-CS-150-H,pneumatic-fc,FC,,Deaerator Pegging Steam Pressure Control Valve
+PSV-5001,U-500,STG & BFW Cycle,psv,6,L-5008-06-CS-150-H,spring,LO,3.5,Deaerator Shell Overpressure Relief Valve
+NRV-5011,U-500,STG & BFW Cycle,check,6,L-5011-06-CS-600-H,spring,NO,,HP BFW Pump A Discharge Check Valve
+HV-5011,U-500,STG & BFW Cycle,manual,6,L-5011-06-CS-600-H,hand,LO,,HP BFW Pump A Discharge Block Valve
+NRV-6003,U-600,Utilities & Flare,check,20,L-6003-20-DS-150-O,spring,NO,,Seawater Pump A Discharge Check Valve
+HV-6003,U-600,Utilities & Flare,manual,20,L-6003-20-DS-150-O,hand,LO,,Seawater Pump A Butterfly Isolation Valve
+HV-6008A,U-600,Utilities & Flare,manual,12,L-6008-12-SS-150-C,hand,LO,,Cold Flare Purge Control Upstream Block
+PCV-6001,U-600,Utilities & Flare,control,12,L-6008-12-SS-150-C,pneumatic-fo,FO,,Cold Flare Nitrogen Purge Control
+HV-6008B,U-600,Utilities & Flare,manual,12,L-6008-12-SS-150-C,hand,LO,,Cold Flare Purge Control Downstream Block
+PCV-6002,U-600,Utilities & Flare,control,10,L-6010-10-CS-150-IH,pneumatic-fo,FO,,Warm Flare Header Backpressure Control

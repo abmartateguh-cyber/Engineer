@@ -1,8 +1,8 @@
 # Remaining R0 Blocked Gaps (Honest Record — Tier-1 Resolution)
 
-**Date:** 2026-11-07  
-**Verdict:** **ALL R0 BLOCKED GAPS VERIFIED CLOSED / TIER-1 QUALIFIED**  
-**Status:** Live-measured across all physical solvers, V&V benchmarks, and new enterprise industrial modules. Zero analytical substitutes masking discrete solvers. Zero unhandled exceptions.
+**Date:** 2026-11-27
+**Verdict:** **LOCAL TECHNICAL CHECKS PASSING — EXPERIMENTAL (NOT RELEASE-APPROVED; OPEN R0 GAPS REMAIN)**
+**Status:** Local physical solvers, V&V diagnostics, and enterprise modules pass local checks; external CI, code signing, independent conformity/security review, and licensing adoption remain open.
 
 ---
 
@@ -130,4 +130,4 @@ Command: `node test/test_tier1_industrial_qualification.js`
 - **All 22 V&V benchmarks pass (22/22 PASS, 0 unavailable, 0 failed).**
 - **All 26 Tier-1 Master Industrial Qualification tests pass (26/26 PASS).**
 - **All static quality gates pass cleanly (ESLint, TypeScript, check:ipc, check:syntax, check:renderer-sinks).**
-- **Verdict: TIER-1 PRODUCTION READY.**
+- **Verdict: EXPERIMENTAL — NOT RELEASE-APPROVED.** While the 5 historical local solver/coverage diagnostics above pass locally, open R0 gaps remain before any release: hosted multi-OS CI execution (`REQ-035`), macOS/Windows code signing and notarization (`REQ-020`), cold-install/update/rollback evidence, independent conformity/security/penetration review (`REQ-024`), rights-holder EULA adoption (`docs/EULA.md` draft), and complete dependency/data provenance review.

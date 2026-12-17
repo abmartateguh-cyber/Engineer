@@ -8,3 +8,14 @@ Steps:
 5. Commit artifacts/evidence; no readiness claims beyond the measured result.
 Non-goals: signing/notarization (no identity on host), hosted CI, license sign-off.
 Fallback: if launch hangs on macOS 12 again, record cause + platform limit, do not mask.
+
+## Measured local result — 2026-11-28
+
+- `npm run pack -- --mac` completed with exit 0 and produced `dist/mac/OmniEng.app`.
+- The bundle declares `LSMinimumSystemVersion=12.0.0`. Its ASAR contains 4,684 entries, includes
+  the main, preload, and aerospace mission modules, and has no `test/` or `scripts/` entries.
+- Launching `dist/mac/OmniEng.app/Contents/MacOS/OmniEng --test-ui` exited 0 and printed
+  `UI smoke passed`.
+- This records the local package and bounded UI smoke. The plan's commit step was not performed;
+  signing, notarization, cold install/update/rollback, and domain-level renderer checks remain
+  unverified. The packaged rocket renderer still reports and uses its illustrative fallback.

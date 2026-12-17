@@ -1,0 +1,18 @@
+Doc_Number,Title,Discipline,Revision,Status,Sheets
+CCPP-33MW-PR-BOD-001,Process Basis of Design: 33.0 MWe LNG Regasification & CCPP,Process,0,IFR,1
+CCPP-33MW-PR-HMB-001,Heat & Material Balance (H&MB) & 20-Stream Schedule,Process,0,IFR,1
+CCPP-33MW-PR-CHM-001,"Master Chemical, Catalyst, Adsorbent & Water Treatment Specification",Process/Chemical,0,IFR,1
+CCPP-33MW-PR-PID-100,"P&ID Sheet 1: Unit 100 LNG Unloading, Storage & BOG Recondensation",Process/Piping,0,IFR,1
+CCPP-33MW-PR-PID-200,"P&ID Sheet 2: Unit 200 HP LNG Pumping, ORV/SCV Regasification & Odorization",Process/Piping,0,IFR,1
+CCPP-33MW-PR-PID-300,"P&ID Sheet 3: Unit 300 GTG Fuel Gas Filtration, Superheating & Regulation",Process/Piping,0,IFR,1
+CCPP-33MW-PR-PID-400,P&ID Sheet 4: Unit 400 Gas Turbine Generator (24.20 MWe) & HRSG with SCR,Process/Power,0,IFR,1
+CCPP-33MW-PR-PID-500,"P&ID Sheet 5: Unit 500 Steam Turbine Generator (8.80 MWe), Condenser & BFW",Process/Power,0,IFR,1
+CCPP-33MW-PR-PID-600,"P&ID Sheet 6: Unit 600 Plant Utilities, Seawater Cooling & Dual Flare",Process/Utilities,0,IFR,1
+CCPP-33MW-PI-LST-001,Master Piping Line List Schedule (ASME B31.3 & ASME B31.1),Piping,0,IFR,1
+CCPP-33MW-PI-SPC-001,"Piping Material Specifications (Classes 150L, 600L, 300FG, 600HS, 150LS, 600BFW, 150SW, 150FL)",Piping/Materials,0,IFR,1
+CCPP-33MW-ME-LST-001,Master Equipment List & Civil Foundation Load Schedule (ACI 351.3R),Mechanical/Civil,0,IFR,1
+CCPP-33MW-ME-DAT-001,"Equipment Datasheets (API 610, API 618, ISO 2314, API 612, TEMA, ASME VIII)",Mechanical,0,IFR,14
+CCPP-33MW-IN-VLV-001,Master Valve Schedule & ISA-5.4 Instrument Loop Diagrams,Instrumentation,0,IFR,4
+CCPP-33MW-SF-CEM-001,IEC 61511 Emergency Shutdown Cause & Effect Matrix & API 520 PSV Schedule,Process Safety,0,IFR,2
+CCPP-33MW-EL-SLD-001,11 kV / 110 kV Combined Cycle Electrical Single-Line Diagram & IEC 60909 Study,Electrical,0,IFR,1
+CCPP-33MW-PL-DWG-001,Overall Site Plot Plan & NFPA 59A Separation Clearance Audit,Plant Layout,0,IFR,1

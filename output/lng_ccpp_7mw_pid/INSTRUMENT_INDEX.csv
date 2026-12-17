@@ -1,0 +1,30 @@
+sheet,tag,loopId,firstLetter,modifier,description,location,connectedTo,x,y
+U-100,LT-1001,1001,L,T,Tank A Servo/Radar Level Gauge (SIL-3),field,[object Object],384,120
+U-100,PT-1001,1001,P,T,Tank A Dome Pressure Transmitter,field,[object Object],390,96
+U-100,PIC-1001,1001,P,IC,Tank A BOG Pressure Controller,dcs,[object Object],368,70
+U-100,LT-1002,1002,L,T,Recondenser Liquid Level Transmitter,field,[object Object],571,596
+U-100,LIC-1001,1001,L,IC,Recondenser Liquid Level Controller,dcs,[object Object],577,572
+U-200,FT-2001,2001,F,T,Sendout Fiscal Ultrasonic Flow Transmitter,field,[object Object],763,226
+U-200,FIC-2001,2001,F,IC,Regasification Sendout Flow Controller,dcs,[object Object],747,206
+U-200,TT-2001,2001,T,T,ORV-A Gas Outlet Temperature Transmitter (SIL-3),field,[object Object],353,568
+U-200,TIC-2001,2001,T,IC,ORV-A Outlet Temperature Controller,dcs,[object Object],367,568
+U-300,TT-3001,3001,T,T,Superheated Fuel Gas Outlet Temperature,field,[object Object],556,194
+U-300,TIC-3001,3001,T,IC,Fuel Gas Superheat Controller (>28 °C Margin),dcs,[object Object],540,174
+U-300,PT-3001,3001,P,T,GTG Fuel Header Pressure Transmitter,field,[object Object],554,490
+U-300,PIC-3001,3001,P,IC,GTG Fuel Header Pressure Controller,dcs,[object Object],560,466
+U-300,LT-3001,3001,L,T,Scrubber High-High Condensate Level (SIL-2),field,[object Object],568,490
+U-400,LT-4001,4001,L,T,HRSG HP Steam Drum Level Transmitter,field,[object Object],369,324
+U-400,LIC-4001,4001,L,IC,HRSG 3-Element Drum Level Controller,dcs,[object Object],385,332
+U-400,PT-4001,4001,P,T,HP Superheater Outlet Steam Pressure,field,[object Object],385,356
+U-400,AT-4001,4001,A,T,Stack CEMS NOx/CO/O2 Analyzer (<9 ppmvd NOx),dcs,[object Object],543,91
+U-400,AIC-4001,4001,A,IC,SCR DeNOx Ammonia Injection Controller,dcs,[object Object],535,71
+U-500,PT-5001,5001,P,T,Surface Condenser Vacuum Pressure Transmitter,field,[object Object],367,108
+U-500,LT-5001,5001,L,T,Condenser Hotwell Level Transmitter,field,[object Object],351,88
+U-500,LIC-5001,5001,L,IC,Condenser Hotwell Level Controller,dcs,[object Object],381,108
+U-500,PT-5002,5002,P,T,Deaerator Dome Pressure Transmitter,field,[object Object],585,348
+U-500,PIC-5001,5001,P,IC,Deaerator Pegging Steam Pressure Controller,dcs,[object Object],591,324
+U-600,PT-6001,6001,P,T,Cold Flare Header Pressure Transmitter,field,[object Object],558,602
+U-600,PIC-6001,6001,P,IC,Cold Flare Nitrogen Purge Pressure Controller,dcs,[object Object],558,618
+U-600,FT-6001,6001,F,T,Cold Flare Ultrasonic Mass Flow Meter,dcs,[object Object],743,108
+U-600,FT-6002,6002,F,T,Warm Flare Ultrasonic Mass Flow Meter,dcs,[object Object],757,580
+U-600,AT-6001,6001,A,T,Demin Water Conductivity Analyzer (<0.1 uS/cm),dcs,[object Object],363,592

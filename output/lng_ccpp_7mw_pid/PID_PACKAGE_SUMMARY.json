@@ -1,0 +1,284 @@
+{
+  "package": "7.0 MWe LNG Regasification & CCPP P&ID Package",
+  "generatedAt": "2026-12-02T00:48:39.612Z",
+  "targetGrossMWe": 7,
+  "gtgGrossMWe": 5.13,
+  "stgGrossMWe": 1.87,
+  "lngSendoutKgH": 1107.27,
+  "massClosure": {
+    "totalLngMassInKgH": 1107.27,
+    "odorantMassInKgH": 0.0229,
+    "totalFuelGasMassOutKgH": 1107.2929,
+    "fuelGasRelativeError": 0,
+    "flueGasMassInKgH": 55566.2929,
+    "flueGasMassOutKgH": 55566.293,
+    "flueGasRelativeError": 0,
+    "steamCycleBfwInKgH": 9100.7,
+    "steamCycleOutKgH": 9100.7,
+    "steamCycleRelativeError": 1.9987e-16,
+    "relativeError": 1.9987e-16,
+    "isConserved": true,
+    "closureDetail": {
+      "fuelSide": {
+        "inputs": {
+          "lngSendoutVaporized": 1107.27,
+          "thtOdorantInjected": 0.0229
+        },
+        "outputs": {
+          "conditionedFuelGasToGT303": 1107.2929
+        },
+        "totalInKgH": 1107.2929,
+        "totalOutKgH": 1107.2929,
+        "relativeError": 0,
+        "basis": "Design-basis GTG fuel demand (fuelMassFlowKgH = 24.2 MWe x 10627.6 kJ/kWh / 49.27 MJ/kg = 5220.108 kg/h) reconciled with the regas metered sendout; upgradeEngine scales both through one flow factor"
+      },
+      "flueGasSide": {
+        "inputs": {
+          "combustionAir401": 54450.1,
+          "conditionedFuel303": 1107.2929,
+          "scrAqueousAmmoniaInjection": 8.9
+        },
+        "outputs": {
+          "co2ToStack": 3055.836809364921,
+          "h2oFromFuelHydrogen": 2386.6848286057198,
+          "n2FromAir": 41768.169791242064,
+          "n2FromFuelNitrogen": 6.203364456181511,
+          "o2UnreactedExcess": 8338.115306524875,
+          "n2FromNh3": 1.390748458692972,
+          "h2oFromScrReaction": 2.6830513475427167,
+          "nh3CarrierWaterVapor": 7.2090000000000005
+        },
+        "totalInKgH": 55566.2929,
+        "totalOutKgH": 55566.2929,
+        "relativeError": 0,
+        "basis": "Stoichiometric combustion from actual composition (nu_i = C + H/4 per kmol fuel; element set C 12.011 / H 1.008 / O 15.999 / N 14.007) + SCR NH3 depletion ledger (4NH3 + 4NO + O2 -> 4N2 + 6H2O)"
+      },
+      "steamSide": {
+        "inputs": {
+          "deaeratedBfwFromP5002": 9100.7
+        },
+        "outputs": {
+          "hpSteamToST5001": 7541,
+          "lpSteamE3001Superheater": 476.2,
+          "lpSteamDa5001Pegging": 905.1,
+          "hrsgContinuousBlowdown": 178.4
+        },
+        "totalInKgH": 9100.7,
+        "totalOutKgH": 9100.7,
+        "relativeError": 1.9987e-16,
+        "basis": "Hotwell/DA split: ST-5001 throttle flow (DriverSteamTurbine single source) + E-3001/DA-5001 LP draws + independently accumulated HRSG blowdown"
+      }
+    },
+    "closureTolerance": 0.000001
+  },
+  "appliedOverrides": {
+    "targetGrossMW": 7,
+    "targetGrossOutputMWe": 7
+  },
+  "sheets": [
+    {
+      "unit": "U-100",
+      "sheetNumber": 1,
+      "title": "Unit 100 - LNG Unloading, Cryogenic Storage & BOG Recondensation",
+      "area": "LNG Storage & BOG",
+      "file": "PID_SHEET_01_UNIT100.svg",
+      "success": true,
+      "equipmentCount": 10,
+      "lineCount": 12,
+      "valveCount": 10,
+      "instrumentCount": 5,
+      "validation": {
+        "errors": [],
+        "warnings": [
+          "Equipment TK-1001B (A-100): pressure vessel has no PSV relief device",
+          "Equipment V-1002 (A-100): pressure vessel has no PSV relief device"
+        ]
+      },
+      "routingReport": {
+        "linesRouted": 12,
+        "jogOperations": 2,
+        "obstacleCollisionCount": 0,
+        "unresolvedLineCount": 0,
+        "unresolvedCollisions": 0,
+        "leadCollisionCount": 0,
+        "corridorViolationCount": 0,
+        "corridorViolations": 0,
+        "crossingCount": 6,
+        "bridgeLoopCount": 6,
+        "skippedBridgeCount": 0
+      }
+    },
+    {
+      "unit": "U-200",
+      "sheetNumber": 2,
+      "title": "Unit 200 - HP LNG Pumping, ORV/SCV Regasification & Odorization",
+      "area": "HP Regasification",
+      "file": "PID_SHEET_02_UNIT200.svg",
+      "success": true,
+      "equipmentCount": 10,
+      "lineCount": 12,
+      "valveCount": 8,
+      "instrumentCount": 4,
+      "validation": {
+        "errors": [],
+        "warnings": [
+          "Equipment E-2002 (A-200): pressure vessel has no PSV relief device"
+        ]
+      },
+      "routingReport": {
+        "linesRouted": 12,
+        "jogOperations": 3,
+        "obstacleCollisionCount": 0,
+        "unresolvedLineCount": 0,
+        "unresolvedCollisions": 0,
+        "leadCollisionCount": 0,
+        "corridorViolationCount": 0,
+        "corridorViolations": 0,
+        "crossingCount": 5,
+        "bridgeLoopCount": 5,
+        "skippedBridgeCount": 0
+      }
+    },
+    {
+      "unit": "U-300",
+      "sheetNumber": 3,
+      "title": "Unit 300 - GTG Fuel Gas Filtration, Superheating & Regulation",
+      "area": "Fuel Conditioning",
+      "file": "PID_SHEET_03_UNIT300.svg",
+      "success": true,
+      "equipmentCount": 8,
+      "lineCount": 8,
+      "valveCount": 9,
+      "instrumentCount": 5,
+      "validation": {
+        "errors": [],
+        "warnings": [
+          "Equipment F-3001A (A-300): pressure vessel has no PSV relief device",
+          "Equipment F-3001B (A-300): pressure vessel has no PSV relief device"
+        ]
+      },
+      "routingReport": {
+        "linesRouted": 8,
+        "jogOperations": 3,
+        "obstacleCollisionCount": 0,
+        "unresolvedLineCount": 0,
+        "unresolvedCollisions": 0,
+        "leadCollisionCount": 0,
+        "corridorViolationCount": 0,
+        "corridorViolations": 0,
+        "crossingCount": 2,
+        "bridgeLoopCount": 2,
+        "skippedBridgeCount": 0
+      }
+    },
+    {
+      "unit": "U-400",
+      "sheetNumber": 4,
+      "title": "Unit 400 - Gas Turbine Generator (5.13 MWe) & HRSG with SCR",
+      "area": "GTG & HRSG",
+      "file": "PID_SHEET_04_UNIT400.svg",
+      "success": true,
+      "equipmentCount": 10,
+      "lineCount": 9,
+      "valveCount": 8,
+      "instrumentCount": 5,
+      "validation": {
+        "errors": [],
+        "warnings": [
+          "Line L-4002-36-CS-150-O: size 36 in exceeds 24 in",
+          "Line L-4003-36-CM-150-H: size 36 in exceeds 24 in",
+          "Line L-4007-36-CM-150-H: size 36 in exceeds 24 in",
+          "Line L-4009-36-CS-150-H: size 36 in exceeds 24 in",
+          "Equipment F-4001 (A-400): pressure vessel has no PSV relief device",
+          "Equipment SCR-4001 (A-400): pressure vessel has no PSV relief device"
+        ]
+      },
+      "routingReport": {
+        "linesRouted": 9,
+        "jogOperations": 0,
+        "obstacleCollisionCount": 0,
+        "unresolvedLineCount": 0,
+        "unresolvedCollisions": 0,
+        "leadCollisionCount": 0,
+        "corridorViolationCount": 0,
+        "corridorViolations": 0,
+        "crossingCount": 9,
+        "bridgeLoopCount": 9,
+        "skippedBridgeCount": 0
+      }
+    },
+    {
+      "unit": "U-500",
+      "sheetNumber": 5,
+      "title": "Unit 500 - Steam Turbine Generator (1.87 MWe), Condenser & BFW",
+      "area": "STG & BFW Cycle",
+      "file": "PID_SHEET_05_UNIT500.svg",
+      "success": true,
+      "equipmentCount": 11,
+      "lineCount": 12,
+      "valveCount": 8,
+      "instrumentCount": 5,
+      "validation": {
+        "errors": [],
+        "warnings": []
+      },
+      "routingReport": {
+        "linesRouted": 12,
+        "jogOperations": 1,
+        "obstacleCollisionCount": 0,
+        "unresolvedLineCount": 0,
+        "unresolvedCollisions": 0,
+        "leadCollisionCount": 0,
+        "corridorViolationCount": 0,
+        "corridorViolations": 0,
+        "crossingCount": 1,
+        "bridgeLoopCount": 1,
+        "skippedBridgeCount": 0
+      }
+    },
+    {
+      "unit": "U-600",
+      "sheetNumber": 6,
+      "title": "Unit 600 - Plant Utilities, Seawater Cooling & Dual Flare Network",
+      "area": "Utilities & Flare",
+      "file": "PID_SHEET_06_UNIT600.svg",
+      "success": true,
+      "equipmentCount": 12,
+      "lineCount": 10,
+      "valveCount": 6,
+      "instrumentCount": 5,
+      "validation": {
+        "errors": [],
+        "warnings": [
+          "Equipment PKG-6002 (A-600): pressure vessel has no PSV relief device",
+          "Equipment V-6001 (A-600): pressure vessel has no PSV relief device"
+        ]
+      },
+      "routingReport": {
+        "linesRouted": 10,
+        "jogOperations": 0,
+        "obstacleCollisionCount": 0,
+        "unresolvedLineCount": 0,
+        "unresolvedCollisions": 0,
+        "leadCollisionCount": 0,
+        "corridorViolationCount": 0,
+        "corridorViolations": 0,
+        "crossingCount": 5,
+        "bridgeLoopCount": 5,
+        "skippedBridgeCount": 0
+      }
+    }
+  ],
+  "files": [
+    "PID_SHEET_01_UNIT100.svg",
+    "PID_SHEET_02_UNIT200.svg",
+    "PID_SHEET_03_UNIT300.svg",
+    "PID_SHEET_04_UNIT400.svg",
+    "PID_SHEET_05_UNIT500.svg",
+    "PID_SHEET_06_UNIT600.svg",
+    "MASTER_EQUIPMENT_LIST.csv",
+    "MASTER_LINE_LIST.csv",
+    "MASTER_VALVE_SCHEDULE.csv",
+    "INSTRUMENT_INDEX.csv"
+  ]
+}

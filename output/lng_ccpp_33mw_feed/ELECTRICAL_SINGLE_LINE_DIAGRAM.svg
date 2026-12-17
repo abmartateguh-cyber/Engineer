@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 1020" width="1260" height="1020">
+  <defs>
+    <style>
+      .border { fill: #fcfcfc; stroke: #333333; stroke-width: 2; }
+      .grid-line { stroke: #e0e0e0; stroke-width: 0.5; stroke-dasharray: 2,4; }
+      .bus-bar { stroke-width: 6; stroke-linecap: round; }
+      .conn-line { stroke: #2b2b2b; stroke-width: 1.8; fill: none; }
+      .breaker { fill: #ffffff; stroke: #222222; stroke-width: 2; }
+      .transformer-circle { fill: none; stroke: #222222; stroke-width: 2; }
+      .gen-circle { fill: #ffffff; stroke: #800080; stroke-width: 2.2; }
+      .motor-circle { fill: #ffffff; stroke: #1E90FF; stroke-width: 2.2; }
+      .label-main { font-family: monospace, Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #111111; }
+      .label-sub { font-family: sans-serif; font-size: 10px; fill: #444444; }
+      .label-bus { font-family: monospace, Arial, sans-serif; font-size: 13px; font-weight: bold; }
+      .title-head { font-family: sans-serif; font-size: 18px; font-weight: bold; fill: #002244; }
+      .title-sub { font-family: sans-serif; font-size: 11px; fill: #555555; }
+    </style>
+  </defs>
+
+  <!-- Drawing Sheet Frame -->
+  <rect x="15" y="15" width="1230" height="990" class="border"/>
+  <rect x="25" y="25" width="1210" height="970" fill="none" stroke="#666666" stroke-width="1"/>
+
+  <!-- Title Block -->
+  <g id="title-block" transform="translate(850, 930)">
+    <rect x="0" y="0" width="370" height="55" fill="#f4f6f9" stroke="#333333" stroke-width="1.2"/>
+    <text x="15" y="20" class="title-head">33.0 MWe LNG-CCPP POWER PLANT</text>
+    <text x="15" y="34" class="title-sub">24.20 MWe GTG + 8.80 MWe STG | 11 kV / 110 kV Grid Export SLD</text>
+    <text x="15" y="51" class="title-sub">DWG NO: CCPP-33MW-EL-SLD-001 | SCALE: NTS</text>
+  </g>
+
+  <!-- Voltage Legend -->
+  <g id="legend" transform="translate(45, 45)">
+    <line x1="0" y1="0" x2="35" y2="0" stroke="#7e22ce" stroke-width="4.5"/>
+    <text x="45" y="4" class="label-sub" font-weight="bold">110kV (110 kV Utility Grid Export Substation)</text>
+    <line x1="0" y1="16" x2="35" y2="16" stroke="#B22222" stroke-width="4.5"/>
+    <text x="45" y="20" class="label-sub" font-weight="bold">11kV (11.0 kV GTG &amp; STG Main Generation Bus)</text>
+    <line x1="0" y1="32" x2="35" y2="32" stroke="#1E90FF" stroke-width="4.5"/>
+    <text x="45" y="36" class="label-sub" font-weight="bold">6.6kV (6.6 kV MV Auxiliary Switchgear)</text>
+    <line x1="0" y1="48" x2="35" y2="48" stroke="#2E8B57" stroke-width="4.5"/>
+    <text x="45" y="52" class="label-sub" font-weight="bold">400V (400 V LV MCC &amp; Essential Switchboard)</text>
+    <line x1="0" y1="64" x2="35" y2="64" stroke="#FF8C00" stroke-width="4.5"/>
+    <text x="45" y="68" class="label-sub" font-weight="bold">230V (110 V DC / 230 V Vital DCS &amp; SIS UPS)</text>
+  </g>
+
+  <!-- Busbars -->
+  <g id="BUS-110KV">
+    <line x1="380" y1="75" x2="1160" y2="75" stroke="#7e22ce" class="bus-bar"/>
+    <text x="380" y="67" class="label-bus" fill="#7e22ce">110 kV Grid Export Switchyard (31.65 MWe Net)</text>
+  </g>
+  <g id="BUS-11KV-A">
+    <line x1="80" y1="275" x2="560" y2="275" stroke="#B22222" class="bus-bar"/>
+    <text x="80" y="267" class="label-bus" fill="#B22222">11.0 kV Main Gen Bus-A (GT-4001)</text>
+  </g>
+  <g id="BUS-11KV-B">
+    <line x1="700" y1="275" x2="1180" y2="275" stroke="#B22222" class="bus-bar"/>
+    <text x="700" y="267" class="label-bus" fill="#B22222">11.0 kV Main Gen Bus-B (ST-5001)</text>
+  </g>
+  <g id="BUS-6.6A">
+    <line x1="100" y1="475" x2="460" y2="475" stroke="#1E90FF" class="bus-bar"/>
+    <text x="100" y="467" class="label-bus" fill="#1E90FF">6.6 kV MV Aux Bus-A</text>
+  </g>
+  <g id="BUS-6.6B">
+    <line x1="800" y1="475" x2="1160" y2="475" stroke="#1E90FF" class="bus-bar"/>
+    <text x="800" y="467" class="label-bus" fill="#1E90FF">6.6 kV MV Aux Bus-B</text>
+  </g>
+  <g id="BUS-LV-A">
+    <line x1="100" y1="675" x2="460" y2="675" stroke="#2E8B57" class="bus-bar"/>
+    <text x="100" y="667" class="label-bus" fill="#2E8B57">400 V LV MCC-A (LNG &amp; BFW)</text>
+  </g>
+  <g id="BUS-LV-B">
+    <line x1="800" y1="675" x2="1160" y2="675" stroke="#2E8B57" class="bus-bar"/>
+    <text x="800" y="667" class="label-bus" fill="#2E8B57">400 V LV MCC-B (Utilities)</text>
+  </g>
+  <g id="BUS-EMERG">
+    <line x1="500" y1="825" x2="760" y2="825" stroke="#2E8B57" class="bus-bar"/>
+    <text x="500" y="817" class="label-bus" fill="#2E8B57">400 V Essential Bus (EDG-6001)</text>
+  </g>
+  <g id="BUS-UPS">
+    <line x1="520" y1="895" x2="740" y2="895" stroke="#FF8C00" class="bus-bar"/>
+    <text x="520" y="887" class="label-bus" fill="#FF8C00">230 V Vital DCS/SIS/CEMS UPS</text>
+  </g>
+
+  <!-- Bus Tie Breakers -->
+  <g id="CB-TIE-11">
+    <line x1="560" y1="275" x2="700" y2="275" class="conn-line"/>
+    <rect x="618" y="263" width="24" height="24" class="breaker"/>
+    <line x1="622" y1="283" x2="638" y2="267" stroke="#d9534f" stroke-width="2"/>
+    <text x="630" y="299" class="label-sub" text-anchor="middle">CB-TIE-11</text>
+  </g>
+  <g id="CB-TIE-6.6">
+    <line x1="460" y1="475" x2="800" y2="475" class="conn-line"/>
+    <rect x="618" y="463" width="24" height="24" class="breaker"/>
+    <line x1="622" y1="483" x2="638" y2="467" stroke="#d9534f" stroke-width="2"/>
+    <text x="630" y="499" class="label-sub" text-anchor="middle">CB-TIE-6.6</text>
+  </g>
+  <g id="CB-TIE-LV">
+    <line x1="460" y1="675" x2="800" y2="675" class="conn-line"/>
+    <rect x="618" y="663" width="24" height="24" class="breaker"/>
+    <line x1="622" y1="683" x2="638" y2="667" stroke="#d9534f" stroke-width="2"/>
+    <text x="630" y="699" class="label-sub" text-anchor="middle">CB-TIE-LV</text>
+  </g>
+
+  <!-- Gas Turbine Generators -->
+  <g id="GT-4001" transform="translate(200, 205)">
+    <circle cx="0" cy="0" r="22" class="gen-circle"/>
+    <text x="-6" y="5" font-family="sans-serif" font-size="14" font-weight="bold" fill="#800080">G</text>
+    <line x1="0" y1="22" x2="0" y2="70" class="conn-line"/>
+    <rect x="-10" y="40" width="20" height="20" class="breaker"/>
+    <text x="-35" y="-28" class="label-main">GT-4001</text>
+    <text x="-45" y="-14" class="label-sub">24.20 MWe / 11kV (28.5 MVA)</text>
+  </g>
+  <g id="ST-5001" transform="translate(960, 205)">
+    <circle cx="0" cy="0" r="22" class="gen-circle"/>
+    <text x="-6" y="5" font-family="sans-serif" font-size="14" font-weight="bold" fill="#800080">G</text>
+    <line x1="0" y1="22" x2="0" y2="70" class="conn-line"/>
+    <rect x="-10" y="40" width="20" height="20" class="breaker"/>
+    <text x="-35" y="-28" class="label-main">ST-5001</text>
+    <text x="-45" y="-14" class="label-sub">8.80 MWe / 11kV (10.4 MVA)</text>
+  </g>
+  <g id="EDG-6001" transform="translate(630, 755)">
+    <circle cx="0" cy="0" r="22" class="gen-circle"/>
+    <text x="-6" y="5" font-family="sans-serif" font-size="14" font-weight="bold" fill="#800080">G</text>
+    <line x1="0" y1="22" x2="0" y2="70" class="conn-line"/>
+    <rect x="-10" y="40" width="20" height="20" class="breaker"/>
+    <text x="-35" y="-28" class="label-main">EDG-6001</text>
+    <text x="-45" y="-14" class="label-sub">1.50 MW / 400V</text>
+  </g>
+
+  <!-- Step-Down Power Transformers -->
+  <g id="TR-MAIN-45" transform="translate(470, 175)">
+    <line x1="0" y1="-100" x2="0" y2="-20" class="conn-line"/>
+    <rect x="-9" y="-65" width="18" height="18" class="breaker"/>
+    <circle cx="0" cy="-10" r="18" class="transformer-circle"/>
+    <circle cx="0" cy="14" r="18" class="transformer-circle"/>
+    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>
+    <rect x="-9" y="55" width="18" height="18" class="breaker"/>
+    <text x="25" y="0" class="label-main" text-anchor="start">TR-MAIN-45</text>
+    <text x="25" y="14" class="label-sub" text-anchor="start">45 MVA 11/110kV GSU (10%)</text>
+  </g>
+  <g id="TR-AUX-01A" transform="translate(260, 375)">
+    <line x1="0" y1="-100" x2="0" y2="-20" class="conn-line"/>
+    <rect x="-9" y="-65" width="18" height="18" class="breaker"/>
+    <circle cx="0" cy="-10" r="18" class="transformer-circle"/>
+    <circle cx="0" cy="14" r="18" class="transformer-circle"/>
+    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>
+    <rect x="-9" y="55" width="18" height="18" class="breaker"/>
+    <text x="25" y="0" class="label-main" text-anchor="start">TR-AUX-01A</text>
+    <text x="25" y="14" class="label-sub" text-anchor="start">2.5 MVA 11/6.6kV (6%)</text>
+  </g>
+  <g id="TR-AUX-01B" transform="translate(960, 375)">
+    <line x1="0" y1="-100" x2="0" y2="-20" class="conn-line"/>
+    <rect x="-9" y="-65" width="18" height="18" class="breaker"/>
+    <circle cx="0" cy="-10" r="18" class="transformer-circle"/>
+    <circle cx="0" cy="14" r="18" class="transformer-circle"/>
+    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>
+    <rect x="-9" y="55" width="18" height="18" class="breaker"/>
+    <text x="25" y="0" class="label-main" text-anchor="start">TR-AUX-01B</text>
+    <text x="25" y="14" class="label-sub" text-anchor="start">2.5 MVA 11/6.6kV (6%)</text>
+  </g>
+  <g id="TR-LV-01A" transform="translate(260, 575)">
+    <line x1="0" y1="-100" x2="0" y2="-20" class="conn-line"/>
+    <rect x="-9" y="-65" width="18" height="18" class="breaker"/>
+    <circle cx="0" cy="-10" r="18" class="transformer-circle"/>
+    <circle cx="0" cy="14" r="18" class="transformer-circle"/>
+    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>
+    <rect x="-9" y="55" width="18" height="18" class="breaker"/>
+    <text x="25" y="0" class="label-main" text-anchor="start">TR-LV-01A</text>
+    <text x="25" y="14" class="label-sub" text-anchor="start">1.6 MVA 6.6/0.4kV (6%)</text>
+  </g>
+  <g id="TR-LV-01B" transform="translate(960, 575)">
+    <line x1="0" y1="-100" x2="0" y2="-20" class="conn-line"/>
+    <rect x="-9" y="-65" width="18" height="18" class="breaker"/>
+    <circle cx="0" cy="-10" r="18" class="transformer-circle"/>
+    <circle cx="0" cy="14" r="18" class="transformer-circle"/>
+    <line x1="0" y1="32" x2="0" y2="100" class="conn-line"/>
+    <rect x="-9" y="55" width="18" height="18" class="breaker"/>
+    <text x="-25" y="0" class="label-main" text-anchor="end">TR-LV-01B</text>
+    <text x="-25" y="14" class="label-sub" text-anchor="end">1.6 MVA 6.6/0.4kV (6%)</text>
+  </g>
+
+  <!-- Outgoing Feeders & Motor Loads -->
+  <g id="P-6001A" transform="translate(160, 515)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">P-6001A</text>
+    <text x="-40" y="58" class="label-sub">Seawater Pump A (480 kW)</text>
+  </g>
+  <g id="P-6001B" transform="translate(1060, 515)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">P-6001B</text>
+    <text x="-40" y="58" class="label-sub">Seawater Pump B (Standby)</text>
+  </g>
+  <g id="P-2001A/B" transform="translate(150, 715)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">P-2001A/B</text>
+    <text x="-40" y="58" class="label-sub">HP LNG Boosters (115 kW)</text>
+  </g>
+  <g id="P-5002A/B" transform="translate(350, 715)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">P-5002A/B</text>
+    <text x="-40" y="58" class="label-sub">HP BFW Pumps (145 kW)</text>
+  </g>
+  <g id="K-1001/P-1001" transform="translate(870, 715)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">K-1001/P-1001</text>
+    <text x="-40" y="58" class="label-sub">BOG &amp; In-Tank (140 kW)</text>
+  </g>
+  <g id="PKG-6001/2/3" transform="translate(1070, 715)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">PKG-6001/2/3</text>
+    <text x="-40" y="58" class="label-sub">Chlorine/RO/N2 (178 kW)</text>
+  </g>
+  <g id="UPS-6001" transform="translate(630, 935)">
+    <line x1="0" y1="-40" x2="0" y2="0" class="conn-line"/>
+    <rect x="-8" y="-30" width="16" height="16" class="breaker"/>
+    <circle cx="0" cy="16" r="16" class="motor-circle"/>
+    <text x="-5" y="21" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E90FF">M</text>
+    <text x="-30" y="44" class="label-main">UPS-6001</text>
+    <text x="-40" y="58" class="label-sub">DCS/SIS/CEMS (18 kW)</text>
+  </g>
+
+</svg>

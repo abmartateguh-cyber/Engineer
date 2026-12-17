@@ -1,0 +1,11 @@
+"33.0 MWe LNG Regasification & CCPP Emergency Shutdown Cause & Effect Matrix","Doc: CCPP-33MW-SF-CEM-001","Rev: Rev 0"
+
+"Cause ID","Cause Tag","Description","Category","Voting","Setpoint","Unit","ESDV-1001","P-2001-TRIP","ESDV-2001","ESDV-3001","GT-4001-TRIP","ESDV-5001","BDV-3001"
+"","","","","","","ESD Level:","Level 1","Level 2","Level 1","Level 1","Level 2","Level 2","Level 1"
+"","","","","","","Action:","CLOSE","CLOSE","CLOSE","CLOSE","CLOSE","CLOSE","OPEN"
+"C-01","PAHH-1001","LNG Storage Tank TK-1001A/B High-High Dome Pressure","PAHH","2oo3","2.8","barg","X","","","","","",""
+"C-02","TALL-2001","ORV E-2001A Sendout Gas Low-Low Temperature (Brittle Fracture Protection)","TALL","2oo3","-10","°C","","X","X","X","","",""
+"C-03","LAHH-3001","GTG Fuel Gas Knockout Scrubber V-3001 High-High Liquid Level","LAHH","2oo3","80","%","","","","X","X","",""
+"C-04","TAHH-4001","Gas Turbine GT-4001 Exhaust Overtemperature / Flameout Trip","TAHH","2oo3","585","°C","","","","X","X","T(10s)",""
+"C-05","LALL-4001","HRSG-4001 HP Steam Drum Low-Low Water Level (Dry-Firing Protection)","LALL","2oo3","20","%","","","","X","X","X",""
+"C-06","ESD-PB-01","Central Control Room Master Plant ESD-0 Pushbutton","ESD_PB","1oo1","","","X","X","X","X","X","X","X"

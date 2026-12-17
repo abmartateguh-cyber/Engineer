@@ -20,18 +20,18 @@ Current posture: all registered domains remain experimental and not release-appr
 
 ## 2. License / EULA decision record
 
-### 2.1 Current verified state (2026-10-30)
+### 2.1 Current verified state (2026-11-27)
 
-| Item                         | Verified state                                                                           | Evidence                                                                    |
-| ---------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `package.json` license field | `ISC` (inherited, unverified for distribution)                                           | `package.json` (line 44)                                                    |
-| Root `LICENSE` text          | Absent                                                                                   | repository root                                                             |
-| Product EULA                 | Absent (draft pending rights-holder review)                                              | `docs/industrialization/EULA_DRAFT.md`                                      |
-| Rights holder                | `author: "OmniEng Engineering Systems"` in `package.json`; true legal owner NOT verified | `package.json`; ADR-0003                                                    |
-| ADR                          | ADR-0003 "Product license and EULA require rights-holder review" — status Pending        | `docs/industrialization/decisions/ADR-0003-license-eula-pending.md`         |
-| Third-party notices          | Present; documents dependencies, not Product ownership                                   | `docs/third_party_notices.md`, `docs/industrialization/packaging_report.md` |
+| Item                         | Verified state                                                                                    | Evidence                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `package.json` license field | `Apache-2.0` (core engines/math/schemas; packaged distribution EULA pending rights-holder review) | `package.json` (line 51)                                                    |
+| Root `LICENSE` text          | Present (Apache License, Version 2.0)                                                             | `LICENSE`                                                                   |
+| Product EULA                 | Draft present (pending rights-holder adoption)                                                    | `docs/EULA.md`, `docs/industrialization/EULA_DRAFT.md`                      |
+| Rights holder                | `author: "OmniEng Engineering Systems"` in `package.json`; true legal owner NOT verified          | `package.json`; ADR-0003                                                    |
+| ADR                          | ADR-0003 "Product license and EULA require rights-holder review" — status Pending                 | `docs/industrialization/decisions/ADR-0003-license-eula-pending.md`         |
+| Third-party notices          | Present; documents dependencies, not Product ownership                                            | `docs/third_party_notices.md`, `docs/industrialization/packaging_report.md` |
 
-**Standing rule:** package metadata is unverified for distribution until the rights holder records a decision. The `ISC` field remains unchanged pending review. No operative license text is invented without authorization.
+**Standing rule:** `package.json` declares `Apache-2.0` and the root `LICENSE` file is present for core engines, math libraries, and standard schemas, while `docs/EULA.md` remains a draft pending rights-holder adoption for the packaged application. No final commercial distribution authorization is implied without a recorded decision.
 
 ### 2.2 Decision form (to be completed by the rights holder)
 
@@ -61,9 +61,9 @@ Decision:  [APPROVED / APPROVED WITH CONDITIONS / REJECTED / DEFERRED]
 
 ### 2.3 Decision log
 
-| Record ID                         | Date       | Decision                                 | License chosen       | Status | Evidence |
-| --------------------------------- | ---------- | ---------------------------------------- | -------------------- | ------ | -------- |
-| LIC-DEC-2026-10-24-001 (ADR-0003) | 2026-10-24 | DEFERRED — rights-holder review required | none (ISC unchanged) | OPEN   | ADR-0003 |
+| Record ID                         | Date       | Decision                                 | License chosen                                                          | Status | Evidence |
+| --------------------------------- | ---------- | ---------------------------------------- | ----------------------------------------------------------------------- | ------ | -------- |
+| LIC-DEC-2026-10-24-001 (ADR-0003) | 2026-10-24 | DEFERRED — rights-holder review required | `Apache-2.0` (`package.json` / `LICENSE`); `docs/EULA.md` draft pending | OPEN   | ADR-0003 |
 
 ---
 
@@ -154,7 +154,7 @@ Required for every release candidate and every shipped release:
 
 ### 5.3 Security reporting commitments (current state)
 
-- Dependency advisories: `npm audit --audit-level=high` is a required gate; currently 0 vulnerabilities after the Electron 45.1.0 upgrade.
+- Dependency advisories: `npm audit --audit-level=high` is a required gate; currently aligned with `Electron 43.8.6` in `package.json`.
 - Secret scan: production-source credential-pattern scan runs as a gate; no literal password/secret/API-key assignments found.
 - Security posture doc: `docs/industrialization/security_posture.md` (superseded Electron 34 findings preserved as history); threat model: `docs/security/threat_model.md`.
 - Open items: no hosted CI results, unsigned packages, no penetration testing, no independent security review.

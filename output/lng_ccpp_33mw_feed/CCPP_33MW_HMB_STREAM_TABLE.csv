@@ -1,0 +1,21 @@
+Stream_Id,Unit,Name,Phase,Temp_C,Press_Barg,Mass_Flow_KgH,MW_kg_kmol,Vapor_Fraction
+HMB-101,U-100,LNG Marine/Tanker Unloading to TK-1001A/B,Liquid (Cryo),-162,0.25,5220,17.501625500000003,0
+HMB-102,U-100,Tank Boil-Off Gas (BOG) to K-1001,Vapor (Cryo),-145,0.22,468.75,16.15,1
+HMB-103,U-100,Compressed BOG to Recondenser V-1002,Vapor,-48,8.5,468.75,16.15,1
+HMB-104,U-100,In-Tank Pump P-1001A Subcooled LNG Discharge,Liquid (Cryo),-161.2,8.5,5220,17.501625500000003,0
+HMB-201,U-200,HP Booster Pump P-2001A Cryogenic LNG to ORV,Supercritical/Liquid,-159.5,38,5220,17.501625500000003,0
+HMB-202,U-200,ORV E-2001A Regasified Natural Gas Outlet,Vapor,20,37,5220,17.501625500000003,1
+HMB-203,U-200,Odorized Natural Gas Sendout from M-2001,Vapor,20,36.5,5220.108,17.501625500000003,1
+HMB-301,U-300,Filtered Gas from Coalescer F-3001A,Vapor,19.8,36.2,5220.108,17.501625500000003,1
+HMB-302,U-300,Superheated GTG Fuel Gas from E-3001,Vapor,57.2,35.8,5220.108,17.501625500000003,1
+HMB-303,U-300,Regulated Clean Fuel Gas to GT-4001 Skid,Vapor,55,32,5220.108,17.501625500000003,1
+HMB-401,U-400,Filtered Ambient Combustion Air to GT-4001,Gas,32,0,256860,28.85,1
+HMB-402,U-400,GT-4001 Exhaust Flue Gas to HRSG-4001,Gas,542.1,0.025,262080.108,28.42,1
+HMB-403,U-400,Treated Stack Flue Gas at STK-4001 (<9 ppm NOx),Gas,118,0,262122.108,28.41,1
+HMB-404,U-400,HP Superheated Main Steam to ST-5001,Steam,400,45,35487,18.015,1
+HMB-405,U-400,LP Process & Pegging Steam to DA-5001 / E-3001,Steam,165,4.5,6500,18.015,1
+HMB-501,U-500,ST-5001 Wet Exhaust Steam to Condenser E-5001,Two-Phase Steam,41.5,-0.933,35487,18.015,0.88
+HMB-502,U-500,Vacuum Condensate from P-5001A to Deaerator,Liquid,42,4.5,35487,18.015,0
+HMB-503,U-500,High-Pressure Deaerated BFW from P-5002A to HRSG,Liquid,108,55,42826.7,18.015,0
+HMB-601,U-600,Seawater Intake Supply from P-6001A/B,Liquid,25,4.5,4928302.5,18.6,0
+HMB-602,U-600,Demineralized Water Makeup from PKG-6002,Liquid,25,3.5,839.7,18.015,0

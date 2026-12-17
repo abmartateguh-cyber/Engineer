@@ -1,0 +1,62 @@
+sheet,tag,type,category,description,area,w,h,x,y,nozzles,isBoundary,targetSheetIndex
+U-100,BL-1000,battery_limit,Static,SSLNG Marine Jetty / ISO Unloading Manifold,A-100,32,14,127.1,194,[object Object],true,0
+U-100,LA-1001,loading_arm,Static,Cryogenic Articulated Marine Unloading Arm (PERC),A-100,36,44,127.1,478,"[object Object],[object Object]",,
+U-100,TK-1001A,storage_tank,Static,"Cryogenic LNG Storage Tank A (5,000 m3, 9% Ni)",A-100,60,50,323.8,108,"[object Object],[object Object],[object Object]",,
+U-100,TK-1001B,storage_tank,Static,"Cryogenic LNG Storage Tank B (5,000 m3, 9% Ni)",A-100,60,50,323.8,344,"[object Object],[object Object],[object Object]",,
+U-100,K-1001,compressor,Rotating,"Cryogenic BOG Compressor (API 618, 8.5 barg)",A-100,42,42,323.8,580,"[object Object],[object Object]",,
+U-100,P-1001A,pump,Rotating,"In-Tank Submerged Cryogenic Pump A (Duty, 8.5 barg)",A-100,30,30,520.5,82,"[object Object],[object Object]",,
+U-100,P-1001B,pump,Rotating,"In-Tank Submerged Cryogenic Pump B (Standby, 8.5 barg)",A-100,30,30,520.5,336,"[object Object],[object Object]",,
+U-100,V-1002,vertical_separator,Static,Cryogenic Packed BOG Recondenser Vessel,A-100,40,70,520.5,584,"[object Object],[object Object],[object Object],[object Object]",,
+U-100,BL-1001,battery_limit,Static,Subcooled LNG to Unit 200 HP Regasification,A-100,32,14,707.3,226,[object Object],true,1
+U-100,BL-1012,battery_limit,Static,Recondensate Return to TK-1001A/B Storage,A-100,32,14,707.3,476,[object Object],true,0
+U-200,BL-2000,battery_limit,Static,Subcooled LNG from Unit 100 Recondenser,A-200,32,14,121.6,194,[object Object],true,0
+U-200,P-2001A,pump,Rotating,"HP Cryogenic LNG Booster Pump A (Duty, 38 barg)",A-200,30,30,121.6,478,"[object Object],[object Object]",,
+U-200,P-2001B,pump,Rotating,"HP Cryogenic LNG Booster Pump B (Standby, 38 barg)",A-200,30,30,300.8,108,"[object Object],[object Object]",,
+U-200,BL-2002,battery_limit,Static,Seawater Heating Supply from Unit 600,A-200,32,14,300.8,344,[object Object],true,5
+U-200,E-2001A,heat_exchanger,Static,"Open Rack Vaporizer A (Duty, Al Star-Fin)",A-200,45,30,300.8,580,"[object Object],[object Object],[object Object]",,
+U-200,E-2001B,heat_exchanger,Static,"Open Rack Vaporizer B (Standby, Al Star-Fin)",A-200,45,30,496,82,"[object Object],[object Object],[object Object]",,
+U-200,E-2002,heater_treater,Static,Water-Glycol / Submerged Combustion Backup Vaporizer,A-200,72,58,496,336,"[object Object],[object Object]",,
+U-200,PKG-2001,manifold,Static,THT Odorant Injection Package (15.3 mg/Nm3 ISO 13734),A-200,70,36,496,590,[object Object],,
+U-200,M-2001,meter_skid,Static,Regasified Gas Custody Ultrasonic Metering Skid,A-200,64,40,700.8,226,"[object Object],[object Object],[object Object]",,
+U-200,BL-2001,battery_limit,Static,Odorized Natural Gas to Unit 300 Fuel Conditioning,A-200,32,14,700.8,476,[object Object],true,2
+U-300,BL-3000,battery_limit,Static,Odorized Natural Gas from Unit 200,A-300,32,14,127.7,194,[object Object],true,1
+U-300,F-3001A,filter_separator,Static,"Coalescing Filter Separator A (Duty, 0.3 um)",A-300,48,52,127.7,478,"[object Object],[object Object]",,
+U-300,F-3001B,filter_separator,Static,"Coalescing Filter Separator B (Standby, 0.3 um)",A-300,48,52,316.4,226,"[object Object],[object Object]",,
+U-300,BL-3002,battery_limit,Static,LP Heating Steam Supply from Unit 400 HRSG,A-300,32,14,316.4,476,[object Object],true,3
+U-300,E-3001,heat_exchanger,Static,Fuel Gas Performance Superheater,A-300,45,30,503.5,194,"[object Object],[object Object],[object Object]",,
+U-300,V-3001,knockout_drum,Static,GTG Fuel Gas Final Knockout Scrubber (SS316L),A-300,40,55,503.5,478,"[object Object],[object Object]",,
+U-300,M-3001,meter_skid,Static,GTG Fuel Gas Coriolis Mass Flow Meter Skid,A-300,64,40,698.6,226,"[object Object],[object Object]",,
+U-300,BL-3001,battery_limit,Static,Clean Superheated Fuel Gas to Unit 400 GT-4001,A-300,32,14,698.6,476,[object Object],true,3
+U-400,F-4001,filter_separator,Static,GT Pulse-Cleaned Self-Cleaning Air Intake Filter House,A-400,48,52,124.4,194,[object Object],,
+U-400,BL-4000,battery_limit,Static,Conditioned Fuel Gas from Unit 300,A-400,32,14,124.4,478,[object Object],true,2
+U-400,GT-4001,compressor,Rotating,"Gas Turbine Generator (LM2500+G4 DLE, 5.13 MWe, 11 kV)",A-400,42,42,318.9,108,"[object Object],[object Object],[object Object]",,
+U-400,HRSG-4001,heater_treater,Static,"Dual-Pressure Unfired HRSG (7.54 t/h HP, 1.38 t/h LP)",A-400,72,58,318.9,344,"[object Object],[object Object],[object Object]",,
+U-400,SCR-4001,filter_separator,Static,SCR DeNOx & CO Catalyst Module (V2O5-WO3/TiO2),A-400,48,52,318.9,580,"[object Object],[object Object]",,
+U-400,STK-4001,flare,Static,"HRSG Exhaust Stack with CEMS (118 °C, 35 m H)",A-400,24,78,509.4,91,[object Object],,
+U-400,BL-4001,battery_limit,Static,HP Superheated Main Steam to Unit 500 ST-5001,A-400,32,14,509.4,336,[object Object],true,4
+U-400,BL-4002,battery_limit,Static,LP Steam to Unit 500 Deaerator & Unit 300 Heater,A-400,32,14,509.4,590,[object Object],true,4
+U-400,BL-4003,battery_limit,Static,HP Deaerated BFW from Unit 500 P-5002A,A-400,32,14,699,226,[object Object],true,4
+U-400,PKG-4001,manifold,Static,19 wt% Aqueous Ammonia SCR Dosing Skid (8.9 kg/h),A-400,70,36,699,476,[object Object],,
+U-500,BL-5000,battery_limit,Static,HP Superheated Main Steam from Unit 400 HRSG,A-500,32,14,128.1,82,[object Object],true,3
+U-500,ST-5001,stg,Rotating,"Condensing Steam Turbine Generator (API 612, 1.87 MWe, 11 kV)",A-500,52,28,128.1,336,"[object Object],[object Object]",,
+U-500,BL-5003,battery_limit,Static,Seawater Cooling Supply from Unit 600,A-500,32,14,128.1,590,[object Object],true,5
+U-500,E-5001,heat_exchanger,Static,"Vacuum Surface Condenser (0.08 bara, Ti Gr 2 Tubes)",A-500,45,30,314.3,108,"[object Object],[object Object],[object Object]",,
+U-500,P-5001A,pump,Rotating,"Condensate Extraction Pump A (Duty, API 610 VS6)",A-500,30,30,314.3,344,"[object Object],[object Object]",,
+U-500,P-5001B,pump,Rotating,"Condensate Extraction Pump B (Standby, API 610 VS6)",A-500,30,30,314.3,580,"[object Object],[object Object]",,
+U-500,BL-5002,battery_limit,Static,LP Pegging Steam & Demin Makeup from U-400 / U-600,A-500,32,14,514.5,87,[object Object],true,3
+U-500,DA-5001,horizontal_vessel,Static,"Spray-Tray Deaerator & BFW Storage Tank (105 °C, <7 ppb O2)",A-500,80,36,514.5,336,"[object Object],[object Object],[object Object]",,
+U-500,P-5002A,pump,Rotating,"HP Multistage Boiler Feedwater Pump A (Duty, 55 barg)",A-500,30,30,514.5,590,"[object Object],[object Object]",,
+U-500,P-5002B,pump,Rotating,"HP Multistage Boiler Feedwater Pump B (Standby, 55 barg)",A-500,30,30,712.3,226,"[object Object],[object Object]",,
+U-500,BL-5001,battery_limit,Static,HP Deaerated BFW to Unit 400 HRSG-4001,A-500,32,14,712.3,476,[object Object],true,3
+U-600,BL-6000,battery_limit,Static,Coastal Seawater Intake Basin,A-600,32,14,125.7,82,[object Object],true,5
+U-600,P-6001A,pump,Rotating,"Seawater Cooling & ORV Supply Pump A (Duty, 1019.9 m3/h)",A-600,30,30,125.7,336,"[object Object],[object Object]",,
+U-600,P-6001B,pump,Rotating,"Seawater Cooling & ORV Supply Pump B (Standby, 1019.9 m3/h)",A-600,30,30,125.7,590,"[object Object],[object Object]",,
+U-600,PKG-6001,manifold,Static,Electrochlorination NaOCl Dosing Package (1.5 ppm),A-600,70,36,325,108,[object Object],,
+U-600,BL-6003,battery_limit,Static,Chlorinated Seawater Supply to ORV & Condenser,A-600,32,14,325,344,[object Object],true,4
+U-600,PKG-6002,filter_separator,Static,SWRO & Mixed-Bed Demineralized Water Skid (5 m3/h),A-600,48,52,325,580,"[object Object],[object Object]",,
+U-600,BL-6004,battery_limit,Static,Demin Makeup Water to Unit 500 Deaerator,A-600,32,14,524.3,82,[object Object],true,4
+U-600,BL-6001,battery_limit,Static,Cold Cryogenic Relief Header from Units 100/200,A-600,32,14,524.3,336,[object Object],true,0
+U-600,V-6001,knockout_drum,Static,"Cold Dry Flare Knockout Drum (SS304L, -162 °C)",A-600,40,55,524.3,590,"[object Object],[object Object]",,
+U-600,FL-6001,flare,Static,"Cold Dry Cryogenic Flare Stack (API 521, SS304L Tip)",A-600,24,78,708.6,108,[object Object],,
+U-600,BL-6002,battery_limit,Static,Warm Fuel Gas Relief Header from Unit 300,A-600,32,14,708.6,344,[object Object],true,2
+U-600,FL-6002,flare,Static,"Warm Fuel Gas Flare Stack (API 521, Carbon Steel)",A-600,24,78,708.6,580,[object Object],,

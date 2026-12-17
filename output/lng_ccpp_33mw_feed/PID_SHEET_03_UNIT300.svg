@@ -1,0 +1,853 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1189mm" height="841mm" viewBox="0 0 1189 841" font-family="Arial, Helvetica, sans-serif" font-size="3" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<rect width="1189" height="841" fill="#ffffff"/>
+<g class="pid-layer-grid">
+<path d="M30 20L30 821M40 20L40 821M50 20L50 821M60 20L60 821M80 20L80 821M90 20L90 821M100 20L100 821M110 20L110 821M130 20L130 821M140 20L140 821M150 20L150 821M160 20L160 821M180 20L180 821M190 20L190 821M200 20L200 821M210 20L210 821M230 20L230 821M240 20L240 821M250 20L250 821M260 20L260 821M280 20L280 821M290 20L290 821M300 20L300 821M310 20L310 821M330 20L330 821M340 20L340 821M350 20L350 821M360 20L360 821M380 20L380 821M390 20L390 821M400 20L400 821M410 20L410 821M430 20L430 821M440 20L440 821M450 20L450 821M460 20L460 821M480 20L480 821M490 20L490 821M500 20L500 821M510 20L510 821M530 20L530 821M540 20L540 821M550 20L550 821M560 20L560 821M580 20L580 821M590 20L590 821M600 20L600 821M610 20L610 821M630 20L630 821M640 20L640 821M650 20L650 821M660 20L660 821M680 20L680 821M690 20L690 821M700 20L700 821M710 20L710 821M730 20L730 821M740 20L740 821M750 20L750 821M760 20L760 821M780 20L780 821M790 20L790 821M800 20L800 821M810 20L810 821M830 20L830 821M840 20L840 821M850 20L850 821M860 20L860 821M880 20L880 821M890 20L890 821M900 20L900 821M910 20L910 821M930 20L930 821M940 20L940 821M950 20L950 821M960 20L960 821M980 20L980 821M990 20L990 821M1000 20L1000 821M1010 20L1010 821M1030 20L1030 821M1040 20L1040 821M1050 20L1050 821M1060 20L1060 821M1080 20L1080 821M1090 20L1090 821M1100 20L1100 821M1110 20L1110 821M1130 20L1130 821M1140 20L1140 821M1150 20L1150 821M1160 20L1160 821M20 30L1169 30M20 40L1169 40M20 50L1169 50M20 60L1169 60M20 80L1169 80M20 90L1169 90M20 100L1169 100M20 110L1169 110M20 130L1169 130M20 140L1169 140M20 150L1169 150M20 160L1169 160M20 180L1169 180M20 190L1169 190M20 200L1169 200M20 210L1169 210M20 230L1169 230M20 240L1169 240M20 250L1169 250M20 260L1169 260M20 280L1169 280M20 290L1169 290M20 300L1169 300M20 310L1169 310M20 330L1169 330M20 340L1169 340M20 350L1169 350M20 360L1169 360M20 380L1169 380M20 390L1169 390M20 400L1169 400M20 410L1169 410M20 430L1169 430M20 440L1169 440M20 450L1169 450M20 460L1169 460M20 480L1169 480M20 490L1169 490M20 500L1169 500M20 510L1169 510M20 530L1169 530M20 540L1169 540M20 550L1169 550M20 560L1169 560M20 580L1169 580M20 590L1169 590M20 600L1169 600M20 610L1169 610M20 630L1169 630M20 640L1169 640M20 650L1169 650M20 660L1169 660M20 680L1169 680M20 690L1169 690M20 700L1169 700M20 710L1169 710M20 730L1169 730M20 740L1169 740M20 750L1169 750M20 760L1169 760M20 780L1169 780M20 790L1169 790M20 800L1169 800M20 810L1169 810" stroke="#f0f0f0" stroke-width="0.2" fill="none"/>
+<path d="M20 20L20 821M70 20L70 821M120 20L120 821M170 20L170 821M220 20L220 821M270 20L270 821M320 20L320 821M370 20L370 821M420 20L420 821M470 20L470 821M520 20L520 821M570 20L570 821M620 20L620 821M670 20L670 821M720 20L720 821M770 20L770 821M820 20L820 821M870 20L870 821M920 20L920 821M970 20L970 821M1020 20L1020 821M1070 20L1070 821M1120 20L1120 821M20 20L1169 20M20 70L1169 70M20 120L1169 120M20 170L1169 170M20 220L1169 220M20 270L1169 270M20 320L1169 320M20 370L1169 370M20 420L1169 420M20 470L1169 470M20 520L1169 520M20 570L1169 570M20 620L1169 620M20 670L1169 670M20 720L1169 720M20 770L1169 770M20 820L1169 820" stroke="#e2e2e2" stroke-width="0.35" fill="none"/>
+</g>
+<rect x="20" y="20" width="1149" height="801" fill="none" stroke="#1a1a1a" stroke-width="1.8"/>
+<rect x="25" y="25" width="1139" height="791" fill="none" stroke="#1a1a1a" stroke-width="0.6"/>
+<rect x="26.4" y="24" width="781.7" height="616" fill="none" stroke="#999" stroke-width="0.4" stroke-dasharray="2 2"/>
+<text x="417.2" y="32" font-size="4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Coalescing Filtration, Dew-Point Superheating &amp; JT Pressure Regulation</text>
+<g class="pid-lines pid-layer-lines">
+<polyline points="144,194 158,194 158,442 89,442 89,478 103,478" id="line-L-3001-06-CS-300-IH" data-line-number="L-3001-06-CS-300-IH" data-service="Gas Inlet to Filter A" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="CS" data-material-spec="Carbon Steel (ASTM A106 Gr.B)" data-class="300" data-size="6" data-insulation="IH" data-from="BL-3000" data-to="F-3001A" data-route="BL-3000 -&gt; F-3001A" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="147.8,196.1 154.2,194 147.8,191.9" fill="#111827"/>
+<polygon class="pid-flow-arrow" points="155.9,314.8 158,321.2 160.1,314.8" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3001-06-CS-300-IH">
+    <rect class="pid-pill-box" x="162" y="313.9" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="186" y="317.2" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3001-06-CS-300-IH • 6&quot;-CS</text>
+    <text class="pid-pill-sub" x="186" y="320.3" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (36.5 barg | 20 °C | 5.22 t/h)</text>
+  </g>
+<polyline points="144,194 218,194 218,226 292,226" id="line-L-3002-06-CS-300-IH" data-line-number="L-3002-06-CS-300-IH" data-service="Gas Inlet to Filter B" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="CS" data-material-spec="Carbon Steel (ASTM A106 Gr.B)" data-class="300" data-size="6" data-insulation="IH" data-from="BL-3000" data-to="F-3001B" data-route="BL-3000 -&gt; F-3001B" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="177.8,196.1 184.2,194 177.8,191.9" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3002-06-CS-300-IH">
+    <rect class="pid-pill-box" x="175.5" y="182.9" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="199.5" y="186.2" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3002-06-CS-300-IH • 6&quot;-CS</text>
+    <text class="pid-pill-sub" x="199.5" y="189.3" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (36.5 barg | 20 °C | 0 t/h)</text>
+  </g>
+<polyline points="152,478 283,478 283,283 458,283 458,194 481,194" id="line-L-3003-06-SS-300-IH" data-line-number="L-3003-06-SS-300-IH" data-service="Filtered Gas A to Superheater" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="SS" data-material-spec="Austenitic Stainless Steel (ASTM A312 TP304L/316L)" data-class="300" data-size="6" data-insulation="IH" data-from="F-3001A" data-to="E-3001" data-route="F-3001A -&gt; E-3001" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="214.3,480.1 220.7,478 214.3,475.9" fill="#111827"/>
+<polygon class="pid-flow-arrow" points="285.1,383.7 283,377.3 280.9,383.7" fill="#111827"/>
+<polygon class="pid-flow-arrow" points="367.3,285.1 373.7,283 367.3,280.9" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3003-06-SS-300-IH">
+    <rect class="pid-pill-box" x="287" y="376.4" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="311" y="379.7" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3003-06-SS-300-IH • 6&quot;-SS</text>
+    <text class="pid-pill-sub" x="311" y="382.8" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (36.2 barg | 19.8 °C | 5.22 t/h)</text>
+  </g>
+<polyline points="341,226 411,226 411,194 481,194" id="line-L-3004-06-SS-300-IH" data-line-number="L-3004-06-SS-300-IH" data-service="Filtered Gas B to Superheater" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="SS" data-material-spec="Austenitic Stainless Steel (ASTM A312 TP304L/316L)" data-class="300" data-size="6" data-insulation="IH" data-from="F-3001B" data-to="E-3001" data-route="F-3001B -&gt; E-3001" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="372.8,228.1 379.2,226 372.8,223.9" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3004-06-SS-300-IH">
+    <rect class="pid-pill-box" x="376.5" y="228.9" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="400.5" y="232.2" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3004-06-SS-300-IH • 6&quot;-SS</text>
+    <text class="pid-pill-sub" x="400.5" y="235.3" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (36.2 barg | 19.8 °C | 0 t/h)</text>
+  </g>
+<path d="M 333,476 L 447,476 L 447,286 A 3 3 0 0 1 447,280 L 447,238 L 455,238 A 3 3 0 0 1 461,238 L 504,238 L 504,209" id="line-L-3005-03-CS-150-H" data-line-number="L-3005-03-CS-150-H" data-service="LP Heating Steam to E-3001" data-chemical="LP Steam (3.5 barg)" data-material="CS" data-material-spec="Carbon Steel (ASTM A106 Gr.B)" data-class="150" data-size="3" data-insulation="H" data-from="BL-3002" data-to="E-3001" data-route="BL-3002 -&gt; E-3001" stroke="#374151" stroke-width="1.0" fill="none"/>
+<polygon class="pid-flow-arrow" points="386.8,478.1 393.2,476 386.8,473.9" fill="#374151"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3005-03-CS-150-H">
+    <rect class="pid-pill-box" x="451" y="317.2" width="45.3" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="473.7" y="320.5" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3005-03-CS-150-H • 3&quot;-CS</text>
+    <text class="pid-pill-sub" x="473.7" y="323.6" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Steam (4.5 barg | 165 °C | 1.3 t/h)</text>
+  </g>
+<polyline points="526,194 540,194 540,420 469,420 469,478 483,478" id="line-L-3006-06-SS-300-H" data-line-number="L-3006-06-SS-300-H" data-service="Superheated Fuel Gas (55 °C)" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="SS" data-material-spec="Austenitic Stainless Steel (ASTM A312 TP304L/316L)" data-class="300" data-size="6" data-insulation="H" data-from="E-3001" data-to="V-3001" data-route="E-3001 -&gt; V-3001" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="529.8,196.1 536.2,194 529.8,191.9" fill="#111827"/>
+<polygon class="pid-flow-arrow" points="537.9,303.8 540,310.2 542.1,303.8" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3006-06-SS-300-H">
+    <rect class="pid-pill-box" x="544" y="302.9" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="568" y="306.2" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3006-06-SS-300-H • 6&quot;-SS</text>
+    <text class="pid-pill-sub" x="568" y="309.3" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (32 barg | 55 °C | 5.22 t/h)</text>
+  </g>
+<polyline points="524,478 595,478 595,226 666,226" id="line-L-3007-06-SS-300-H" data-line-number="L-3007-06-SS-300-H" data-service="Scrubbed Clean Fuel Gas" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="SS" data-material-spec="Austenitic Stainless Steel (ASTM A312 TP304L/316L)" data-class="300" data-size="6" data-insulation="H" data-from="V-3001" data-to="M-3001" data-route="V-3001 -&gt; M-3001" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="556.3,480.1 562.7,478 556.3,475.9" fill="#111827"/>
+<polygon class="pid-flow-arrow" points="597.1,355.2 595,348.8 592.9,355.2" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3007-06-SS-300-H">
+    <rect class="pid-pill-box" x="599" y="347.9" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="623" y="351.2" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3007-06-SS-300-H • 6&quot;-SS</text>
+    <text class="pid-pill-sub" x="623" y="354.3" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (32 barg | 55 °C | 5.22 t/h)</text>
+  </g>
+<polyline points="731,226 745,226 745,451 668,451 668,476 682,476" id="line-L-3008-06-SS-300-H" data-line-number="L-3008-06-SS-300-H" data-service="Metered Fuel Gas to GT-4001" data-chemical="Clean Fuel Natural Gas (CH4)" data-material="SS" data-material-spec="Austenitic Stainless Steel (ASTM A312 TP304L/316L)" data-class="300" data-size="6" data-insulation="H" data-from="M-3001" data-to="BL-3001" data-route="M-3001 -&gt; BL-3001" stroke="#111827" stroke-width="1.5" fill="none"/>
+<polygon class="pid-flow-arrow" points="734.8,228.1 741.2,226 734.8,223.9" fill="#111827"/>
+<polygon class="pid-flow-arrow" points="742.9,335.3 745,341.7 747.1,335.3" fill="#111827"/>
+  <g class="pid-line-callout-pill" data-line-number="L-3008-06-SS-300-H">
+    <rect class="pid-pill-box" x="749" y="334.4" width="48" height="8.2" fill="#ffffff" fill-opacity="0.95" stroke="#94a3b8" stroke-width="0.45" rx="1.4"/>
+    <text class="pid-pill-main" x="773" y="337.7" font-size="2.05" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">L-3008-06-SS-300-H • 6&quot;-SS</text>
+    <text class="pid-pill-sub" x="773" y="340.8" font-size="1.75" text-anchor="middle" fill="#0369a1" stroke="none">Natural Gas (32 barg | 55 °C | 5.22 t/h)</text>
+  </g>
+<g class="pid-stream-diamond" data-stream-number="SN-301">
+  <polygon points="158,277.6 162.2,280.8 158,284 153.8,280.8" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="158" y="281.7" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-301</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-302">
+  <polygon points="169.9,190.8 174.1,194 169.9,197.2 165.7,194" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="169.9" y="194.9" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-302</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-303">
+  <polygon points="283,406.6 287.2,409.8 283,413 278.8,409.8" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="283" y="410.6" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-303</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-304">
+  <polygon points="365.5,222.8 369.7,226 365.5,229.2 361.3,226" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="365.5" y="226.9" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-304</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-305">
+  <polygon points="447,389.5 451.2,392.7 447,395.9 442.8,392.7" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="447" y="393.6" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-305</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-306">
+  <polygon points="540,269.9 544.2,273.1 540,276.3 535.8,273.1" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="540" y="274" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-306</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-307">
+  <polygon points="595,386.6 599.2,389.8 595,393 590.8,389.8" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="595" y="390.7" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-307</text>
+</g>
+<g class="pid-stream-diamond" data-stream-number="SN-308">
+  <polygon points="745,301.6 749.2,304.8 745,308 740.8,304.8" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <text x="745" y="305.6" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#1a1a1a">SN-308</text>
+</g>
+<circle cx="158" cy="194" r="1.2" fill="#1a1a1a"/>
+<circle cx="458" cy="194" r="1.2" fill="#1a1a1a"/>
+</g>
+<g class="pid-loops pid-layer-loops">
+<path class="pid-signal-line" d="M 556,194 L 540,194 L 540,174" stroke="#1a1a1a" stroke-width="0.7" fill="none"/>
+    <g class="pid-pneumatic-tick">
+      <line x1="538.3" y1="185.6" x2="541.7" y2="185.6" stroke="#1a1a1a" stroke-width="0.7"/>
+      <line x1="538.3" y1="182.4" x2="541.7" y2="182.4" stroke="#1a1a1a" stroke-width="0.7"/>
+    </g>
+<path class="pid-signal-line" d="M 540,174 L 447,174 L 447,357" stroke="#1a1a1a" stroke-width="0.7" fill="none"/>
+    <g class="pid-pneumatic-tick">
+      <line x1="448.7" y1="263.9" x2="445.3" y2="263.9" stroke="#1a1a1a" stroke-width="0.7"/>
+      <line x1="448.7" y1="267.1" x2="445.3" y2="267.1" stroke="#1a1a1a" stroke-width="0.7"/>
+    </g>
+<path class="pid-signal-line" d="M 554,490 L 560,490 L 560,466" stroke="#1a1a1a" stroke-width="0.7" fill="none"/>
+    <g class="pid-pneumatic-tick">
+      <line x1="558.3" y1="479.6" x2="561.7" y2="479.6" stroke="#1a1a1a" stroke-width="0.7"/>
+      <line x1="558.3" y1="476.4" x2="561.7" y2="476.4" stroke="#1a1a1a" stroke-width="0.7"/>
+    </g>
+<path class="pid-signal-line" d="M 560,466 L 540,466 L 540,370" stroke="#1a1a1a" stroke-width="0.7" fill="none"/>
+    <g class="pid-pneumatic-tick">
+      <line x1="538.3" y1="419.6" x2="541.7" y2="419.6" stroke="#1a1a1a" stroke-width="0.7"/>
+      <line x1="538.3" y1="416.4" x2="541.7" y2="416.4" stroke="#1a1a1a" stroke-width="0.7"/>
+    </g>
+</g>
+<g class="pid-instrument-impulses pid-layer-impulses">
+<path class="pid-impulse-line" d="M 526,194 L 552,194" stroke="#64748b" stroke-width="0.55" stroke-dasharray="none" fill="none"/>
+<path class="pid-impulse-line" d="M 526,194 L 540,194 L 540,179" stroke="#64748b" stroke-width="0.55" stroke-dasharray="none" fill="none"/>
+<path class="pid-impulse-line" d="M 524,478 L 554,478 L 554,486" stroke="#64748b" stroke-width="0.55" stroke-dasharray="none" fill="none"/>
+<path class="pid-impulse-line" d="M 524,478 L 560,478 L 560,471" stroke="#64748b" stroke-width="0.55" stroke-dasharray="none" fill="none"/>
+<path class="pid-impulse-line" d="M 524,478 L 568,478 L 568,486" stroke="#64748b" stroke-width="0.55" stroke-dasharray="none" fill="none"/>
+</g>
+<g id="valve-HV-3005A" data-tag="HV-3005A" data-valve-type="manual" data-actuator="hand" data-line-number="L-3005-03-CS-150-H" data-size="3" class="pid-valves pid-layer-valves" transform="translate(405.8,476) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-2.8" y1="-5.2" x2="2.8" y2="-5.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<g id="valve-TCV-3001" data-tag="TCV-3001" data-valve-type="control" data-actuator="pneumatic-fc" data-line-number="L-3005-03-CS-150-H" data-size="3" class="pid-valves pid-layer-valves" transform="translate(447,357) rotate(-90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <circle cx="0" cy="0" r="1.1" fill="#1a1a1a"/>
+  <line x1="0" y1="0" x2="0" y2="-5.5" stroke="#1a1a1a" stroke-width="0.8"/>
+  <path d="M -3.8,-5.5 A 3.8,3.0 0 0,1 3.8,-5.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <path d="M-1.5 -6.5 L1.5 -6.5 L0 -8 Z" fill="#1a1a1a"/>
+  <g class="pid-ip-transducer"><rect x="1.5" y="-9.5" width="6" height="4.5" rx="0.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.5"/><text x="4.5" y="-7.25" dominant-baseline="central" transform="rotate(90,4.5,-7.25)" font-size="2.0" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">I/P</text></g>
+</g>
+<g id="valve-HV-3005B" data-tag="HV-3005B" data-valve-type="manual" data-actuator="hand" data-line-number="L-3005-03-CS-150-H" data-size="3" class="pid-valves pid-layer-valves" transform="translate(447,301.5) rotate(-90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-2.8" y1="-5.2" x2="2.8" y2="-5.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<g id="valve-HV-3006A" data-tag="HV-3006A" data-valve-type="manual" data-actuator="hand" data-line-number="L-3006-06-SS-300-H" data-size="6" class="pid-valves pid-layer-valves" transform="translate(540,233.5) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-2.8" y1="-5.2" x2="2.8" y2="-5.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<g id="valve-PCV-3001" data-tag="PCV-3001" data-valve-type="control" data-actuator="pneumatic-fc" data-line-number="L-3006-06-SS-300-H" data-size="6" class="pid-valves pid-layer-valves" transform="translate(540,370) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <circle cx="0" cy="0" r="1.1" fill="#1a1a1a"/>
+  <line x1="0" y1="0" x2="0" y2="-5.5" stroke="#1a1a1a" stroke-width="0.8"/>
+  <path d="M -3.8,-5.5 A 3.8,3.0 0 0,1 3.8,-5.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <path d="M-1.5 -6.5 L1.5 -6.5 L0 -8 Z" fill="#1a1a1a"/>
+  <g class="pid-ip-transducer"><rect x="1.5" y="-9.5" width="6" height="4.5" rx="0.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.5"/><text x="4.5" y="-7.25" dominant-baseline="central" transform="rotate(-90,4.5,-7.25)" font-size="2.0" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">I/P</text></g>
+</g>
+<g id="valve-HV-3006B" data-tag="HV-3006B" data-valve-type="manual" data-actuator="hand" data-line-number="L-3006-06-SS-300-H" data-size="6" class="pid-valves pid-layer-valves" transform="translate(488,420) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-2.8" y1="-5.2" x2="2.8" y2="-5.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<g id="valve-PSV-3001" data-tag="PSV-3001" data-valve-type="psv" data-actuator="spring" data-line-number="L-3007-06-SS-300-H" data-size="4" class="pid-valves pid-layer-valves" transform="translate(595,478) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-0.5" width="10.0" height="8.0" fill="#ffffff" stroke="none"/>
+  <rect x="0" y="-5.0" width="7.5" height="10.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-4.5,7 4.5,7 0,0" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="0,0 7,-4.5 7,4.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-4" stroke="#1a1a1a" stroke-width="0.8"/>
+  <path d="M0 -4 L-2.5 -5.5 L2.5 -7 L-2.5 -8.5 L2.5 -10 L0 -11.5" fill="none" stroke="#1a1a1a" stroke-width="0.9"/>
+  <rect x="-3" y="-13.5" width="6" height="2" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="0" y1="-13.5" x2="3.5" y2="-16" stroke="#1a1a1a" stroke-width="0.8"/>
+</g>
+<g id="valve-ESDV-3001" data-tag="ESDV-3001" data-valve-type="xv" data-actuator="solenoid" data-line-number="L-3008-06-SS-300-H" data-size="6" class="pid-valves pid-layer-valves" transform="translate(745,390.8) rotate(90)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-4.8" stroke="#1a1a1a" stroke-width="0.8"/>
+  <rect x="-3.4" y="-8.6" width="6.8" height="3.8" rx="0.6" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <text x="0" y="-6.7" dominant-baseline="central" transform="rotate(-90,0,-6.7)" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">S</text>
+</g>
+<g id="valve-BSV-3008" data-tag="BSV-3008" data-valve-type="bsv" data-actuator="hand" data-line-number="L-3008-06-SS-300-H" data-size="2" class="pid-valves pid-layer-valves" transform="translate(724.8,451) rotate(0)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-7,-3 -2,0 -7,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="7,-3 2,0 7,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="4.5" stroke="#1a1a1a" stroke-width="0.8"/>
+  <polygon points="-2.5,4.5 2.5,4.5 0,7" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="-2.5" y1="8" x2="2.5" y2="8" stroke="#1a1a1a" stroke-width="1.0"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-2.8" y1="-5.2" x2="2.8" y2="-5.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<g id="eq-BL-3000" data-tag="BL-3000" data-eq-type="battery_limit" data-type="BATTERY_LIMIT" data-category="Static" data-target-sheet="1" class="pid-equipment pid-layer-equipment" transform="translate(127.7,194)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <polygon points="16,-7 -6,-7 -16,0 -6,7 16,7" fill="#f8fafc" stroke="#0f172a" stroke-width="1.35"/>
+  <line x1="16" y1="-7.2" x2="16" y2="7.2" stroke="#0f172a" stroke-width="2.2"/>
+  <path d="M -9,-3 L -13,0 L -9,3" fill="none" stroke="#0f172a" stroke-width="1.05"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="144" cy="194" r="1.3"/>
+</g>
+<g id="eq-F-3001A" data-tag="F-3001A" data-eq-type="filter_separator" data-category="Static" class="pid-equipment pid-layer-equipment" transform="translate(127.7,478)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-16" y="-17" width="32" height="34" fill="#ffffff" stroke="none"/>
+  <ellipse cx="0" cy="-17" rx="16" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <ellipse cx="0" cy="17" rx="16" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-16" y1="-17" x2="-16" y2="17"/>
+  <line x1="16" y1="-17" x2="16" y2="17"/>
+  <line x1="-16" y1="-17" x2="16" y2="-17" stroke-width="0.6"/>
+  <line x1="-16" y1="17" x2="16" y2="17" stroke-width="0.6"/>
+  <rect x="-9" y="-11" width="7" height="20" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="-9" y1="-11" x2="-2" y2="9" stroke-dasharray="2 1.5" stroke-width="0.6"/>
+  <rect x="2" y="-11" width="7" height="20" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="2" y1="-11" x2="9" y2="9" stroke-dasharray="2 1.5" stroke-width="0.6"/>
+  <path d="M-9 20.5 L-6 25.5 L-12 25.5 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <path d="M9 20.5 L12 25.5 L6 25.5 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-16" y1="0" x2="-24.7" y2="0" stroke-width="1.05"/>
+  <line x1="-24.7" y1="-2.5" x2="-24.7" y2="2.5" stroke-width="1.25"/>
+  <line x1="16" y1="0" x2="24.3" y2="0" stroke-width="1.05"/>
+  <line x1="24.3" y1="-2.5" x2="24.3" y2="2.5" stroke-width="1.25"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="103" cy="478" r="1.3"/>
+  <circle cx="152" cy="478" r="1.3"/>
+</g>
+<g id="eq-F-3001B" data-tag="F-3001B" data-eq-type="filter_separator" data-category="Static" class="pid-equipment pid-layer-equipment" transform="translate(316.4,226)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-16" y="-17" width="32" height="34" fill="#ffffff" stroke="none"/>
+  <ellipse cx="0" cy="-17" rx="16" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <ellipse cx="0" cy="17" rx="16" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-16" y1="-17" x2="-16" y2="17"/>
+  <line x1="16" y1="-17" x2="16" y2="17"/>
+  <line x1="-16" y1="-17" x2="16" y2="-17" stroke-width="0.6"/>
+  <line x1="-16" y1="17" x2="16" y2="17" stroke-width="0.6"/>
+  <rect x="-9" y="-11" width="7" height="20" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="-9" y1="-11" x2="-2" y2="9" stroke-dasharray="2 1.5" stroke-width="0.6"/>
+  <rect x="2" y="-11" width="7" height="20" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="2" y1="-11" x2="9" y2="9" stroke-dasharray="2 1.5" stroke-width="0.6"/>
+  <path d="M-9 20.5 L-6 25.5 L-12 25.5 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <path d="M9 20.5 L12 25.5 L6 25.5 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-16" y1="0" x2="-24.4" y2="0" stroke-width="1.05"/>
+  <line x1="-24.4" y1="-2.5" x2="-24.4" y2="2.5" stroke-width="1.25"/>
+  <line x1="16" y1="0" x2="24.6" y2="0" stroke-width="1.05"/>
+  <line x1="24.6" y1="-2.5" x2="24.6" y2="2.5" stroke-width="1.25"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="292" cy="226" r="1.3"/>
+  <circle cx="341" cy="226" r="1.3"/>
+</g>
+<g id="eq-BL-3002" data-tag="BL-3002" data-eq-type="battery_limit" data-type="BATTERY_LIMIT" data-category="Static" data-target-sheet="3" class="pid-equipment pid-layer-equipment" transform="translate(316.4,476)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <polygon points="16,-7 -6,-7 -16,0 -6,7 16,7" fill="#f8fafc" stroke="#0f172a" stroke-width="1.35"/>
+  <line x1="16" y1="-7.2" x2="16" y2="7.2" stroke="#0f172a" stroke-width="2.2"/>
+  <path d="M -9,-3 L -13,0 L -9,3" fill="none" stroke="#0f172a" stroke-width="1.05"/>
+  <line x1="16" y1="0" x2="16.6" y2="0" stroke-width="1.05"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="333" cy="476" r="1.3"/>
+</g>
+<g id="eq-E-3001" data-tag="E-3001" data-eq-type="heat_exchanger" data-category="Static" class="pid-equipment pid-layer-equipment" transform="translate(503.5,194)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-22" y="-6" width="44" height="20" rx="2.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
+  <line x1="-11" y1="-6" x2="-11" y2="8" stroke="#0f172a" stroke-width="1.0"/>
+  <line x1="0" y1="-2" x2="0" y2="14" stroke="#0f172a" stroke-width="1.0"/>
+  <line x1="11" y1="-6" x2="11" y2="8" stroke="#0f172a" stroke-width="1.0"/>
+  <path d="M -20 -1 L 14 -1 A 3 3 0 0 1 14 5 L -20 5" fill="none" stroke="#475569" stroke-width="0.8"/>
+  <path d="M -20 -4 L 17 -4 A 6 6 0 0 1 17 8 L -20 8" fill="none" stroke="#475569" stroke-width="0.8"/>
+  <rect x="-14" y="-22" width="28" height="11" rx="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="0" y="-15.5" font-size="2.0" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">STEAM DRUM</text>
+  <line x1="-8" y1="-11" x2="-8" y2="-6" stroke="#0f172a" stroke-width="1.2"/>
+  <line x1="8" y1="-11" x2="8" y2="-6" stroke="#0f172a" stroke-width="1.2"/>
+  <line x1="-10" y1="-19" x2="10" y2="-19" stroke="#64748b" stroke-width="0.6" stroke-dasharray="1 1"/>
+  <g class="pid-equip-internals">
+    <g class="exchanger-bundle-baffles" data-label="Segmental Baffles and Tube Bundle">
+      <line x1="-4" y1="-8" x2="-4" y2="3" stroke="#0f172a" stroke-width="0.8"/>
+      <line x1="0" y1="-4" x2="0" y2="8" stroke="#0f172a" stroke-width="0.8"/>
+      <line x1="4" y1="-8" x2="4" y2="3" stroke="#0f172a" stroke-width="0.8"/>
+      <path d="M -9.5 -2.2 L 4.5 -2.2 A 2.2 2.2 0 0 1 4.5 2.2 L -9.5 2.2" fill="none" stroke="#475569" stroke-width="0.7"/>
+      <path d="M -8.5 -4.4 L 5.5 -4.4 A 4.4 4.4 0 0 1 5.5 4.4 L -8.5 4.4" fill="none" stroke="#475569" stroke-width="0.7"/>
+    </g>
+    </g>
+  <line x1="-12" y1="0" x2="-22.5" y2="0" stroke-width="1.05"/>
+  <line x1="-22.5" y1="-2.5" x2="-22.5" y2="2.5" stroke-width="1.25"/>
+  <line x1="12" y1="0" x2="22.5" y2="0" stroke-width="1.05"/>
+  <line x1="22.5" y1="-2.5" x2="22.5" y2="2.5" stroke-width="1.25"/>
+  <line x1="0.5" y1="12" x2="0.5" y2="15" stroke-width="1.05"/>
+  <line x1="-2" y1="15" x2="3" y2="15" stroke-width="1.25"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="481" cy="194" r="1.3"/>
+  <circle cx="526" cy="194" r="1.3"/>
+  <circle cx="504" cy="209" r="1.3"/>
+</g>
+<g id="eq-V-3001" data-tag="V-3001" data-eq-type="knockout_drum" data-category="Static" class="pid-equipment pid-layer-equipment" transform="translate(503.5,478)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-13" y="-18" width="26" height="36" fill="#ffffff" stroke="none"/>
+  <ellipse cx="0" cy="-18" rx="13" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <ellipse cx="0" cy="18" rx="13" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-13" y1="-18" x2="-13" y2="18"/>
+  <line x1="13" y1="-18" x2="13" y2="18"/>
+  <line x1="-13" y1="-18" x2="13" y2="-18" stroke-width="0.6"/>
+  <line x1="-13" y1="18" x2="13" y2="18" stroke-width="0.6"/>
+  <rect x="-10" y="-11" width="20" height="3.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.6" stroke-dasharray="2 1.5"/>
+  <path d="M-13 -3 L-6 -3 L-6 3" fill="none" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-3" y1="16" x2="3" y2="16" stroke-width="0.8"/>
+  <line x1="-11" y1="10" x2="11" y2="10" stroke-dasharray="3 2" stroke-width="0.6"/>
+  <path d="M-7 22 L-4 27 L-10 27 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <path d="M7 22 L10 27 L4 27 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <g class="pid-equip-internals">
+    <g class="demister-pad" data-label="Wire-Mesh Demister Pad">
+      <rect x="-16" y="-20.5" width="32" height="4.5" fill="#f1f5f9" stroke="#64748b" stroke-width="0.6" stroke-dasharray="1.5 1"/>
+      <line x1="-14" y1="-16" x2="14" y2="-20.5" stroke="#475569" stroke-width="0.4"/>
+      <line x1="-14" y1="-20.5" x2="14" y2="-16" stroke="#475569" stroke-width="0.4"/>
+      <text x="0" y="-17.4" font-size="2.0" font-weight="bold" text-anchor="middle" fill="#334155" stroke="none">MESH</text>
+    </g>
+    <g class="vessel-baffles-weir" data-label="Internal Baffles and Weir Plates">
+      <!-- inlet deflector baffle -->
+      <line x1="-15" y1="-5" x2="-15" y2="5" stroke="#0f172a" stroke-width="1.2"/>
+      <!-- overflow weir plate -->
+      <line x1="4.8" y1="2.8" x2="4.8" y2="23.1" stroke="#0f172a" stroke-width="1.2"/>
+      <!-- underflow baffle plate -->
+      <line x1="8.8" y1="8.3" x2="8.8" y2="25.3" stroke="#0f172a" stroke-width="1.2"/>
+      <!-- bottom vortex breaker cross -->
+      <path d="M -3.5 24.5 L 3.5 24.5 M 0 21 L 0 27.5" stroke="#0f172a" stroke-width="1.1"/>
+      <!-- liquid level wave and level triangle -->
+      <path d="M -16 6.6 Q -10 5.1 0 6.6 T 16 6.6" fill="none" stroke="#0284c7" stroke-width="0.8" stroke-dasharray="2 1.5"/>
+      <polygon points="0,6.6 -2.2,3.1 2.2,3.1" fill="#0284c7" stroke="#0284c7" stroke-width="0.4"/>
+    </g>
+    </g>
+  <g class="pid-equip-trim">
+    <!-- External Level Bridle Assembly -->
+    <line x1="20" y1="-24.2" x2="25" y2="-24.2" stroke="#0f172a" stroke-width="0.8"/>
+    <line x1="20" y1="-4.5" x2="25" y2="-4.5" stroke="#0f172a" stroke-width="0.8"/>
+    <line x1="25" y1="-26.7" x2="25" y2="-2" stroke="#0f172a" stroke-width="1.0"/>
+    <!-- Sight Glass Level Gauge (LG) -->
+    <rect x="23.8" y="-22.7" width="2.4" height="6.8" fill="#ffffff" stroke="#0f172a" stroke-width="0.7"/>
+    <line x1="25" y1="-22.7" x2="25" y2="-15.9" stroke="#0f172a" stroke-width="0.5" stroke-dasharray="1 1"/>
+    <text x="27.5" y="-17.9" font-size="2.0" font-weight="bold" fill="#0f172a" stroke="none">LG</text>
+    <!-- Attached Level Transmitter (LT) -->
+    <line x1="25" y1="-19.2" x2="31" y2="-19.2" stroke="#0f172a" stroke-width="0.7"/>
+    <circle cx="34.8" cy="-19.2" r="3.6" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/>
+    <line x1="31.2" y1="-19.2" x2="38.4" y2="-19.2" stroke="#0f172a" stroke-width="0.5"/>
+    <text x="34.8" y="-18.4" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">LT</text>
+    <!-- Electrical signal lead (4-20mA) -->
+    <line x1="34.8" y1="-23" x2="34.8" y2="-29" stroke="#0f172a" stroke-width="0.7" stroke-dasharray="3 2"/>
+    <text x="36.2" y="-24.7" font-size="1.85" fill="#2563eb" stroke="none">4-20mA</text>
+    <!-- Top Pressure Transmitter (PT) -->
+    <line x1="-5.6" y1="-27.5" x2="-5.6" y2="-34.5" stroke="#0f172a" stroke-width="0.8"/>
+    <polygon points="-7.1,-31 -4.1,-31 -5.6,-30" fill="#0f172a"/>
+    <polygon points="-7.1,-29 -4.1,-29 -5.6,-30" fill="#0f172a"/>
+    <circle cx="-5.6" cy="-38.3" r="3.6" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/>
+    <line x1="-9.2" y1="-38.3" x2="-2" y2="-38.3" stroke="#0f172a" stroke-width="0.5"/>
+    <text x="-5.6" y="-38.9" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">PT</text>
+    <line x1="-5.6" y1="-41.9" x2="-5.6" y2="-46.7" stroke="#0f172a" stroke-width="0.7" stroke-dasharray="3 2"/>
+    <!-- Shell Temperature Transmitter (TT) -->
+    <line x1="-25" y1="16.5" x2="-16" y2="16.5" stroke="#0f172a" stroke-width="0.9"/>
+    <polygon points="-16,15.5 -14,16.5 -16,17.5" fill="#0f172a"/>
+    <circle cx="-28.8" cy="16.5" r="3.6" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/>
+    <line x1="-32.4" y1="16.5" x2="-25.2" y2="16.5" stroke="#0f172a" stroke-width="0.5"/>
+    <text x="-28.8" y="15.9" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="none">TT</text>
+    <g class="pid-pneumatic-tick">
+      <line x1="-28.8" y1="20.1" x2="-28.8" y2="25.9" stroke="#0f172a" stroke-width="0.7"/>
+      <line x1="-30.5" y1="21.7" x2="-27.1" y2="23.7" stroke="#0f172a" stroke-width="0.8"/>
+      <line x1="-30.5" y1="23.7" x2="-27.1" y2="25.7" stroke="#0f172a" stroke-width="0.8"/>
+    </g>
+    </g>
+  <line x1="-13" y1="0" x2="-20.5" y2="0" stroke-width="1.05"/>
+  <line x1="-20.5" y1="-2.5" x2="-20.5" y2="2.5" stroke-width="1.25"/>
+  <line x1="13" y1="0" x2="20.5" y2="0" stroke-width="1.05"/>
+  <line x1="20.5" y1="-2.5" x2="20.5" y2="2.5" stroke-width="1.25"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="483" cy="478" r="1.3"/>
+  <circle cx="524" cy="478" r="1.3"/>
+</g>
+<g id="eq-M-3001" data-tag="M-3001" data-eq-type="meter_skid" data-category="Static" class="pid-equipment pid-layer-equipment" transform="translate(698.6,226)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-20" y="-10" width="40" height="20" rx="1.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
+  <line x1="-20" y1="-13" x2="-20" y2="13" stroke="#0f172a" stroke-width="2.2"/>
+  <line x1="20" y1="-13" x2="20" y2="13" stroke="#0f172a" stroke-width="2.2"/>
+  <line x1="-12" y1="-10" x2="-12" y2="10" stroke="#0f172a" stroke-width="1.2" stroke-dasharray="1.5 1"/>
+  <line x1="-6" y1="-8" x2="10" y2="8" stroke="#0284c7" stroke-width="0.8" stroke-dasharray="2 1"/>
+  <line x1="-6" y1="8" x2="10" y2="-8" stroke="#0284c7" stroke-width="0.8" stroke-dasharray="2 1"/>
+  <circle cx="-6" cy="-8" r="1.2" fill="#0284c7"/>
+  <circle cx="10" cy="8" r="1.2" fill="#0284c7"/>
+  <circle cx="-6" cy="8" r="1.2" fill="#0284c7"/>
+  <circle cx="10" cy="-8" r="1.2" fill="#0284c7"/>
+  <text x="2" y="-1.5" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#0369a1" stroke="none">ULTRASONIC</text>
+  <line x1="-26" y1="0" x2="-32.6" y2="0" stroke-width="1.05"/>
+  <line x1="-32.6" y1="-2.5" x2="-32.6" y2="2.5" stroke-width="1.25"/>
+  <line x1="26" y1="0" x2="32.4" y2="0" stroke-width="1.05"/>
+  <line x1="32.4" y1="-2.5" x2="32.4" y2="2.5" stroke-width="1.25"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="666" cy="226" r="1.3"/>
+  <circle cx="731" cy="226" r="1.3"/>
+</g>
+<g id="eq-BL-3001" data-tag="BL-3001" data-eq-type="battery_limit" data-type="BATTERY_LIMIT" data-category="Static" data-target-sheet="3" class="pid-equipment pid-layer-equipment" transform="translate(698.6,476)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <polygon points="-16,-7 6,-7 16,0 6,7 -16,7" fill="#f8fafc" stroke="#0f172a" stroke-width="1.35"/>
+  <line x1="-16" y1="-7.2" x2="-16" y2="7.2" stroke="#0f172a" stroke-width="2.2"/>
+  <path d="M 9,-3 L 13,0 L 9,3" fill="none" stroke="#0f172a" stroke-width="1.05"/>
+  <line x1="-16" y1="0" x2="-16.6" y2="0" stroke-width="1.05"/>
+</g>
+<g stroke="#1a1a1a" stroke-width="0.5" fill="#ffffff">
+  <circle cx="682" cy="476" r="1.3"/>
+</g>
+<g id="inst-TT-3001" data-tag="TT-3001" class="pid-instruments pid-layer-instruments" transform="translate(556,194)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
+  <circle cx="0" cy="0" r="4" fill="#ffffff"/>
+  <line x1="-4" y1="0" x2="4" y2="0"/>
+  <text x="0" y="-1.0" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">TT</text>
+  <text x="0" y="3.2" font-size="2.1" text-anchor="middle" fill="#1a1a1a" stroke="none">3001</text>
+</g>
+<g id="inst-TIC-3001" data-tag="TIC-3001" class="pid-instruments pid-layer-instruments" transform="translate(540,174)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
+  <rect x="-4.5" y="-4.5" width="9" height="9" fill="#ffffff"/>
+  <line x1="-4.5" y1="0" x2="4.5" y2="0"/>
+  <text x="0" y="-1.0" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">TIC</text>
+  <text x="0" y="3.2" font-size="2.1" text-anchor="middle" fill="#1a1a1a" stroke="none">3001</text>
+</g>
+<g id="inst-PT-3001" data-tag="PT-3001" class="pid-instruments pid-layer-instruments" transform="translate(554,490)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
+  <circle cx="0" cy="0" r="4" fill="#ffffff"/>
+  <line x1="-4" y1="0" x2="4" y2="0"/>
+  <text x="0" y="-1.0" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">PT</text>
+  <text x="0" y="3.2" font-size="2.1" text-anchor="middle" fill="#1a1a1a" stroke="none">3001</text>
+</g>
+<g id="inst-PIC-3001" data-tag="PIC-3001" class="pid-instruments pid-layer-instruments" transform="translate(560,466)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
+  <rect x="-4.5" y="-4.5" width="9" height="9" fill="#ffffff"/>
+  <line x1="-4.5" y1="0" x2="4.5" y2="0"/>
+  <text x="0" y="-1.0" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">PIC</text>
+  <text x="0" y="3.2" font-size="2.1" text-anchor="middle" fill="#1a1a1a" stroke="none">3001</text>
+</g>
+<g id="inst-LT-3001" data-tag="LT-3001" class="pid-instruments pid-layer-instruments" transform="translate(568,490)" stroke="#1a1a1a" stroke-width="1.0" fill="none">
+  <circle cx="0" cy="0" r="4" fill="#ffffff"/>
+  <line x1="-4" y1="0" x2="4" y2="0"/>
+  <text x="0" y="-1.0" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">LT</text>
+  <text x="0" y="3.2" font-size="2.1" text-anchor="middle" fill="#1a1a1a" stroke="none">3001</text>
+</g>
+
+<g class="pid-plot-annotations pid-layer-annotations">
+<text x="129.7" y="192.8" font-size="1.55" font-weight="bold" text-anchor="middle" fill="#0f172a">FROM UNIT 200 REGAS</text>
+<text x="129.7" y="197.8" font-size="1.7" font-weight="bold" text-anchor="middle" fill="#2563eb">PID-U200-001</text>
+<text x="127.7" y="182.5" font-size="2.7" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BL-3000</text>
+<text x="127.7" y="207.5" font-size="1.95" font-weight="normal" text-anchor="middle" fill="#475569">Odorized Natural Gas from Unit 200</text>
+<text x="127.7" y="510.5" font-size="3.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a">F-3001A</text>
+<text x="316.4" y="258.5" font-size="3.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a">F-3001B</text>
+<text x="318.4" y="474.8" font-size="1.55" font-weight="bold" text-anchor="middle" fill="#0f172a">FROM UNIT 400 HRSG</text>
+<text x="318.4" y="479.8" font-size="1.7" font-weight="bold" text-anchor="middle" fill="#2563eb">PID-U400-001</text>
+<text x="316.4" y="464.5" font-size="2.7" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BL-3002</text>
+<text x="316.4" y="489.5" font-size="1.95" font-weight="normal" text-anchor="middle" fill="#475569">LP Heating Steam Supply from Unit 4…</text>
+<text x="498.5" y="215.5" font-size="3.3" font-weight="bold" text-anchor="end" fill="#1a1a1a">E-3001</text>
+<text x="503.5" y="512" font-size="3.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a">V-3001</text>
+<text x="698.6" y="252.5" font-size="3.3" font-weight="bold" text-anchor="middle" fill="#1a1a1a">M-3001</text>
+<text x="696.6" y="474.8" font-size="1.55" font-weight="bold" text-anchor="middle" fill="#0f172a">TO UNIT 400 GTG</text>
+<text x="696.6" y="479.8" font-size="1.7" font-weight="bold" text-anchor="middle" fill="#2563eb">PID-U400-001</text>
+<text x="698.6" y="464.5" font-size="2.7" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BL-3001</text>
+<text x="698.6" y="489.5" font-size="1.95" font-weight="normal" text-anchor="middle" fill="#475569">Clean Superheated Fuel Gas to Unit …</text>
+<text x="405.8" y="456.3" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-3005A</text>
+<text x="405.8" y="453" font-size="2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">3&quot; LO</text>
+<text x="455.8" y="355.5" font-size="2.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">TCV-3001</text>
+<text x="455.8" y="358.8" font-size="2" font-weight="bold" text-anchor="start" fill="#1a1a1a">3&quot; FC</text>
+<text x="455.8" y="300" font-size="2.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">HV-3005B</text>
+<text x="455.8" y="303.3" font-size="2" font-weight="bold" text-anchor="start" fill="#1a1a1a">3&quot; LO</text>
+<text x="560.3" y="232" font-size="2.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">HV-3006A</text>
+<text x="560.3" y="235.3" font-size="2" font-weight="bold" text-anchor="start" fill="#1a1a1a">6&quot; LO</text>
+<text x="560.3" y="368.5" font-size="2.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">PCV-3001</text>
+<text x="560.3" y="371.8" font-size="2" font-weight="bold" text-anchor="start" fill="#1a1a1a">6&quot; FC</text>
+<text x="488" y="400.3" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">HV-3006B</text>
+<text x="488" y="397" font-size="2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">6&quot; LO</text>
+<text x="606.8" y="476.5" font-size="2.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">PSV-3001</text>
+<text x="606.8" y="479.8" font-size="2" font-weight="bold" text-anchor="start" fill="#1a1a1a">4&quot; LO Set: 40.9 barg</text>
+<text x="765.3" y="389.3" font-size="2.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">ESDV-3001</text>
+<text x="765.3" y="392.6" font-size="2" font-weight="bold" text-anchor="start" fill="#1a1a1a">6&quot; FC</text>
+<text x="724.8" y="431.3" font-size="2.4" font-weight="bold" text-anchor="middle" fill="#1a1a1a">BSV-3008</text>
+<text x="724.8" y="428" font-size="2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">2&quot; NC</text>
+<text x="561.6" y="194.8" font-size="2.05" font-weight="normal" text-anchor="start" fill="#333">TT-3001</text>
+<text x="545.6" y="174.8" font-size="2.05" font-weight="normal" text-anchor="start" fill="#333">TIC-3001</text>
+<text x="548.4" y="490.8" font-size="2.05" font-weight="normal" text-anchor="end" fill="#333">PT-3001</text>
+<text x="565.6" y="466.8" font-size="2.05" font-weight="normal" text-anchor="start" fill="#333">PIC-3001</text>
+<text x="573.6" y="490.8" font-size="2.05" font-weight="normal" text-anchor="start" fill="#333">LT-3001</text>
+</g>
+<g class="pid-layer-tables">
+<rect x="20" y="650" width="380" height="170" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>
+<text x="30" y="659" font-size="3.2" font-weight="bold" text-anchor="start" fill="#1a1a1a">EQUIPMENT SYMBOLS</text>
+<line x1="210" y1="654" x2="210" y2="796" stroke="#cbd5e1" stroke-width="0.8"/>
+<text x="220" y="659" font-size="3.2" font-weight="bold" text-anchor="start" fill="#003366">VALVE &amp; PIPING SYMBOL KEY (ISA-5.1)</text>
+<g transform="translate(34,674.5) scale(0.20)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <polygon points="-16,-7 6,-7 16,0 6,7 -16,7" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="-16" y1="-7.5" x2="-16" y2="7.5" stroke="#0f172a" stroke-width="2.5"/>
+  <path d="M 9,-3 L 13,0 L 9,3" fill="none" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="6" y1="-7" x2="6" y2="7" stroke="#0f172a" stroke-width="0.8" stroke-dasharray="1 1.5"/>
+</g>
+<text x="48" y="675.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1a1a1a">battery limit</text>
+<g transform="translate(119,674.5) scale(0.20)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-16" y="-17" width="32" height="34" fill="#ffffff" stroke="none"/>
+  <ellipse cx="0" cy="-17" rx="16" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <ellipse cx="0" cy="17" rx="16" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-16" y1="-17" x2="-16" y2="17"/>
+  <line x1="16" y1="-17" x2="16" y2="17"/>
+  <line x1="-16" y1="-17" x2="16" y2="-17" stroke-width="0.6"/>
+  <line x1="-16" y1="17" x2="16" y2="17" stroke-width="0.6"/>
+  <rect x="-9" y="-11" width="7" height="20" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="-9" y1="-11" x2="-2" y2="9" stroke-dasharray="2 1.5" stroke-width="0.6"/>
+  <rect x="2" y="-11" width="7" height="20" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="2" y1="-11" x2="9" y2="9" stroke-dasharray="2 1.5" stroke-width="0.6"/>
+  <path d="M-9 20.5 L-6 25.5 L-12 25.5 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <path d="M9 20.5 L12 25.5 L6 25.5 Z" fill="#ffffff" stroke="#1a1a1a"/>
+</g>
+<text x="133" y="675.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1a1a1a">filter separator</text>
+<g transform="translate(34,687.5) scale(0.20)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <circle cx="0.01" cy="0" r="12" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
+  <line x1="-8" y1="-7" x2="-8" y2="7" stroke="#1a1a1a" stroke-width="0.7"/>
+  <line x1="8" y1="-7" x2="8" y2="7" stroke="#1a1a1a" stroke-width="0.7"/>
+  <path d="M-12 0 L-6 0 L-6 -4.5 L-2 -4.5 L-2 0 L2 0 L2 4.5 L6 4.5 L6 0 L12 0" fill="none" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-16" y1="0" x2="-12" y2="0"/>
+  <line x1="12" y1="0" x2="16" y2="0"/>
+</g>
+<text x="48" y="688.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1a1a1a">heat exchanger</text>
+<g transform="translate(119,687.5) scale(0.20)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-13" y="-18" width="26" height="36" fill="#ffffff" stroke="none"/>
+  <ellipse cx="0" cy="-18" rx="13" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <ellipse cx="0" cy="18" rx="13" ry="4.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-13" y1="-18" x2="-13" y2="18"/>
+  <line x1="13" y1="-18" x2="13" y2="18"/>
+  <line x1="-13" y1="-18" x2="13" y2="-18" stroke-width="0.6"/>
+  <line x1="-13" y1="18" x2="13" y2="18" stroke-width="0.6"/>
+  <rect x="-10" y="-11" width="20" height="3.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.6" stroke-dasharray="2 1.5"/>
+  <path d="M-13 -3 L-6 -3 L-6 3" fill="none" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-3" y1="16" x2="3" y2="16" stroke-width="0.8"/>
+  <line x1="-11" y1="10" x2="11" y2="10" stroke-dasharray="3 2" stroke-width="0.6"/>
+  <path d="M-7 22 L-4 27 L-10 27 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <path d="M7 22 L10 27 L4 27 Z" fill="#ffffff" stroke="#1a1a1a"/>
+</g>
+<text x="133" y="688.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1a1a1a">knockout drum</text>
+<g transform="translate(34,700.5) scale(0.20)" stroke="#1a1a1a" stroke-width="1.1" fill="none">
+  <rect x="-26" y="-15" width="52" height="30" rx="1.5" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-22" y1="-15" x2="-22" y2="15" stroke-width="0.6"/>
+  <line x1="22" y1="-15" x2="22" y2="15" stroke-width="0.6"/>
+  <line x1="-26" y1="0" x2="-7" y2="0" stroke-width="0.8"/>
+  <line x1="7" y1="0" x2="26" y2="0" stroke-width="0.8"/>
+  <path d="M0 -7 L7 0 L0 7 L-7 0 Z" fill="#ffffff" stroke="#1a1a1a"/>
+  <line x1="-32" y1="0" x2="-26" y2="0"/>
+  <line x1="26" y1="0" x2="32" y2="0"/>
+</g>
+<text x="48" y="701.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1a1a1a">meter skid</text>
+<g transform="translate(228,672) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <circle cx="0" cy="0" r="1.65" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="0" y1="-5.2" x2="4.5" y2="-7.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<text x="248" y="673.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Ball Valve (Full Bore, ISA-5.1)</text>
+<g transform="translate(228,685) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-5.2" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="-2.8" y1="-5.2" x2="2.8" y2="-5.2" stroke="#1a1a1a" stroke-width="1.4"/>
+</g>
+<text x="248" y="686.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Manual Gate Valve (Handwheel, LO)</text>
+<g transform="translate(228,698) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <line x1="-4.5" y1="-2.8" x2="4.5" y2="2.8" stroke="#1a1a1a" stroke-width="1.2"/>
+  <line x1="4.5" y1="-3.2" x2="4.5" y2="3.2" stroke="#1a1a1a" stroke-width="1.4"/>
+  <circle cx="-4.5" cy="-2.8" r="1.0" fill="#1a1a1a"/>
+  <path d="M -2,4.5 L 2,4.5 M 0.5,3.3 L 2,4.5 L 0.5,5.7" fill="none" stroke="#1a1a1a" stroke-width="0.7"/>
+</g>
+<text x="248" y="699.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Check Valve (Non-Return Swing)</text>
+<g transform="translate(228,711) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-0.5" width="10.0" height="8.0" fill="#ffffff" stroke="none"/>
+  <rect x="0" y="-5.0" width="7.5" height="10.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-4.5,7 4.5,7 0,0" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="0,0 7,-4.5 7,4.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-4" stroke="#1a1a1a" stroke-width="0.8"/>
+  <path d="M0 -4 L-2.5 -5.5 L2.5 -7 L-2.5 -8.5 L2.5 -10 L0 -11.5" fill="none" stroke="#1a1a1a" stroke-width="0.9"/>
+  <rect x="-3" y="-13.5" width="6" height="2" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.8"/>
+  <line x1="0" y1="-13.5" x2="3.5" y2="-16" stroke="#1a1a1a" stroke-width="0.8"/>
+</g>
+<text x="248" y="712.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Pressure Safety Relief Valve (API 520)</text>
+<g transform="translate(228,724) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-7,-3 -2,0 -7,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="7,-3 2,0 7,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="4.5" stroke="#1a1a1a" stroke-width="0.8"/>
+  <polygon points="-2.5,4.5 2.5,4.5 0,7" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="-2.5" y1="8" x2="2.5" y2="8" stroke="#1a1a1a" stroke-width="1.0"/>
+</g>
+<text x="248" y="725.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Bleed Safety Valve / DBB Station</text>
+<g transform="translate(228,737) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <circle cx="0" cy="0" r="1.1" fill="#1a1a1a"/>
+  <line x1="0" y1="0" x2="0" y2="-5.5" stroke="#1a1a1a" stroke-width="0.8"/>
+  <path d="M -3.8,-5.5 A 3.8,3.0 0 0,1 3.8,-5.5 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <path d="M-1.5 -6.5 L1.5 -6.5 L0 -8 Z" fill="#1a1a1a"/>
+  <g class="pid-ip-transducer"><rect x="1.5" y="-9.5" width="6" height="4.5" rx="0.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.5"/><text x="4.5" y="-6.3" font-size="2.0" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">I/P</text></g>
+</g>
+<text x="248" y="738.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Control Valve (Pneumatic Fail-Close)</text>
+<g transform="translate(228,750) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <line x1="-4.2" y1="-3" x2="-4.2" y2="3" stroke="#1a1a1a" stroke-width="0.9"/>
+  <line x1="4.2" y1="-3" x2="4.2" y2="3" stroke="#1a1a1a" stroke-width="0.9"/>
+  <line x1="-3.4" y1="2.6" x2="3.4" y2="-2.6" stroke="#1a1a1a" stroke-width="1.2"/>
+  <circle cx="0" cy="0" r="1.1" fill="#1a1a1a"/>
+</g>
+<text x="248" y="751.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Butterfly Throttle Valve</text>
+<g transform="translate(228,763) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <circle cx="-1.8" cy="-2.2" r="1.5" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <circle cx="1.8" cy="-2.2" r="1.5" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="-1.8" y1="-2.2" x2="1.8" y2="-2.2" stroke="#1a1a1a" stroke-width="0.8"/>
+</g>
+<text x="248" y="764.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Spectacle Blind (Open / Blind)</text>
+<g transform="translate(228,776) scale(0.55)" stroke="#1a1a1a" stroke-width="1.2" fill="none">
+  <rect x="-5.0" y="-3.0" width="10.0" height="6.0" fill="#ffffff" stroke="none"/>
+  <polygon points="-5,-3 0,0 -5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <polygon points="5,-3 0,0 5,3" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <line x1="0" y1="0" x2="0" y2="-4.8" stroke="#1a1a1a" stroke-width="0.8"/>
+  <rect x="-3.4" y="-8.6" width="6.8" height="3.8" rx="0.6" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.65"/>
+  <text x="0" y="-5.8" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a" stroke="none">S</text>
+</g>
+<text x="248" y="777.2" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1f2937">Emergency Shutdown Valve (ESV / Solenoid)</text>
+<g transform="translate(228,789) scale(0.5)" stroke="#1a1a1a" stroke-width="1.4" fill="none">
+  <polygon points="-16,-7 6,-7 16,0 6,7 -16,7" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="-16" y1="-7.5" x2="-16" y2="7.5" stroke="#0f172a" stroke-width="2.5"/>
+  <path d="M 9,-3 L 13,0 L 9,3" fill="none" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="6" y1="-7" x2="6" y2="7" stroke="#0f172a" stroke-width="0.8" stroke-dasharray="1 1.5"/>
+</g>
+<text x="248" y="790.2" font-size="2.3" font-weight="bold" text-anchor="start" fill="#1f2937">Off-Page Continuation Chevron (ISO 10628)</text>
+<line x1="24" y1="796" x2="396" y2="796" stroke="#1a1a1a" stroke-width="0.5"/>
+<text x="30" y="802.5" font-size="3.2" font-weight="bold" text-anchor="start" fill="#003366">SIGNAL FAMILIES (ISA-5.1)</text>
+<path class="pid-signal-line" d="M 36,809.5 L 52,809.5" stroke="#1a1a1a" stroke-width="0.7" fill="none"/>
+    <g class="pid-pneumatic-tick">
+      <line x1="42.4" y1="807.8" x2="42.4" y2="811.2" stroke="#1a1a1a" stroke-width="0.7"/>
+      <line x1="45.6" y1="807.8" x2="45.6" y2="811.2" stroke="#1a1a1a" stroke-width="0.7"/>
+    </g>
+<text x="44" y="807.1" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">PNEUMATIC SIGNAL</text>
+<path class="pid-signal-line" d="M 162,809.5 L 178,809.5" stroke="#1a1a1a" stroke-width="0.7" stroke-dasharray="2.2 1.6" fill="none"/>
+<text x="170" y="807.1" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">ELECTRIC SIGNAL</text>
+<path class="pid-signal-line" d="M 288,809.5 L 304,809.5" stroke="#1a1a1a" stroke-width="0.7" fill="none"/>
+<circle cx="292" cy="809.5" r="1.4" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.6"/>
+<circle cx="296" cy="809.5" r="1.4" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.6"/>
+<circle cx="300" cy="809.5" r="1.4" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.6"/>
+<text x="296" y="807.1" font-size="2" font-weight="normal" text-anchor="middle" fill="#555">DATA LINK</text>
+<rect x="410" y="650" width="398" height="60" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>
+<text x="420" y="659" font-size="3.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">LINE CLASSES</text>
+<line x1="418" y1="668" x2="800" y2="668" stroke="#1a1a1a" stroke-width="0.5"/>
+<text x="452" y="665.5" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Class</text>
+<text x="515" y="665.5" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Material</text>
+<text x="586" y="665.5" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Insulation</text>
+<text x="716" y="665.5" font-size="2.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Typical Service</text>
+<text x="452" y="672.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">150</text>
+<text x="515" y="672.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">CS</text>
+<text x="586" y="672.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">H</text>
+<text x="716" y="672.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">LP Heating Steam to E-3001</text>
+<text x="452" y="680.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">300</text>
+<text x="515" y="680.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">CS</text>
+<text x="586" y="680.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">IH</text>
+<text x="716" y="680.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">Gas Inlet to Filter A</text>
+<text x="452" y="688.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">300</text>
+<text x="515" y="688.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">SS</text>
+<text x="586" y="688.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">IH</text>
+<text x="716" y="688.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">Filtered Gas A to Superheater</text>
+<text x="452" y="696.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">300</text>
+<text x="515" y="696.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">SS</text>
+<text x="586" y="696.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">H</text>
+<text x="716" y="696.5" font-size="2.4" font-weight="normal" text-anchor="middle" fill="#333">Superheated Fuel Gas (55 °C)</text>
+<rect x="810" y="24" width="359" height="484" fill="#fcfcfc" stroke="#1a1a1a" stroke-width="0.8"/>
+<rect x="810" y="24" width="359" height="14" fill="#003366"/>
+<text x="989.5" y="33.5" font-size="3.4" font-weight="bold" text-anchor="middle" fill="#ffffff">HEAT &amp; MATERIAL BALANCE (H&amp;MB) — STREAM SUMMARY</text>
+<text x="820" y="44" font-size="2.3" font-weight="bold" text-anchor="start" fill="#333333">PROCESS DESIGN OPERATING CONDITIONS (ISO 10628 / PIP PIC001)</text>
+<rect x="816" y="48" width="347" height="8" fill="#eef2f7" stroke="#cbd5e1" stroke-width="0.4"/>
+<text x="832" y="53.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#002244">Str</text>
+<text x="846" y="53.5" font-size="2.3" font-weight="bold" text-anchor="start" fill="#002244">Service / Description</text>
+<text x="972" y="53.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#002244">Ph</text>
+<text x="1009" y="53.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#002244">P (barg)</text>
+<text x="1055" y="53.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#002244">T (°C)</text>
+<text x="1103" y="53.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#002244">Flow (t/h)</text>
+<text x="1148" y="53.5" font-size="2.3" font-weight="bold" text-anchor="middle" fill="#002244">β (Vap)</text>
+<line x1="816" y1="67" x2="1163" y2="67" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,57.7 835.5,60.2 832,62.7 828.5,60.2" fill="#1a1a1a"/>
+<text x="832" y="61" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-301</text>
+<text x="846" y="60.9" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Gas Inlet to Filter A</text>
+<text x="972" y="60.9" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="60.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">36.5</text>
+<text x="1055" y="60.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">20.0</text>
+<text x="1103" y="60.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">5.2</text>
+<text x="1148" y="60.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<rect x="816" y="67" width="347" height="11.2" fill="#f8fafc" opacity="0.7"/>
+<line x1="816" y1="78.2" x2="1163" y2="78.2" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,68.9 835.5,71.4 832,73.9 828.5,71.4" fill="#1a1a1a"/>
+<text x="832" y="72.2" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-302</text>
+<text x="846" y="72.1" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Gas Inlet to Filter B</text>
+<text x="972" y="72.1" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="72.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">36.5</text>
+<text x="1055" y="72.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">20.0</text>
+<text x="1103" y="72.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">0.0</text>
+<text x="1148" y="72.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<line x1="816" y1="89.4" x2="1163" y2="89.4" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,80.1 835.5,82.6 832,85.1 828.5,82.6" fill="#1a1a1a"/>
+<text x="832" y="83.4" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-303</text>
+<text x="846" y="83.3" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Filtered Gas A to Sup…</text>
+<text x="972" y="83.3" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="83.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">36.2</text>
+<text x="1055" y="83.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">19.8</text>
+<text x="1103" y="83.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">5.2</text>
+<text x="1148" y="83.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<rect x="816" y="89.4" width="347" height="11.2" fill="#f8fafc" opacity="0.7"/>
+<line x1="816" y1="100.6" x2="1163" y2="100.6" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,91.3 835.5,93.8 832,96.3 828.5,93.8" fill="#1a1a1a"/>
+<text x="832" y="94.6" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-304</text>
+<text x="846" y="94.5" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Filtered Gas B to Sup…</text>
+<text x="972" y="94.5" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="94.5" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">36.2</text>
+<text x="1055" y="94.5" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">19.8</text>
+<text x="1103" y="94.5" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">0.0</text>
+<text x="1148" y="94.5" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<line x1="816" y1="111.8" x2="1163" y2="111.8" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,102.5 835.5,105 832,107.5 828.5,105" fill="#1a1a1a"/>
+<text x="832" y="105.8" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-305</text>
+<text x="846" y="105.7" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">LP Heating Steam to E…</text>
+<text x="972" y="105.7" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="105.7" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">4.5</text>
+<text x="1055" y="105.7" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">165.0</text>
+<text x="1103" y="105.7" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">1.3</text>
+<text x="1148" y="105.7" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<rect x="816" y="111.8" width="347" height="11.2" fill="#f8fafc" opacity="0.7"/>
+<line x1="816" y1="123" x2="1163" y2="123" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,113.7 835.5,116.2 832,118.7 828.5,116.2" fill="#1a1a1a"/>
+<text x="832" y="117" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-306</text>
+<text x="846" y="116.9" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Superheated Fuel Gas …</text>
+<text x="972" y="116.9" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="116.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">32.0</text>
+<text x="1055" y="116.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">55.0</text>
+<text x="1103" y="116.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">5.2</text>
+<text x="1148" y="116.9" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<line x1="816" y1="134.2" x2="1163" y2="134.2" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,124.9 835.5,127.4 832,129.9 828.5,127.4" fill="#1a1a1a"/>
+<text x="832" y="128.1" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-307</text>
+<text x="846" y="128.1" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Scrubbed Clean Fuel G…</text>
+<text x="972" y="128.1" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="128.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">32.0</text>
+<text x="1055" y="128.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">55.0</text>
+<text x="1103" y="128.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">5.2</text>
+<text x="1148" y="128.1" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<rect x="816" y="134.2" width="347" height="11.2" fill="#f8fafc" opacity="0.7"/>
+<line x1="816" y1="145.4" x2="1163" y2="145.4" stroke="#e2e8f0" stroke-width="0.3"/>
+<polygon points="832,136.1 835.5,138.6 832,141.1 828.5,138.6" fill="#1a1a1a"/>
+<text x="832" y="139.4" font-size="1.9" font-weight="bold" text-anchor="middle" fill="#ffffff">SN-308</text>
+<text x="846" y="139.3" font-size="2.1" font-weight="normal" text-anchor="start" fill="#1e293b">Metered Fuel Gas to G…</text>
+<text x="972" y="139.3" font-size="2.1" font-weight="bold" text-anchor="middle" fill="#b45309">V</text>
+<text x="1009" y="139.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">32.0</text>
+<text x="1055" y="139.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">55.0</text>
+<text x="1103" y="139.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#0f172a">5.2</text>
+<text x="1148" y="139.3" font-size="2.1" font-weight="normal" text-anchor="middle" fill="#475569">1.00</text>
+<text x="820" y="504" font-size="2" font-weight="normal" text-anchor="start" fill="#64748b">Notes: Operating conditions at 100% design throughput (MCR). Thermo calculated via Peng-Robinson PR-78.</text>
+<rect x="810" y="518" width="359" height="158" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="0.8"/>
+<text x="820" y="527" font-size="3.4" font-weight="bold" text-anchor="start" fill="#1a1a1a">STANDARD &amp; PROCESS NOTES</text>
+<text x="821" y="539" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">1.</text>
+<text x="832" y="539" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">SYMBOLOGY PER ISA-5.1 / ISO 14617</text>
+<text x="821" y="552.5" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">2.</text>
+<text x="832" y="552.5" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">NOMINAL SIZES IN INCHES</text>
+<text x="821" y="566" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">3.</text>
+<text x="832" y="566" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">INSTRUMENT LOCATIONS: FIELD/LOCAL/PANEL/DCS</text>
+<text x="821" y="579.5" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">4.</text>
+<text x="832" y="579.5" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">All PSV set pressures are design basis values; verification required before fabri…</text>
+<text x="821" y="593" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">5.</text>
+<text x="832" y="593" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">Duplex coalescing filters F-3001A/B remove 99.98% of aerosols/particulates &gt;= 0.3…</text>
+<text x="821" y="606.5" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">6.</text>
+<text x="832" y="606.5" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">Indirect superheater E-3001 (heated by LP steam BL-3002 at 4.5 barg) heats fuel g…</text>
+<text x="821" y="620" font-size="2.3" font-weight="bold" text-anchor="start" fill="#003366">7.</text>
+<text x="832" y="620" font-size="2.3" font-weight="normal" text-anchor="start" fill="#1a1a1a">Pressure control station PCV-3001 regulates GTG supply to 32 barg (55 °C) through…</text>
+</g>
+<rect x="810" y="680" width="359" height="141" fill="#fbfbfb" stroke="#1a1a1a" stroke-width="1.0"/>
+<text x="989.5" y="688" font-size="3.6" font-weight="bold" text-anchor="middle" fill="#1a1a1a">OmniEng P&amp;ID</text>
+<line x1="810" y1="696" x2="1169" y2="696" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="701" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Project Name</text>
+<line x1="915" y1="696" x2="915" y2="704.4" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="701" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">Unit 300 - GTG Fuel Gas Filtration, Superheating &amp; Regulation</text>
+<line x1="810" y1="704.4" x2="1169" y2="704.4" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="709.4" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Project Number</text>
+<line x1="915" y1="704.4" x2="915" y2="712.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="709.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">CCPP-33MW-U300</text>
+<line x1="810" y1="712.8" x2="1169" y2="712.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="717.8" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Client</text>
+<line x1="915" y1="712.8" x2="915" y2="721.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="717.8" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="721.2" x2="1169" y2="721.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="726.1" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Location</text>
+<line x1="915" y1="721.2" x2="915" y2="729.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="726.1" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="729.5" x2="1169" y2="729.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="734.5" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Document Number</text>
+<line x1="915" y1="729.5" x2="915" y2="737.9" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="734.5" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">CCPP-33MW-U300-PID-1</text>
+<line x1="810" y1="737.9" x2="1169" y2="737.9" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="742.9" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Revision</text>
+<line x1="915" y1="737.9" x2="915" y2="746.3" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="742.9" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">0</text>
+<line x1="810" y1="746.3" x2="1169" y2="746.3" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="751.3" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Date</text>
+<line x1="915" y1="746.3" x2="915" y2="754.7" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="751.3" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">2026-11-18</text>
+<line x1="810" y1="754.7" x2="1169" y2="754.7" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="759.7" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Drawn</text>
+<line x1="915" y1="754.7" x2="915" y2="763.1" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="759.7" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="763.1" x2="1169" y2="763.1" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="768.1" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Checked</text>
+<line x1="915" y1="763.1" x2="915" y2="771.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="768.1" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="771.5" x2="1169" y2="771.5" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="776.5" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Approved</text>
+<line x1="915" y1="771.5" x2="915" y2="779.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="776.5" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a"></text>
+<line x1="810" y1="779.8" x2="1169" y2="779.8" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="784.8" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Size</text>
+<line x1="915" y1="779.8" x2="915" y2="788.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="784.8" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">A0</text>
+<line x1="810" y1="788.2" x2="1169" y2="788.2" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="793.2" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Scale</text>
+<line x1="915" y1="788.2" x2="915" y2="796.6" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="793.2" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">1:50</text>
+<line x1="810" y1="796.6" x2="1169" y2="796.6" stroke="#bbb" stroke-width="0.3"/>
+<text x="816" y="801.6" font-size="2.6" font-weight="bold" text-anchor="start" fill="#1a1a1a">Sheet</text>
+<line x1="915" y1="796.6" x2="915" y2="805" stroke="#bbb" stroke-width="0.3"/>
+<text x="921" y="801.6" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">Sheet 1 of 1</text>
+<line x1="810" y1="807" x2="1169" y2="807" stroke="#1a1a1a" stroke-width="0.5"/>
+<line x1="836" y1="807" x2="836" y2="821" stroke="#bbb" stroke-width="0.3"/>
+<line x1="912" y1="807" x2="912" y2="821" stroke="#bbb" stroke-width="0.3"/>
+<line x1="810" y1="814" x2="1169" y2="814" stroke="#bbb" stroke-width="0.3"/>
+<text x="823" y="812.4" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">REV</text>
+<text x="874" y="812.4" font-size="2.2" font-weight="bold" text-anchor="middle" fill="#1a1a1a">DATE</text>
+<text x="917" y="812.4" font-size="2.2" font-weight="bold" text-anchor="start" fill="#1a1a1a">DESCRIPTION</text>
+<text x="823" y="818.4" font-size="2.6" font-weight="normal" text-anchor="middle" fill="#1a1a1a">0</text>
+<text x="874" y="818.4" font-size="2.6" font-weight="normal" text-anchor="middle" fill="#1a1a1a">2026-11-18</text>
+<text x="917" y="818.4" font-size="2.6" font-weight="normal" text-anchor="start" fill="#1a1a1a">INITIAL ISSUE</text>
+<line x1="810" y1="821" x2="1169" y2="821" stroke="#1a1a1a" stroke-width="0.6"/>
+</svg>
