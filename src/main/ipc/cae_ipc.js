@@ -23,7 +23,61 @@ const { ContactFEM3D, DenseSolver } = require('../../core/cae/contact_fem_3d');
 const { WasmSparseMultifrontalSolver } = require('../../core/math/wasm_sparse_multifrontal');
 const { GPUParallelPCGSolver } = require('../../core/math/gpu_parallel_pcg_solver');
 const { WebGPUCFDKernel } = require('../../core/cae/webgpu_cfd_kernel');
+const { solveInteractiveCadFea } = require('../../core/cae/interactive_cad_to_fea');
 const { CONTACT_MECHANICS_SCHEMA, NONLINEAR_CANTILEVER_ESTIMATE_SCHEMA } = require('./cae_schemas');
+
+/**
+ * Interactive CAD-to-CAE bridge route: meshes a caller-selected solid (its
+ * model-space bounds) into TET10 elements and solves linear elasticity with
+ * the viewport-stored Fixed Support / Pressure Load boundary conditions.
+ * Returns the displacement field, nodal von Mises stresses, and solver
+ * telemetry; the renderer applies the deformation and colormap.
+ */
+function runInteractiveCadFea(params) {
+  return solveInteractiveCadFea(params);
+}
+
+const INTERACTIVE_TET10_FEA_SCHEMA = {
+  type: 'object',
+  required: ['bounds', 'boundaryConditions'],
+  properties: {
+    bounds: {
+      type: 'object',
+      required: ['min', 'max'],
+      properties: {
+        min: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } },
+        max: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } }
+      }
+    },
+    divisions: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number', integer: true, min: 2, max: 8 } },
+    material: { type: 'object', optional: true },
+    boundaryConditions: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 16,
+      items: {
+        type: 'object',
+        required: ['kind', 'planeNormal', 'planeOffset', 'bbox'],
+        properties: {
+          kind: { type: 'string' },
+          faceId: { type: 'string', maxLength: 200 },
+          planeNormal: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } },
+          planeOffset: { type: 'number' },
+          faceArea: { type: 'number', min: Number.MIN_VALUE },
+          magnitude: { type: 'number', min: Number.MIN_VALUE },
+          bbox: {
+            type: 'object',
+            required: ['min', 'max'],
+            properties: {
+              min: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } },
+              max: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } }
+            }
+          }
+        }
+      }
+    }
+  }
+};
 
 function getCompositeAnalysisUnavailableResult() {
   return {
@@ -777,6 +831,18 @@ function runPenaltyContact(params = {}) {
 }
 
 function registerCaeIpc() {
+  // 0. Interactive CAD-to-CAE bridge (viewport face selection -> TET10 FEA)
+  defineHandler(
+    'omni:interactive-tet10-fea',
+    INTERACTIVE_TET10_FEA_SCHEMA,
+    async (event, params) => runInteractiveCadFea(params),
+    {
+      domain: 'cae',
+      description:
+        'Experimental interactive bridge: meshes the selected solid bounds into TET10 elements, applies viewport-stored Fixed Support / Pressure Load boundary conditions, solves linear elasticity, and returns the displacement field plus nodal von Mises stresses'
+    }
+  );
+
   // 1. Drop Test Simulation
   defineHandler(
     'omni:solve-drop-test',
@@ -1069,8 +1135,7 @@ function registerCaeIpc() {
     },
     {
       domain: 'cae',
-      description:
-        'Evaluate Classical Laminated Plate Theory (CLPT) ABD matrix for supplied laminate plies'
+      description: 'Evaluate Classical Laminated Plate Theory (CLPT) ABD matrix for supplied laminate plies'
     }
   );
 
@@ -1246,6 +1311,7 @@ function registerCaeIpc() {
 
 module.exports = {
   registerCaeIpc,
+  runInteractiveCadFea,
   getCompositeAnalysisUnavailableResult,
   getPenaltyContactUnavailableResult,
   runTimoshenkoBeam,

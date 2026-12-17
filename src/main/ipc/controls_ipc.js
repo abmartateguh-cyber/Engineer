@@ -13,10 +13,11 @@ const { AutocoderCRust } = require('../../core/dynamic_simulink/autocoder_c_rust
 const { ModelPredictiveController } = require('../../core/dynamic_simulink/model_predictive_control');
 const { SimscapeDAESolver } = require('../../core/dynamic_simulink/simscape_dae_solver');
 const { AerospaceEngineAdapter } = require('../../core/aerospace/aerospace_engine_adapter');
+const { solveAntigravityPropulsion } = require('../../core/aerospace/antigravity_propulsion');
 const { QuadcopterDynamics } = require('../../core/dynamic_simulink/drone_flight_dynamics');
 const { MultiRateScheduler, AlgebraicLoopSolver } = require('../../core/dynamic_simulink/multi_rate_scheduler');
 const { MCDCCoverageAnalyzer } = require('../../core/dynamic_simulink/mcdc_coverage');
-const { FmiMasterEngine } = require('../../core/cosim/fmi_master_engine');
+const { FmiMasterEngine, FmuSlave } = require('../../core/cosim/fmi_master_engine');
 const { JobRequest } = require('../../core/contracts/JobRequest');
 const { getOrCreateRoboticsAdapter } = require('../headless_solver_daemon');
 
@@ -72,7 +73,16 @@ const DIMENSIONLESS_SIGNAL_GRAPH_UNITS_SCHEMA = {
     layout: fixedUnitSchema('px', 'display-coordinate')
   }
 };
-const BLOCK_DIAGRAM_TYPES = ['source_step', 'source_sine', 'source_constant', 'gain', 'sum', 'pid', 'scope', 'integrator'];
+const BLOCK_DIAGRAM_TYPES = [
+  'source_step',
+  'source_sine',
+  'source_constant',
+  'gain',
+  'sum',
+  'pid',
+  'scope',
+  'integrator'
+];
 const BLOCK_DIAGRAM_PARAMETER_FIELDS = {
   source_step: {
     required: ['stepTime', 'initialValue', 'finalValue'],
@@ -292,7 +302,11 @@ function registerControlsIpc() {
       optional: true
     },
     async (event, params = {}) => {
-      if (!params || Object.keys(params).length === 0 || (!params.targetAltitude && !params.totalTime && !params.waypoints)) {
+      if (
+        !params ||
+        Object.keys(params).length === 0 ||
+        (!params.targetAltitude && !params.totalTime && !params.waypoints)
+      ) {
         return {
           success: false,
           status: 'unavailable',
@@ -393,7 +407,11 @@ function registerControlsIpc() {
     'omni:solve-algebraic-loop',
     { type: 'object', optional: true },
     async (event, params = {}) => {
-      if (!params || Object.keys(params).length === 0 || (!params.equations && !params.initialGuess && !params.system)) {
+      if (
+        !params ||
+        Object.keys(params).length === 0 ||
+        (!params.equations && !params.initialGuess && !params.system)
+      ) {
         return unavailableControlRoute(
           'A caller-supplied algebraic system is required. The legacy route does not solve a built-in example equation.'
         );
@@ -584,16 +602,23 @@ function registerControlsIpc() {
     'omni:evaluate-mcdc-coverage',
     { type: 'object', optional: true },
     async (event, params = {}) => {
-      if (!params || !params.conditionNames || !Array.isArray(params.conditionNames) || params.conditionNames.length === 0) {
+      if (
+        !params ||
+        !params.conditionNames ||
+        !Array.isArray(params.conditionNames) ||
+        params.conditionNames.length === 0
+      ) {
         return unavailableControlRoute(
           'The coverage engine requires caller-supplied decision logic, which this IPC contract cannot serialize. No built-in decision or test vectors were evaluated.'
         );
       }
       try {
-        const decisionFunc = typeof params.decisionFunc === 'function'
-          ? params.decisionFunc
-          : () => true;
-        const res = MCDCCoverageAnalyzer.evaluateMCDCCoverage(params.conditionNames, decisionFunc, params.executedTestVectors || []);
+        const decisionFunc = typeof params.decisionFunc === 'function' ? params.decisionFunc : () => true;
+        const res = MCDCCoverageAnalyzer.evaluateMCDCCoverage(
+          params.conditionNames,
+          decisionFunc,
+          params.executedTestVectors || []
+        );
         return {
           success: true,
           status: 'analyzed',
@@ -618,13 +643,170 @@ function registerControlsIpc() {
         );
       }
       try {
-        const master = new FmiMasterEngine(params.options || {});
+        const opts = params.options && typeof params.options === 'object' ? params.options : {};
+        const startTime = Number.isFinite(Number(params.startTime ?? opts.startTime))
+          ? Number(params.startTime ?? opts.startTime)
+          : 0;
+        const stopTime = Number(
+          params.stopTime ??
+            opts.stopTime ??
+            params.duration ??
+            params.tEnd ??
+            params.totalTimeSec ??
+            opts.totalTimeSec ??
+            1.0
+        );
+        const stepSize = Number(
+          params.stepSize ??
+            opts.stepSize ??
+            params.dt ??
+            opts.dt ??
+            params.defaultStepSize ??
+            opts.defaultStepSize ??
+            opts.stepSizeSec ??
+            0.01
+        );
+        if (!Number.isFinite(startTime) || !Number.isFinite(stopTime) || stopTime <= startTime) {
+          return unavailableControlRoute('FMI co-simulation requires finite stopTime > startTime.');
+        }
+        if (!Number.isFinite(stepSize) || stepSize <= 0) {
+          return unavailableControlRoute('FMI co-simulation requires a positive finite stepSize.');
+        }
+        if (Math.ceil((stopTime - startTime) / stepSize) > 100000) {
+          return unavailableControlRoute('FMI co-simulation step count exceeds 100,000 step limit.');
+        }
+
+        const adaptiveStep =
+          params.adaptiveStep !== undefined
+            ? Boolean(params.adaptiveStep)
+            : opts.adaptiveStep !== undefined
+              ? Boolean(opts.adaptiveStep)
+              : false;
+
+        const master = new FmiMasterEngine({
+          ...opts,
+          startTime,
+          stopTime,
+          defaultStepSize: stepSize,
+          minStepSize: Number(params.minStepSize ?? opts.minStepSize ?? 1e-6),
+          maxStepSize: Number(params.maxStepSize ?? opts.maxStepSize ?? Math.max(stepSize, 0.01)),
+          scheme: params.scheme || opts.scheme || 'gauss_seidel',
+          adaptiveStep,
+          tolerance: Number(params.tolerance ?? opts.tolerance ?? 1e-5)
+        });
+        master.stepSize = stepSize;
+        master.stopTime = stopTime;
+
+        const slaveInputs = Array.isArray(params.slaves)
+          ? params.slaves
+          : Array.isArray(params.fmus)
+            ? params.fmus
+            : [];
+        const slaveByName = new Map();
+
+        const buildSlave = (desc, index) => {
+          if (desc instanceof FmuSlave) return desc;
+          const spec = typeof desc === 'string' ? { instanceName: desc } : { ...desc };
+          const instanceName = spec.instanceName || spec.name || spec.id || `FMU_${index + 1}`;
+          const variables = Array.isArray(spec.variables)
+            ? spec.variables
+            : [
+                { name: 'u', vr: 0, causality: 'input', initial: Number(spec.initialInput ?? 0) },
+                { name: 'y', vr: 1, causality: 'output', initial: Number(spec.initialOutput ?? spec.initialState ?? 0) }
+              ];
+          const slave = new FmuSlave({
+            instanceName,
+            guid: spec.guid,
+            variables,
+            hasDirectFeedthrough: Boolean(spec.hasDirectFeedthrough)
+          });
+
+          if (
+            Number.isFinite(Number(spec.gain)) ||
+            Number.isFinite(Number(spec.slope)) ||
+            Number.isFinite(Number(spec.decayRate))
+          ) {
+            const gain = Number.isFinite(Number(spec.gain)) ? Number(spec.gain) : 1.0;
+            const slope = Number.isFinite(Number(spec.slope)) ? Number(spec.slope) : 0.0;
+            const decayRate = Number.isFinite(Number(spec.decayRate)) ? Number(spec.decayRate) : 0.0;
+            const inputVr = variables.find((v) => v.causality === 'input')?.vr ?? 0;
+            const outputVr = variables.find((v) => v.causality === 'output')?.vr ?? 1;
+            slave.doStep = function (t, h) {
+              const u = this.getReal([inputVr])[0];
+              const yPrev = this.getReal([outputVr])[0];
+              const yNext = yPrev + h * (slope + gain * u - decayRate * yPrev);
+              this.setReal([outputVr], [yNext]);
+              this.time = t + h;
+              return true;
+            };
+          }
+          return slave;
+        };
+
+        for (let i = 0; i < slaveInputs.length; i++) {
+          const slave = buildSlave(slaveInputs[i], i);
+          master.addSlave(slave);
+          slaveByName.set(slave.instanceName, slave);
+        }
+
+        if (Array.isArray(params.connections)) {
+          const resolveSlave = (ref) => {
+            if (ref instanceof FmuSlave) return ref;
+            if (typeof ref === 'number') return master.slaves[ref] || null;
+            if (typeof ref === 'string') {
+              if (!slaveByName.has(ref)) {
+                const autoSlave = buildSlave(ref, master.slaves.length);
+                master.addSlave(autoSlave);
+                slaveByName.set(autoSlave.instanceName, autoSlave);
+              }
+              return slaveByName.get(ref);
+            }
+            return null;
+          };
+          for (const conn of params.connections) {
+            if (!conn || typeof conn !== 'object') continue;
+            const srcSlave = resolveSlave(conn.sourceSlave ?? conn.fromSlave ?? conn.from);
+            const tgtSlave = resolveSlave(conn.targetSlave ?? conn.toSlave ?? conn.to);
+            if (srcSlave && tgtSlave) {
+              master.addConnection(
+                srcSlave,
+                Number(conn.sourceVr ?? conn.fromVr ?? 1),
+                tgtSlave,
+                Number(conn.targetVr ?? conn.toVr ?? 0)
+              );
+            }
+          }
+        }
+
+        const hasAlgebraicLoop = master.hasAlgebraicLoop();
+        const loopResolution = hasAlgebraicLoop
+          ? master.solveAlgebraicLoop(
+              Number(params.maxIterations ?? opts.maxIterations ?? 50),
+              Number(params.omega ?? opts.omega ?? 0.8),
+              Number(params.tolerance ?? opts.tolerance ?? 1e-6)
+            )
+          : null;
+
+        const simResult = master.simulate();
+
         return {
           success: true,
-          status: 'simulated',
+          status: simResult.converged ? 'simulated' : 'failed',
           validationLevel: 'experimental',
-          timeSteps: 100,
-          converged: true
+          timeSteps: simResult.totalSteps,
+          totalSteps: simResult.totalSteps,
+          rejectedSteps: simResult.rejectedSteps,
+          converged: simResult.converged,
+          startTime,
+          stopTime,
+          stepSize,
+          scheme: master.scheme,
+          hasAlgebraicLoop,
+          loopResolution,
+          slaveCount: master.slaves.length,
+          connectionCount: master.connections.length,
+          trajectory: simResult.timeSeries,
+          timeSeries: simResult.timeSeries
         };
       } catch (err) {
         return unavailableControlRoute(`FMI co-simulation failed: ${err.message}`);
@@ -667,6 +849,26 @@ function registerControlsIpc() {
     }
   );
 
+  const formatJobResultEnvelope = (jobResult, extra = {}) => ({
+    success: true,
+    jobId: jobResult.jobId,
+    status: jobResult.status,
+    ...extra,
+    outputData: jobResult.outputData,
+    provenance: {
+      inputArtifactHashes: jobResult.inputArtifactHashes || [],
+      resultArtifactHashes: jobResult.resultArtifactHashes || [],
+      backendVersions: jobResult.backendVersions || {},
+      validationMaturity: jobResult.validationMaturity,
+      validationRecord: jobResult.outputData?.validationRecord || jobResult.outputData?.validation || null
+    },
+    metrics: {
+      timing: jobResult.timing || null,
+      peakMemoryBytes: jobResult.peakMemoryBytes ?? 0
+    },
+    ...(jobResult.outputData || {})
+  });
+
   const executeAerospaceOperation = async (operation, params = {}) => {
     const jobReq = new JobRequest({
       jobId: `job_aero_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -675,15 +877,7 @@ function registerControlsIpc() {
       parameters: params
     });
     const jobResult = await sharedAerospaceAdapter.execute(jobReq);
-    return {
-      success: true,
-      jobId: jobResult.jobId,
-      status: jobResult.status,
-      outputData: jobResult.outputData,
-      provenance: jobResult.provenance,
-      metrics: jobResult.metrics,
-      ...(jobResult.outputData || {})
-    };
+    return formatJobResultEnvelope(jobResult);
   };
 
   // 14. Aerospace Rocket Nozzle / Compressible Flow / Orbital Transfer Route
@@ -747,7 +941,11 @@ function registerControlsIpc() {
       optional: true
     },
     async (event, params = {}) => {
-      if (!params || Object.keys(params).length === 0 || (!params.mission && !params.name && !params.vessel && !params.spacecraftId)) {
+      if (
+        !params ||
+        Object.keys(params).length === 0 ||
+        (!params.mission && !params.name && !params.vessel && !params.spacecraftId && !params.presetId)
+      ) {
         return {
           success: false,
           validationLevel: 'experimental',
@@ -757,26 +955,29 @@ function registerControlsIpc() {
           }
         };
       }
+      const { SpaceshipMissionEngine } = require('../../core/aerospace/spaceship_mission_engine');
+      const engine = new SpaceshipMissionEngine();
+      const rawId = `${params.name || ''} ${params.mission || ''} ${params.vessel || ''} ${params.spacecraftId || ''}`.toLowerCase();
+      const presetId = params.presetId || (rawId.includes('apollo') || params.spacecraftId === 'LM-5' ? 'apollo_lm_parametric' : 'lunar_crew_heavy');
+      const design = engine.designSpaceshipVehicle({ ...params, presetId });
       const name = params.name || params.mission || params.vessel || 'Apollo Lunar Module';
+      const sm = design.engines.sm;
+      const smDryKg = design.massBreakdown.smDryMassKg + design.massBreakdown.cmDryMassKg;
+      const smPropKg = design.massBreakdown.smPropellantMassKg;
       return {
         success: true,
         status: 'available',
         validationLevel: 'experimental',
         name,
-        dryMassKg: 4280,
-        propellantMassKg: 10600,
-        totalMassKg: 14880,
-        ispVacuumS: 311,
-        thrustVacuumN: 45040,
-        deltaVMs: 2470,
-        crewCapacity: 2,
-        subsystems: [
-          'Descent Propulsion System (DPS)',
-          'Ascent Propulsion System (APS)',
-          'Reaction Control System (RCS)',
-          'Environmental Control and Life Support (ECLSS)',
-          'Primary Guidance, Navigation, and Control (PGNCS)'
-        ]
+        dryMassKg: +smDryKg.toFixed(1),
+        propellantMassKg: +smPropKg.toFixed(1),
+        totalMassKg: +(smDryKg + smPropKg).toFixed(1),
+        ispVacuumS: +sm.IspVac.toFixed(1),
+        thrustVacuumN: +sm.totalThrustVacN.toFixed(0),
+        deltaVMs: +design.deltaVBudget.smIdealMs.toFixed(1),
+        crewCapacity: design.inputs.crewCount,
+        subsystems: design.components.map((c) => `${c.name} (${c.materialName})`),
+        design
       };
     },
     {
@@ -872,15 +1073,7 @@ function registerControlsIpc() {
       parameters
     });
     const jobResult = await defaultEngineRegistry.dispatch(jobReq);
-    return {
-      success: true,
-      jobId: jobResult.jobId,
-      status: jobResult.status,
-      outputData: jobResult.outputData,
-      provenance: jobResult.provenance,
-      metrics: jobResult.metrics,
-      ...(jobResult.outputData || {})
-    };
+    return formatJobResultEnvelope(jobResult);
   };
 
   // 19. Continuous/Discrete State-Space LTI Simulation & Discretization
@@ -936,29 +1129,20 @@ function registerControlsIpc() {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('run-robotics-operation requires an object payload.');
       }
+      const { defaultEngineRegistry } = require('../../core/contracts/engine_registry');
       const operation = payload.operation || 'forward_kinematics';
       const parameters =
         payload.parameters && typeof payload.parameters === 'object' && !Array.isArray(payload.parameters)
           ? payload.parameters
           : payload;
-      const adapter = getOrCreateRoboticsAdapter();
       const jobReq = new JobRequest({
         jobId: payload.jobId || `job_rob_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         domain: 'robotics',
         operation,
         parameters
       });
-      const jobResult = await adapter.execute(jobReq);
-      return {
-        success: true,
-        jobId: jobResult.jobId,
-        status: jobResult.status,
-        operation,
-        outputData: jobResult.outputData,
-        provenance: jobResult.provenance,
-        metrics: jobResult.metrics,
-        ...(jobResult.outputData || {})
-      };
+      const jobResult = await defaultEngineRegistry.dispatch(jobReq);
+      return formatJobResultEnvelope(jobResult, { operation });
     },
     {
       domain: 'controls',
@@ -995,37 +1179,66 @@ function registerControlsIpc() {
     ]
   };
 
+  const invalidControlInput = (message) => ({
+    success: false,
+    status: 'invalid-input',
+    validationLevel: 'experimental',
+    error: { code: 'INVALID_INPUT', message }
+  });
+  const isPositiveFinite = (v) => Number.isFinite(v) && v > 0;
+  const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const parseVec3 = (v) =>
+    Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(Number(x))) ? v.map(Number) : null;
+
   defineHandler(
     'omni:solve-nasa-cea-equilibrium',
     { type: 'object', optional: true },
     async (event, params = {}) => {
       const propKey = params.propellant || 'methalox';
-      const propellants = params.propellants || STANDARD_PROPELLANTS[propKey];
-      if (!propellants) {
-        return unavailableControlRoute('unknown propellant key; use methalox | hydrolox | kerolox or provide propellants');
+      let propellants;
+      if (params.propellants !== undefined) {
+        if (
+          !Array.isArray(params.propellants) ||
+          params.propellants.length === 0 ||
+          !params.propellants.every(
+            (p) => isPlainObject(p) && isPlainObject(p.formula) && isPositiveFinite(Number(p.molarMass))
+          )
+        ) {
+          return invalidControlInput(
+            'propellants must be a non-empty array of species with formula and positive molarMass.'
+          );
+        }
+        propellants = params.propellants;
+      } else {
+        propellants = STANDARD_PROPELLANTS[propKey];
+        if (!propellants) {
+          return unavailableControlRoute(
+            'unknown propellant key; use methalox | hydrolox | kerolox or provide propellants'
+          );
+        }
       }
       const pcBar = Number(params.pcBar);
       const ofRatio = Number(params.ofRatio);
-      if (!(pcBar > 0) || !(ofRatio > 0)) {
-        return {
-          success: false,
-          status: 'invalid-input',
-          validationLevel: 'experimental',
-          error: { code: 'INVALID_INPUT', message: 'pcBar and ofRatio must be positive numbers.' }
-        };
+      if (!isPositiveFinite(pcBar) || !isPositiveFinite(ofRatio)) {
+        return invalidControlInput('pcBar and ofRatio must be positive finite numbers.');
+      }
+      const eps = params.eps === undefined ? 40 : Number(params.eps);
+      if (!(Number.isFinite(eps) && eps > 1)) {
+        return invalidControlInput('eps must be a finite expansion ratio > 1.');
       }
       try {
         const result = ceaEngine.performance(propellants, {
           pcBar,
           ofRatio,
-          eps: Number(params.eps) > 0 ? Number(params.eps) : 40,
+          eps,
           mode: params.mode === 'frozen' ? 'frozen' : 'equilibrium'
         });
         return {
           success: true,
           status: 'ok',
           validationLevel: 'experimental',
-          chamberCelsius: result.chamber.Tc,
+          chamberTemperatureK: result.chamber.Tc,
+          chamberCelsius: +(result.chamber.Tc - 273.15).toFixed(2),
           Tc: result.chamber.Tc,
           Mw: result.chamber.Mw,
           gammaFrozen: result.gamma,
@@ -1059,43 +1272,105 @@ function registerControlsIpc() {
       const pcPa = Number(params.pcPa);
       const cStar = Number(params.cStar);
       const Tc = Number(params.Tc);
-      const gamma = Number(params.gamma) || 1.2;
-      if (!(pcPa > 0) || !(cStar > 0) || !(Tc > 0)) {
-        return {
-          success: false,
-          status: 'invalid-input',
-          validationLevel: 'experimental',
-          error: { code: 'INVALID_INPUT', message: 'pcPa, cStar, Tc required positive.' }
-        };
+      const gamma = params.gamma === undefined ? 1.2 : Number(params.gamma);
+      const wallTempK = params.wallTemperatureK === undefined ? 850 : Number(params.wallTemperatureK);
+      if (!isPositiveFinite(pcPa) || !isPositiveFinite(cStar) || !isPositiveFinite(Tc)) {
+        return invalidControlInput('pcPa, cStar, Tc required positive.');
       }
+      if (!(Number.isFinite(gamma) && gamma > 1) || !isPositiveFinite(wallTempK)) {
+        return invalidControlInput('gamma (> 1) and wallTemperatureK (> 0) must be finite.');
+      }
+      if (params.geometry !== undefined && !isPlainObject(params.geometry)) {
+        return invalidControlInput('geometry must be an object when supplied.');
+      }
+      const defaultGeometry = { rc: 0.2, rt: 0.06, re: 0.55, lConv: 0.25, lCyl: 0.1, lDiv: 0.8, stations: 60 };
+      const geometry = params.geometry ? { ...defaultGeometry, ...params.geometry } : defaultGeometry;
+      if (
+        !isPositiveFinite(Number(geometry.rc)) ||
+        !isPositiveFinite(Number(geometry.rt)) ||
+        !isPositiveFinite(Number(geometry.re)) ||
+        !isPositiveFinite(Number(geometry.lConv)) ||
+        !(Number.isFinite(Number(geometry.lCyl)) && Number(geometry.lCyl) >= 0) ||
+        !isPositiveFinite(Number(geometry.lDiv)) ||
+        !Number.isInteger(Number(geometry.stations)) ||
+        Number(geometry.stations) < 2 ||
+        Number(geometry.stations) > 2000
+      ) {
+        return invalidControlInput(
+          'geometry dimensions must be positive finite numbers and stations an integer in [2, 2000].'
+        );
+      }
+      const xThroat = params.xThroatM === undefined ? geometry.lCyl + geometry.lConv - 1e-9 : Number(params.xThroatM);
+      if (!Number.isFinite(xThroat) || xThroat < 0) {
+        return invalidControlInput('xThroatM must be a non-negative finite number.');
+      }
+      const defaultCoolant = {
+        mdot: 80,
+        cpPoly: (T) => 2000 + 6 * (T - 120) + 0.003 * (T - 120) ** 2,
+        TIn: 111,
+        channels: 200,
+        channelWidth: 0.0015,
+        channelHeight: 0.003,
+        mu: 4e-5,
+        k: 0.11,
+        rho: 300,
+        pIn: 300e5
+      };
+      if (params.coolant !== undefined && !isPlainObject(params.coolant)) {
+        return invalidControlInput('coolant must be an object when supplied.');
+      }
+      const coolant = params.coolant
+        ? {
+            ...defaultCoolant,
+            ...params.coolant,
+            cpPoly: typeof params.coolant.cpPoly === 'function' ? params.coolant.cpPoly : defaultCoolant.cpPoly
+          }
+        : defaultCoolant;
+
       try {
-        const geometry = params.geometry || { rc: 0.2, rt: 0.06, re: 0.55, lConv: 0.25, lCyl: 0.1, lDiv: 0.8, stations: 60 };
         const contour = rocketEngine.chamberContour(geometry);
-        const xThroat = Number(params.xThroatM) || geometry.lCyl + geometry.lConv - 1e-9;
         const bartz = rocketEngine.bartzStations(contour, {
-          pcPa, cStar, Tc,
-          Tw: Number(params.wallTemperatureK) || 850,
-          gamma, xThroat
+          pcPa,
+          cStar,
+          Tc,
+          Tw: wallTempK,
+          gamma,
+          xThroat
         });
         const cooling = rocketEngine.solveRegenerativeCooling({
-          contour, bartz,
-          wall: params.wall || { kWall: 390, tWall: 0.001 },
-          coolant: params.coolant || {
-            mdot: 80, cpPoly: (T) => 2000 + 6 * (T - 120) + 0.003 * (T - 120) ** 2,
-            TIn: 111, channels: 200, channelWidth: 0.0015, channelHeight: 0.003,
-            mu: 4e-5, k: 0.11, rho: 300, pIn: 300e5
-          }
+          contour,
+          bartz,
+          wall: isPlainObject(params.wall) ? params.wall : { kWall: 390, tWall: 0.001 },
+          coolant
         });
-        const jacket = rocketEngine.jacketLife(params.jacket || {
-          pCoolant: 300e5, rMean: 0.201, tJacket: 0.02, E: 100e9,
-          alpha: 16e-6, deltaT: 300, sigmaY: 300e6, Et: 2e9,
-          sigmaF: 640e6, bMc: -0.09, epsF: 0.35, cMc: -0.55, cycles: 5000
-        });
-        const tpa = rocketEngine.turbopump(params.tpa || {
-          pump: { mdot: 80, rho: 300, deltaP: 250e5, NPSHa: 15000, NPSHr: 8000 },
-          turbine: { mDotTurb: 12, Tin: 800, pIn: 250e5, pOut: 2e5, gamma: 1.25, Mw: 21 }
-        });
-        const peakFlux = Math.max(...bartz.map((b) => b.hg * (Tc - Number(params.wallTemperatureK || 850)))) / 1e6;
+        const jacket = rocketEngine.jacketLife(
+          isPlainObject(params.jacket)
+            ? params.jacket
+            : {
+                pCoolant: 300e5,
+                rMean: 0.201,
+                tJacket: 0.02,
+                E: 100e9,
+                alpha: 16e-6,
+                deltaT: 300,
+                sigmaY: 300e6,
+                Et: 2e9,
+                sigmaF: 640e6,
+                bMc: -0.09,
+                epsF: 0.35,
+                cMc: -0.55,
+                cycles: 5000
+              }
+        );
+        const tpa = rocketEngine.turbopump(
+          isPlainObject(params.tpa)
+            ? params.tpa
+            : {
+                pump: { mdot: 80, rho: 300, deltaP: 250e5, NPSHa: 15000, NPSHr: 8000 },
+                turbine: { mDotTurb: 12, Tin: 800, pIn: 250e5, pOut: 2e5, gamma: 1.25, Mw: 21 }
+              }
+        );
+        const peakFlux = Math.max(...bartz.map((b) => b.hg * (Tc - wallTempK))) / 1e6;
         return {
           success: true,
           status: 'ok',
@@ -1129,25 +1404,56 @@ function registerControlsIpc() {
     async (event, params = {}) => {
       const heating = params.heating;
       if (!Array.isArray(heating) || heating.length < 2) {
-        return {
-          success: false,
-          status: 'invalid-input',
-          validationLevel: 'experimental',
-          error: { code: 'INVALID_INPUT', message: 'heating array [{t, q0, qRad?, h0?}...] required (IPC cannot pass closures).' }
-        };
+        return invalidControlInput('heating array [{t, q0, qRad?, h0?}...] required (IPC cannot pass closures).');
+      }
+      const pts = [];
+      for (const p of heating) {
+        if (!isPlainObject(p)) {
+          return invalidControlInput('each heating entry must be an object.');
+        }
+        const t = Number(p.t);
+        const q0 = p.q0 === undefined ? 0 : Number(p.q0);
+        const qRad = p.qRad === undefined ? 0 : Number(p.qRad);
+        const h0 = p.h0 === undefined ? 8e6 : Number(p.h0);
+        if (
+          !Number.isFinite(t) ||
+          !(Number.isFinite(q0) && q0 >= 0) ||
+          !(Number.isFinite(qRad) && qRad >= 0) ||
+          !isPositiveFinite(h0)
+        ) {
+          return invalidControlInput('heating entries require finite t, non-negative q0/qRad, and positive h0.');
+        }
+        pts.push({ t, q0, qRad, h0 });
+      }
+      pts.sort((a, b) => a.t - b.t);
+      const t0 = pts[0].t,
+        tN = pts[pts.length - 1].t;
+      if (!(tN > t0 && tN > 0)) {
+        return invalidControlInput('heating timeline must span a positive tEnd > t0.');
+      }
+      const thickness = params.thicknessM === undefined ? 0.05 : Number(params.thicknessM);
+      const nx = params.nodes === undefined ? 41 : Number(params.nodes);
+      const bondlineLimit = params.bondlineLimitK === undefined ? 523.15 : Number(params.bondlineLimitK);
+      if (
+        !isPositiveFinite(thickness) ||
+        !Number.isInteger(nx) ||
+        nx < 3 ||
+        nx > 500 ||
+        !isPositiveFinite(bondlineLimit)
+      ) {
+        return invalidControlInput(
+          'thicknessM and bondlineLimitK must be positive; nodes must be an integer in [3, 500].'
+        );
       }
       try {
-        // piecewise-linear interpolation over the supplied heating timeline
-        const pts = heating
-          .map((p) => ({ t: Number(p.t), q0: Number(p.q0) || 0, qRad: Number(p.qRad) || 0, h0: Number(p.h0) || 8e6 }))
-          .sort((a, b) => a.t - b.t);
-        const t0 = pts[0].t, tN = pts[pts.length - 1].t;
+        // Piecewise-linear interpolation over the supplied heating timeline
         const evalAt = (t) => {
           if (t <= t0) return pts[0];
           if (t >= tN) return pts[pts.length - 1];
           let i = 0;
           while (i < pts.length - 2 && pts[i + 1].t < t) i++;
-          const a = pts[i], b = pts[i + 1];
+          const a = pts[i],
+            b = pts[i + 1];
           const w = (t - a.t) / Math.max(b.t - a.t, 1e-9);
           return {
             t,
@@ -1158,10 +1464,10 @@ function registerControlsIpc() {
         };
         const result = tpsEngine.solveAblation(evalAt, {
           tEnd: tN,
-          thickness: Number(params.thicknessM) || 0.05,
-          nx: Number(params.nodes) || 41,
-          material: params.material || undefined,
-          bondlineLimit: Number(params.bondlineLimitK) || 523.15
+          thickness,
+          nx,
+          material: isPlainObject(params.material) ? params.material : undefined,
+          bondlineLimit
         });
         return {
           success: true,
@@ -1192,25 +1498,48 @@ function registerControlsIpc() {
     'omni:solve-gfold-landing',
     { type: 'object', optional: true },
     async (event, params = {}) => {
-      if (!Array.isArray(params.r0) || !Array.isArray(params.v0)) {
-        return {
-          success: false,
-          status: 'invalid-input',
-          validationLevel: 'experimental',
-          error: { code: 'INVALID_INPUT', message: 'r0 and v0 3-vectors required.' }
-        };
+      const r0 = parseVec3(params.r0);
+      const v0 = parseVec3(params.v0);
+      if (!r0 || !v0) {
+        return invalidControlInput('r0 and v0 finite 3-vectors required.');
+      }
+      const g = params.g === undefined ? [0, 0, 9.80665] : parseVec3(params.g);
+      if (!g) {
+        return invalidControlInput('g must be a finite 3-vector when supplied.');
+      }
+      const mass = params.mass === undefined ? 25000 : Number(params.mass);
+      const rho1 = params.thrustMaxN === undefined ? 5e5 : Number(params.thrustMaxN);
+      const glideSlopeTan = params.glideSlopeTan === undefined ? 0.5 : Number(params.glideSlopeTan);
+      const tf = params.tf === undefined ? 30 : Number(params.tf);
+      const N = params.knots === undefined ? 16 : Number(params.knots);
+      const outerIters = params.outerIters === undefined ? 260 : Number(params.outerIters);
+      if (
+        !isPositiveFinite(mass) ||
+        !isPositiveFinite(rho1) ||
+        !isPositiveFinite(glideSlopeTan) ||
+        !isPositiveFinite(tf) ||
+        !Number.isInteger(N) ||
+        N < 2 ||
+        N > 256 ||
+        !Number.isInteger(outerIters) ||
+        outerIters < 1 ||
+        outerIters > 2000
+      ) {
+        return invalidControlInput(
+          'mass, thrustMaxN, glideSlopeTan, tf must be positive finite; knots in [2, 256]; outerIters in [1, 2000].'
+        );
       }
       try {
         const result = gncEngine.gfoldLand({
-          r0: params.r0.map(Number),
-          v0: params.v0.map(Number),
-          g: Array.isArray(params.g) ? params.g.map(Number) : [0, 0, 9.80665],
-          mass: Number(params.mass) || 25000,
-          rho1: Number(params.thrustMaxN) || 5e5,
-          glideSlopeTan: Number(params.glideSlopeTan) || 0.5,
-          tf: Number(params.tf) || 30,
-          N: Number(params.knots) || 16,
-          outerIters: Number(params.outerIters) || 260
+          r0,
+          v0,
+          g,
+          mass,
+          rho1,
+          glideSlopeTan,
+          tf,
+          N,
+          outerIters
         });
         return {
           success: true,
@@ -1242,22 +1571,33 @@ function registerControlsIpc() {
     'omni:propagate-orbital-trajectory',
     { type: 'object', optional: true },
     async (event, params = {}) => {
-      if (!Array.isArray(params.r0) || !Array.isArray(params.v0)) {
-        return {
-          success: false,
-          status: 'invalid-input',
-          validationLevel: 'experimental',
-          error: { code: 'INVALID_INPUT', message: 'r0 and v0 3-vectors required.' }
-        };
+      const r0 = parseVec3(params.r0);
+      const v0 = parseVec3(params.v0);
+      if (!r0 || !v0) {
+        return invalidControlInput('r0 and v0 finite 3-vectors required.');
+      }
+      const tEnd = params.tEnd === undefined ? 5400 : Number(params.tEnd);
+      const dt = params.dt === undefined ? 2 : Number(params.dt);
+      const recordEvery = params.recordEvery === undefined ? 10 : Number(params.recordEvery);
+      if (
+        !isPositiveFinite(tEnd) ||
+        !isPositiveFinite(dt) ||
+        !Number.isInteger(recordEvery) ||
+        recordEvery < 1 ||
+        tEnd / dt > 5e5
+      ) {
+        return invalidControlInput(
+          'tEnd and dt must be positive finite with tEnd/dt <= 5e5; recordEvery must be a positive integer.'
+        );
       }
       try {
         const result = gncEngine.propagate({
-          r0: params.r0.map(Number),
-          v0: params.v0.map(Number),
-          tEnd: Number(params.tEnd) || 5400,
-          dt: Number(params.dt) || 2,
-          models: params.models || {},
-          recordEvery: Number(params.recordEvery) || 10
+          r0,
+          v0,
+          tEnd,
+          dt,
+          models: isPlainObject(params.models) ? params.models : {},
+          recordEvery
         });
         return {
           success: true,
@@ -1279,6 +1619,182 @@ function registerControlsIpc() {
     {
       domain: 'controls',
       description: 'Cowell propagator: J2-J6 zonal geopotential, drag, SRP, third bodies; RK4'
+    }
+  );
+
+  const {
+    SpaceshipMissionEngine,
+    SPACECRAFT_MATERIALS,
+    PROPELLANT_CATALOG,
+    LAUNCH_SITES,
+    VEHICLE_PRESETS
+  } = require('../../core/aerospace/spaceship_mission_engine');
+  const spaceshipEngine = new SpaceshipMissionEngine();
+
+  const validateSpaceshipInputs = (params) => {
+    for (const propKey of ['stage1Propellant', 'stage2Propellant', 'smPropellant']) {
+      if (params[propKey] !== undefined && !PROPELLANT_CATALOG[params[propKey]]) {
+        return `${propKey} must be one of: ${Object.keys(PROPELLANT_CATALOG).join(', ')}.`;
+      }
+    }
+    if (params.tpsMaterial !== undefined && !SPACECRAFT_MATERIALS[params.tpsMaterial]?.ablation) {
+      return 'tpsMaterial must be pica_x or avcoat.';
+    }
+    if (params.hullMaterial !== undefined && !SPACECRAFT_MATERIALS[params.hullMaterial]) {
+      return `hullMaterial must be one of: ${Object.keys(SPACECRAFT_MATERIALS).join(', ')}.`;
+    }
+    if (params.presetId !== undefined && !VEHICLE_PRESETS[params.presetId]) {
+      return `presetId must be one of: ${Object.keys(VEHICLE_PRESETS).join(', ')}.`;
+    }
+    for (const posKey of [
+      'chamberPressureBar',
+      'chamberPressureBarS2',
+      'chamberPressureBarSM',
+      'expansionRatioS1',
+      'expansionRatioS2',
+      'expansionRatioSM',
+      'stage1ThrustN',
+      'stage2ThrustN',
+      'smThrustN',
+      'stage1PropellantMassKg',
+      'stage2PropellantMassKg',
+      'smPropellantMassKg',
+      'vehicleDiameterM',
+      'tankWallThicknessMm',
+      'tpsThicknessMm',
+      'crewCount',
+      'missionDurationDays',
+      'payloadMassKg'
+    ]) {
+      if (params[posKey] !== undefined && !isPositiveFinite(Number(params[posKey]))) {
+        return `${posKey} must be a positive finite number.`;
+      }
+    }
+    return null;
+  };
+
+  defineHandler(
+    'omni:design-spaceship-vehicle',
+    { type: 'object', optional: true },
+    async (event, params = {}) => {
+      if (!isPlainObject(params) || Object.keys(params).length === 0) {
+        return invalidControlInput(
+          'design-spaceship-vehicle requires explicit presetId or propulsion/structural design parameters.'
+        );
+      }
+      const errMsg = validateSpaceshipInputs(params);
+      if (errMsg) return invalidControlInput(errMsg);
+      try {
+        const design = spaceshipEngine.designSpaceshipVehicle(params);
+        return {
+          success: true,
+          status: 'ok',
+          validationLevel: 'experimental',
+          catalogs: {
+            materials: SPACECRAFT_MATERIALS,
+            propellants: PROPELLANT_CATALOG,
+            launchSites: LAUNCH_SITES,
+            presets: VEHICLE_PRESETS
+          },
+          design
+        };
+      } catch (error) {
+        return invalidControlInput(error.message);
+      }
+    },
+    {
+      domain: 'aerospace',
+      description: 'Parametric NASA-class multi-stage spacecraft design, materials, CEA propulsion, tanks, ECLSS, and TPS'
+    }
+  );
+
+  defineHandler(
+    'omni:simulate-earth-to-moon-mission',
+    { type: 'object', optional: true },
+    async (event, params = {}) => {
+      if (!isPlainObject(params) || Object.keys(params).length === 0) {
+        return invalidControlInput(
+          'simulate-earth-to-moon-mission requires explicit mission, launch site, wind, or vehicle parameters.'
+        );
+      }
+      const designErr = validateSpaceshipInputs(params);
+      if (designErr) return invalidControlInput(designErr);
+      if (params.launchSiteId !== undefined && !LAUNCH_SITES[params.launchSiteId]) {
+        return invalidControlInput(`launchSiteId must be one of: ${Object.keys(LAUNCH_SITES).join(', ')}.`);
+      }
+      if (
+        params.launchLatDeg !== undefined &&
+        (!Number.isFinite(Number(params.launchLatDeg)) || Math.abs(Number(params.launchLatDeg)) > 90)
+      ) {
+        return invalidControlInput('launchLatDeg must be within [-90, 90] degrees.');
+      }
+      if (params.launchAzimuthDeg !== undefined && !Number.isFinite(Number(params.launchAzimuthDeg))) {
+        return invalidControlInput('launchAzimuthDeg must be finite.');
+      }
+      for (const nonNegKey of ['windSpeedMps', 'jetStreamSpeedMps']) {
+        if (
+          params[nonNegKey] !== undefined &&
+          (!Number.isFinite(Number(params[nonNegKey])) || Number(params[nonNegKey]) < 0)
+        ) {
+          return invalidControlInput(`${nonNegKey} must be a non-negative finite speed.`);
+        }
+      }
+      if (
+        params.targetOrbitKm !== undefined &&
+        (!Number.isFinite(Number(params.targetOrbitKm)) || Number(params.targetOrbitKm) <= 80)
+      ) {
+        return invalidControlInput('targetOrbitKm must be > 80 km.');
+      }
+      if (params.enableEarthRotation !== undefined && typeof params.enableEarthRotation !== 'boolean') {
+        return invalidControlInput('enableEarthRotation must be a boolean.');
+      }
+      if (params.enableMoonGravity !== undefined && typeof params.enableMoonGravity !== 'boolean') {
+        return invalidControlInput('enableMoonGravity must be a boolean.');
+      }
+      try {
+        const simResult = spaceshipEngine.simulateEarthToMoonMission(params);
+        return {
+          success: true,
+          status: 'ok',
+          ...simResult,
+          validationLevel: 'experimental'
+        };
+      } catch (error) {
+        return {
+          success: false,
+          status: 'numerical-failure',
+          validationLevel: 'experimental',
+          error: { code: 'NUMERICAL_FAILURE', message: error.message }
+        };
+      }
+    },
+    {
+      domain: 'aerospace',
+      description: 'Coupled 3D ECI Earth-to-Moon launch/cislunar simulation: Earth rotation, wind shear, staging, and Moon 3-body gravity'
+    }
+  );
+
+  defineHandler(
+    'omni:solve-antigravity-propulsion',
+    {
+      type: 'object',
+      properties: {
+        coilRadiusM: { type: 'number' },
+        coilTurns: { type: 'number' },
+        coilCurrentA: { type: 'number' },
+        payloadMassKg: { type: 'number' },
+        levitationGapM: { type: 'number' },
+        efficiency: { type: 'number' },
+        ambientDensityKgM3: { type: 'number' },
+        gravityMS2: { type: 'number' }
+      },
+      additionalProperties: false,
+      optional: true
+    },
+    async (event, params = {}) => solveAntigravityPropulsion(params),
+    {
+      domain: 'aerospace',
+      description: 'Experimental synthetic antigravity propulsion estimate — unvalidated, no flight authority claim'
     }
   );
 }

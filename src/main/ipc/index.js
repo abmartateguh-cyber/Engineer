@@ -1,14 +1,8 @@
 /**
  * OmniEng IPC Registration Hub
  *
- * Aggregates domain routers under shared wrapper checks and per-route validation:
- * - CAD Router (22 channels)
- * - CAE Router (22 channels)
- * - EDA Router (17 channels)
- * - Optics Router (13 channels)
- * - Plant Router (15 channels)
- * - Controls Router (13 channels)
- * - System Router (29 channels)
+ * Aggregates all 8 domain routers (CAD, CAE, EDA, Optics, Plant, Controls, System, HPC)
+ * under shared wrapper checks (`defineHandler`) and per-route validation.
  * Handler registration does not establish complete schema coverage or release readiness.
  */
 

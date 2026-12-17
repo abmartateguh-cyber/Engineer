@@ -11,7 +11,7 @@
 
 'use strict';
 
-const { app, BrowserWindow, screen } = require('electron');
+const { app, BrowserWindow, screen, session } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -165,7 +165,7 @@ function createWindow() {
     minWidth: bounds.minWidth,
     minHeight: bounds.minHeight,
     title: 'OmniEng — Experimental Engineering Workbench',
-    backgroundColor: '#090d16',
+    backgroundColor: '#f1f5f9',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -177,14 +177,34 @@ function createWindow() {
     }
   });
 
+  // Notify the renderer of native fullscreen transitions (including Esc /
+  // OS-driven exits that bypass the toggle IPC) so fullscreen UI state and
+  // document.fullscreenElement stay in sync.
+  win.on('enter-full-screen', () => {
+    try {
+      if (win.isDestroyed()) return;
+      win.webContents.send('omni:window-fullscreen-changed', { isFullScreen: true });
+    } catch (_) {}
+  });
+  win.on('leave-full-screen', () => {
+    try {
+      if (win.isDestroyed()) return;
+      win.webContents.send('omni:window-fullscreen-changed', { isFullScreen: false });
+    } catch (_) {}
+  });
+
   // Strict Navigation & Window Opening Security Guards (CWE-200 / CWE-94)
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url || !url.startsWith('file://')) {
+    if (!url) {
       return { action: 'deny' };
     }
     let requestedPath;
     try {
-      requestedPath = decodeURIComponent(new URL(url).pathname);
+      const parsedUrl = new URL(url);
+      if (parsedUrl.protocol !== 'file:' || parsedUrl.host !== '' || parsedUrl.search !== '') {
+        return { action: 'deny' };
+      }
+      requestedPath = decodeURIComponent(parsedUrl.pathname);
     } catch {
       return { action: 'deny' };
     }
@@ -208,7 +228,21 @@ function createWindow() {
     };
   });
   win.webContents.on('will-navigate', (event, navigationUrl) => {
-    if (!navigationUrl.startsWith('file://')) {
+    try {
+      const parsed = new URL(navigationUrl);
+      if (parsed.protocol !== 'file:' || parsed.host !== '' || parsed.search !== '') {
+        event.preventDefault();
+        return;
+      }
+      let navPath = decodeURIComponent(parsed.pathname);
+      if (process.platform === 'win32' && /^\/[A-Za-z]:/.test(navPath)) {
+        navPath = navPath.slice(1);
+      }
+      const allowedEntry = path.normalize(path.join(__dirname, 'src', 'index.html'));
+      if (path.normalize(navPath) !== allowedEntry) {
+        event.preventDefault();
+      }
+    } catch {
       event.preventDefault();
     }
   });
@@ -227,6 +261,15 @@ if (process.argv.includes('--disable-gpu') || process.env.OMNIENG_DISABLE_GPU ==
 }
 
 app.whenReady().then(() => {
+  if (session && session.defaultSession) {
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) =>
+      callback(permission === 'fullscreen')
+    );
+    if (typeof session.defaultSession.setPermissionCheckHandler === 'function') {
+      session.defaultSession.setPermissionCheckHandler((_webContents, permission) => permission === 'fullscreen');
+    }
+  }
+
   // Enterprise Headless CLI Mode Handling
   if (process.argv.includes('--version') || process.argv.includes('-v')) {
     const pkg = require('./package.json');
@@ -274,10 +317,32 @@ Options:
     hsmProvider
   });
 
+  if (process.argv.includes('--capture-lng-ccpp-33mw')) {
+    return require('./scripts/capture_lng_ccpp_33mw_showcase').runShowcaseCapture({ app, BrowserWindow });
+  }
+
   const win = createWindow();
 
-  win.webContents.on('console-message', (e, level, msg, line, src) => {
-    console.log(`[Renderer Console lvl=${level}] ${msg} (${src}:${line})`);
+  const parseConsoleDetails = (details, legacyArgs) => {
+    if (details && typeof details === 'object' && details.message !== undefined) {
+      return {
+        level: details.level,
+        message: String(details.message ?? ''),
+        line: details.lineNumber ?? 0,
+        sourceId: String(details.sourceId ?? '')
+      };
+    }
+    return {
+      level: legacyArgs[0],
+      message: String(legacyArgs[1] ?? ''),
+      line: legacyArgs[2] ?? 0,
+      sourceId: String(legacyArgs[3] ?? '')
+    };
+  };
+
+  win.webContents.on('console-message', (details, ...legacyArgs) => {
+    const { level, message, line, sourceId } = parseConsoleDetails(details, legacyArgs);
+    console.log(`[Renderer Console lvl=${level}] ${message} (${sourceId}:${line})`);
   });
 
   if (process.argv.includes('--test-ui')) {
@@ -289,12 +354,17 @@ Options:
       finished = true;
       clearTimeout(timeout);
       (exitCode === 0 ? console.log : console.error)(message);
-      app.exit(exitCode);
+      process.exitCode = exitCode;
+      setTimeout(() => {
+        app.exit(exitCode);
+      }, 20);
     };
 
-    win.webContents.on('console-message', (event, level, message, line, source) => {
-      if (level >= 3 && !message.includes('favicon')) {
-        rendererErrors.push({ message, line, source });
+    win.webContents.on('console-message', (details, ...legacyArgs) => {
+      const { level, message, line, sourceId } = parseConsoleDetails(details, legacyArgs);
+      const isError = level === 'error' || (typeof level === 'number' && level >= 3);
+      if (isError && !message.includes('favicon')) {
+        rendererErrors.push({ message, line, source: sourceId });
       }
     });
     win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -462,7 +532,17 @@ Options:
       // Switch to 50mm Lens Cutaway
       await win.webContents.executeJavaScript(`
         (() => {
-          const btn = document.getElementById('subtab-lens');
+          // #subtab-lens is rendered only by renderConsumerInspector (app.js),
+          // which runs when switchStudio('consumer') fires. That function is
+          // an app.js closure (not on window) and this capture block has no
+          // studio switch of its own, so drive it via its bound studio
+          // button; rendering is synchronous, so the re-query sees the
+          // button in the same tick. Guarded either way: no click if absent.
+          let btn = document.getElementById('subtab-lens');
+          if (!btn) {
+            document.querySelector('.studio-btn[data-studio="consumer"]')?.click();
+            btn = document.getElementById('subtab-lens');
+          }
           if (btn) btn.click();
           if (window.viewport3D) {
             window.viewport3D.target.set(0, 0, 10);
@@ -529,7 +609,7 @@ Options:
       console.log('[OmniEng Capture] Setting exploded view 65%...');
       await win.webContents.executeJavaScript(`
         (() => {
-          const slider = document.getElementById('lens-explode-slider');
+          const slider = document.getElementById('slider-lens-explode');
           if (slider) {
             slider.value = 65;
             slider.dispatchEvent(new Event('input'));
@@ -550,14 +630,14 @@ Options:
       console.log('[OmniEng Capture] Setting f/16 aperture...');
       await win.webContents.executeJavaScript(`
         (() => {
-          const slider = document.getElementById('lens-explode-slider');
+          const slider = document.getElementById('slider-lens-explode');
           if (slider) {
             slider.value = 0;
             slider.dispatchEvent(new Event('input'));
           }
-          const sel = document.getElementById('lens-fstop');
+          const sel = document.getElementById('select-lens-fstop');
           if (sel) {
-            sel.value = '16';
+            sel.value = '16.0';
             sel.dispatchEvent(new Event('change'));
           }
           if (window.viewport3D) {
@@ -652,5 +732,5 @@ Options:
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' || process.argv.includes('--test-ui')) app.quit();
 });

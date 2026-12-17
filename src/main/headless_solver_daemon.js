@@ -253,8 +253,8 @@ class HeadlessSolverDaemon {
         let outputPath = null;
 
         for (const arg of args) {
-          if (arg.startsWith('--input=')) inputPath = arg.split('=')[1];
-          if (arg.startsWith('--out=')) outputPath = arg.split('=')[1];
+          if (arg.startsWith('--input=')) inputPath = arg.slice('--input='.length);
+          if (arg.startsWith('--out=')) outputPath = arg.slice('--out='.length);
         }
 
         if (!inputPath) {
@@ -274,6 +274,7 @@ class HeadlessSolverDaemon {
           console.log(outJson);
         }
         process.exitCode = 0;
+        return;
       } catch (err) {
         console.error(`[OmniEng Experimental Dispatcher Error] ${err.message}`);
         process.exitCode = 1;

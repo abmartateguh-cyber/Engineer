@@ -22,8 +22,20 @@ const { EngineeringBOMManager } = require('../../core/pdm/engineering_bom_manage
 const { StandardPartsLibrary } = require('../../core/cad/standard_parts_library');
 const { defaultGeometryKernel } = require('../../core/cad/kernel_adapter');
 const { Vector3 } = require('../../core/math/linear_algebra');
+// three is loaded lazily via ESM import inside generateRocketEngineMesh:
+// require('three') is deprecated by three>=0.186 and warned on every boot.
+let cachedThree = null;
+async function loadThreeForRocketMesh() {
+  if (!cachedThree) {
+    const mod = await import('three');
+    cachedThree = mod && mod.default ? mod.default : mod;
+  }
+  return cachedThree;
+}
+const { RocketCadGenerator } = require('../../core/cad/rocket_cad_generator');
+const { serializeRocketThreeGroup } = require('../../core/cad/rocket_mesh_transfer');
 const { SlvsSolver } = require('../../core/cad/slvs_solver');
-const { getOpenCascadeKernel, TopoSolid } = require('../../core/cad/opencascade_kernel');
+const { getOpenCascadeKernel, TopoSolid, csgSolidToTriangles } = require('../../core/cad/opencascade_kernel');
 const {
   CAD_EXTRUDE_PROFILE_SCHEMA,
   CAD_REVOLVE_PROFILE_SCHEMA,
@@ -381,7 +393,21 @@ function runSolveSlvsConstraints(params) {
   };
 }
 
+const MAX_OCC_SOLID_REGISTRY = 256;
 const occSolidRegistry = new Map();
+
+function registerOccSolid(solid) {
+  if (!solid || !solid.id) return;
+  if (occSolidRegistry.has(solid.id)) {
+    occSolidRegistry.delete(solid.id);
+  } else if (occSolidRegistry.size >= MAX_OCC_SOLID_REGISTRY) {
+    const oldestKey = occSolidRegistry.keys().next().value;
+    if (oldestKey !== undefined) {
+      occSolidRegistry.delete(oldestKey);
+    }
+  }
+  occSolidRegistry.set(solid.id, solid);
+}
 
 function resolveSolid(kernel, descriptor) {
   if (!descriptor) return null;
@@ -395,32 +421,45 @@ function resolveSolid(kernel, descriptor) {
   }
   const type = String(descriptor.type || descriptor.operation || '').toLowerCase();
   const p = descriptor.params || descriptor;
+  const center =
+    p.center ?? p.origin ?? p.position ?? descriptor.center ?? descriptor.origin ?? descriptor.position ?? null;
   if (type === 'box') {
     const dx = p.dx ?? p.width ?? p.x ?? 10;
     const dy = p.dy ?? p.height ?? p.y ?? 10;
     const dz = p.dz ?? p.depth ?? p.z ?? 10;
-    return kernel.makeBox(Number(dx), Number(dy), Number(dz));
+    return kernel.makeBox(Number(dx), Number(dy), Number(dz), center);
   }
   if (type === 'cylinder') {
     const radius = p.radius ?? p.r ?? 5;
     const height = p.height ?? p.h ?? 10;
-    return kernel.makeCylinder(Number(radius), Number(height));
+    return kernel.makeCylinder(Number(radius), Number(height), center);
   }
   if (type === 'sphere') {
     const radius = p.radius ?? p.r ?? 5;
-    return kernel.makeSphere(Number(radius));
+    return kernel.makeSphere(Number(radius), center);
   }
   if (type === 'cone') {
     const r1 = p.r1 ?? p.radius1 ?? p.radius ?? 5;
     const r2 = p.r2 ?? p.radius2 ?? 0;
     const height = p.height ?? p.h ?? 10;
-    return kernel.makeCone(Number(r1), Number(r2), Number(height));
+    return kernel.makeCone(Number(r1), Number(r2), Number(height), center);
   }
   if (Array.isArray(descriptor.faces)) {
     const s = new TopoSolid(descriptor.faces);
     s.shells = descriptor.shells ?? 1;
     s.genus = descriptor.genus ?? 0;
     s.properties = descriptor.properties || {};
+    if (descriptor.mesh) s.mesh = descriptor.mesh;
+    return s;
+  }
+  if (descriptor.mesh || descriptor.boundingBox) {
+    const s = new TopoSolid([]);
+    s.properties = {
+      type: descriptor.type || 'MeshSolid',
+      mesh: descriptor.mesh,
+      boundingBox: descriptor.boundingBox
+    };
+    if (descriptor.mesh) s.mesh = descriptor.mesh;
     return s;
   }
   throw new Error(`Cannot resolve solid operand: ${JSON.stringify(descriptor)}`);
@@ -431,6 +470,7 @@ function runOccBrepOperation(params) {
   const kernel = getOpenCascadeKernel();
   const op = String(params.operation || '').toLowerCase();
   const p = params.params || {};
+  const center = p.center ?? p.origin ?? p.position ?? params.center ?? params.origin ?? params.position ?? null;
 
   let resultSolid;
   let opName = params.operation;
@@ -445,7 +485,7 @@ function runOccBrepOperation(params) {
       if (dx === undefined || dy === undefined || dz === undefined) {
         throw new TypeError('Box operation requires dx, dy, and dz dimensions.');
       }
-      resultSolid = kernel.makeBox(Number(dx), Number(dy), Number(dz));
+      resultSolid = kernel.makeBox(Number(dx), Number(dy), Number(dz), center);
       break;
     }
     case 'makecylinder':
@@ -456,7 +496,7 @@ function runOccBrepOperation(params) {
       if (radius === undefined || height === undefined) {
         throw new TypeError('Cylinder operation requires radius and height.');
       }
-      resultSolid = kernel.makeCylinder(Number(radius), Number(height));
+      resultSolid = kernel.makeCylinder(Number(radius), Number(height), center);
       break;
     }
     case 'makesphere':
@@ -466,7 +506,7 @@ function runOccBrepOperation(params) {
       if (radius === undefined) {
         throw new TypeError('Sphere operation requires radius.');
       }
-      resultSolid = kernel.makeSphere(Number(radius));
+      resultSolid = kernel.makeSphere(Number(radius), center);
       break;
     }
     case 'makecone':
@@ -478,7 +518,7 @@ function runOccBrepOperation(params) {
       if (r1 === undefined || height === undefined) {
         throw new TypeError('Cone operation requires r1 and height.');
       }
-      resultSolid = kernel.makeCone(Number(r1), Number(r2), Number(height));
+      resultSolid = kernel.makeCone(Number(r1), Number(r2), Number(height), center);
       break;
     }
     case 'booleancut':
@@ -541,9 +581,14 @@ function runOccBrepOperation(params) {
       const solid = resolveSolid(kernel, params.solid ?? params.solidA ?? p.solid);
       if (!solid) throw new TypeError('shapeFix requires a solid.');
       const fixReport = kernel.shapeFix(solid);
+      const wasmLoaded = Boolean(kernel.wasmLoaded);
+      const kernelEmulation = kernel.kernelEmulation !== undefined ? Boolean(kernel.kernelEmulation) : !wasmLoaded;
       return {
         success: true,
         operation: 'shapeFix',
+        kernelMode: kernel.kernelMode,
+        wasmLoaded,
+        kernelEmulation,
         ...fixReport
       };
     }
@@ -551,14 +596,23 @@ function runOccBrepOperation(params) {
       throw new Error(`Unsupported OCC B-Rep operation: '${params.operation}'`);
   }
 
-  occSolidRegistry.set(resultSolid.id, resultSolid);
+  registerOccSolid(resultSolid);
 
   const ep = resultSolid.verifyEulerPoincare();
   const stats = resultSolid.getTopologyStats();
+  const mesh = resultSolid.mesh || resultSolid.properties?.mesh || null;
+  const triangles = resultSolid._csgSolid ? csgSolidToTriangles(resultSolid._csgSolid) : [];
+  const wasmLoaded = Boolean(kernel.wasmLoaded);
+  const kernelEmulation = kernel.kernelEmulation !== undefined ? Boolean(kernel.kernelEmulation) : !wasmLoaded;
 
   return {
     success: true,
     operation: opName,
+    kernelMode: kernel.kernelMode,
+    wasmLoaded,
+    kernelEmulation,
+    mesh,
+    triangles,
     solid: {
       id: resultSolid.id,
       type: resultSolid.properties?.type || 'Solid',
@@ -569,6 +623,7 @@ function runOccBrepOperation(params) {
       verticesCount: stats.V,
       shells: resultSolid.shells,
       genus: resultSolid.genus,
+      mesh,
       properties: resultSolid.properties
     },
     eulerPoincare: {
@@ -590,6 +645,42 @@ function runCadExportOBJ(params) {
   validateSchema(params, CAD_EXPORT_OBJ_SCHEMA);
   const body = BRepPrimitives.createBox(params.width, params.height, params.depth);
   return body.toOBJ();
+}
+
+async function generateRocketEngineMesh(params = {}) {
+  const THREE = await loadThreeForRocketMesh();
+  const generator = new RocketCadGenerator();
+  const built = generator.buildThreeGroup(THREE, {
+    propellant: params.propellant || 'methalox',
+    pcBar: params.pcBar ?? 120,
+    thrustN: params.thrustN ?? 750000,
+    ofRatio: params.ofRatio,
+    expansionRatio: params.expansionRatio ?? 40
+  });
+  const serialized = serializeRocketThreeGroup(built.group);
+  return {
+    success: true,
+    generator: 'rocket_cad_generator',
+    tree: serialized.tree,
+    byteCount: serialized.byteCount,
+    nodeCount: serialized.nodeCount,
+    partsList: built.partsList,
+    totalPartsCount: built.totalPartsCount,
+    totalDryMassKg: built.totalDryMassKg,
+    telemetry: built.telemetry,
+    provenance: built.assembly.provenance,
+    assemblySummary: {
+      sizing: {
+        reM: built.assembly.sizing.reM,
+        thermo: {
+          exitMach: built.assembly.sizing.thermo.exitMach,
+          exitTemperatureK: built.assembly.sizing.thermo.exitTemperatureK
+        }
+      },
+      contourExit: built.assembly.contourData.exit,
+      totalLengthM: built.assembly.totalLengthM
+    }
+  };
 }
 
 function runCadExportSTEP(params) {
@@ -831,14 +922,22 @@ function registerCadIpc(deps = {}) {
       const targetEdge = solid.edges[0];
       if (type === 'chamfer') {
         const res = EdgeBlender.applyChamfer(solid, targetEdge, distance);
-        return { success: true, type: 'chamfer', bevelArea: res.bevelArea, solidVolume: solid.computeVolume() };
+        return {
+          success: true,
+          type: 'chamfer',
+          bevelArea: res.bevelArea,
+          solidVolume: res.solid.computeVolume(),
+          triangles: res.solid.toTriangles()
+        };
       } else {
         const res = EdgeBlender.applyFillet(solid, targetEdge, radius);
         return {
           success: true,
           type: 'fillet',
           blendFacesCount: res.blendFacesCount,
-          filletSurfaceArea: res.filletSurfaceArea
+          filletSurfaceArea: res.filletSurfaceArea,
+          solidVolume: res.solid.computeVolume(),
+          triangles: res.solid.toTriangles()
         };
       }
     },
@@ -1089,8 +1188,8 @@ function registerCadIpc(deps = {}) {
         const boltParams = {
           shankDiameterMm,
           shankLengthMm: Number(params.shankLengthMm) || 30.0,
-          headAcrossFlatsMm: Number(params.headAcrossFlatsMm) || (shankDiameterMm * 1.6),
-          headHeightMm: Number(params.headHeightMm) || (shankDiameterMm * 0.7),
+          headAcrossFlatsMm: Number(params.headAcrossFlatsMm) || shankDiameterMm * 1.6,
+          headHeightMm: Number(params.headHeightMm) || shankDiameterMm * 0.7,
           ...params
         };
         return StandardPartsLibrary.generateHexBolt(boltParams);
@@ -1099,8 +1198,7 @@ function registerCadIpc(deps = {}) {
     },
     {
       domain: 'cad',
-      description:
-        'Standard fasteners generator for caller-supplied dimensions or availability status'
+      description: 'Standard fasteners generator for caller-supplied dimensions or availability status'
     }
   );
 
@@ -1324,6 +1422,35 @@ function registerCadIpc(deps = {}) {
     }
   );
 
+  // 22.5. Physics-generated rocket viewport geometry. The transfer includes
+  // only the bounded Three.js hierarchy and the metadata consumed by the UI.
+  // `omni:build-rocket-cad` is the FIP-09 name for the same bounded payload;
+  // both channels share one schema and one implementation so the two names
+  // can never diverge in physics or transfer bounds.
+  const CAD_ROCKET_ENGINE_MESH_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      propellant: { type: 'string', enum: ['methalox', 'kerolox', 'hydrolox'] },
+      pcBar: { type: 'number', min: 10, max: 300 },
+      thrustN: { type: 'number', min: 10000, max: 50000000 },
+      ofRatio: { type: 'number', min: 0.5, max: 10 },
+      expansionRatio: { type: 'number', min: 1.01, max: 200 }
+    }
+  };
+  defineHandler(
+    'omni:generate-rocket-engine-mesh',
+    CAD_ROCKET_ENGINE_MESH_SCHEMA,
+    async (_event, params) => generateRocketEngineMesh(params),
+    { domain: 'cad', description: 'Generate bounded, physics-driven rocket engine viewport geometry' }
+  );
+  defineHandler(
+    'omni:build-rocket-cad',
+    CAD_ROCKET_ENGINE_MESH_SCHEMA,
+    async (_event, params) => generateRocketEngineMesh(params),
+    { domain: 'cad', description: 'Generate bounded, physics-driven rocket engine viewport geometry (alias)' }
+  );
+
   // 23. Legacy aerospace feature-history API
   defineHandler(
     'omni:get-rocket-feature-tree',
@@ -1340,11 +1467,31 @@ function registerCadIpc(deps = {}) {
           vehicleType: params.vehicleType || 'launch_vehicle',
           featureCount: 5,
           features: [
-            { id: 'feat_stage1', name: 'First_Stage_Booster', type: 'cylinder', params: { radius: 1800, height: 28000 } },
-            { id: 'feat_interstage', name: 'Interstage_Adapter', type: 'cylinder', params: { radius: 1750, height: 3500 } },
+            {
+              id: 'feat_stage1',
+              name: 'First_Stage_Booster',
+              type: 'cylinder',
+              params: { radius: 1800, height: 28000 }
+            },
+            {
+              id: 'feat_interstage',
+              name: 'Interstage_Adapter',
+              type: 'cylinder',
+              params: { radius: 1750, height: 3500 }
+            },
             { id: 'feat_stage2', name: 'Second_Stage_Tank', type: 'cylinder', params: { radius: 1750, height: 12000 } },
-            { id: 'feat_fairing', name: 'Payload_Fairing', type: 'cone', params: { radiusBase: 1800, radiusTop: 200, height: 7500 } },
-            { id: 'feat_engine', name: 'Main_Engine_Bell', type: 'revolve', params: { throatRadius: 250, exitRadius: 1100, height: 2200 } }
+            {
+              id: 'feat_fairing',
+              name: 'Payload_Fairing',
+              type: 'cone',
+              params: { radiusBase: 1800, radiusTop: 200, height: 7500 }
+            },
+            {
+              id: 'feat_engine',
+              name: 'Main_Engine_Bell',
+              type: 'revolve',
+              params: { throatRadius: 250, exitRadius: 1100, height: 2200 }
+            }
           ]
         };
       }
@@ -1398,6 +1545,7 @@ module.exports = {
   CAD_SOLVE_SLVS_SCHEMA,
   CAD_OCC_OPERATION_SCHEMA,
   runCadPrimitive,
+  generateRocketEngineMesh,
   runCadExportOBJ,
   runCadExportSTEP,
   runSolveSlvsConstraints,

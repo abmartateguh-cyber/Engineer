@@ -6,10 +6,12 @@
 'use strict';
 
 const os = require('os');
+const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const { defineHandler } = require('./define_handler');
 const { IPCValidator } = require('../../core/security/ipc_validator');
-const { OmniVaultAES256, OmniArchive } = require('../../core/storage/omni_archive');
+const { OmniVaultAES256, OmniArchive, OmniArchiveV2 } = require('../../core/storage/omni_archive');
 const { activeProjectManager } = require('../../core/storage/project_manager');
 const { ASMESectionVIIIDiv2Analyzer } = require('../../core/compliance/asme_section_viii_div2');
 const { AuditReportGenerator } = require('../../core/reporting/audit_report');
@@ -32,21 +34,114 @@ const {
 } = require('../../core/materials/material_database');
 const { generateSbomReport } = require('../sbom_service');
 
-const sharedStenographerSupervisor = new StenographerSupervisor({
-  engineRegistry: defaultEngineRegistry
-});
+let sharedStenographerSupervisor = null;
+
+// Lazily created module-level singleton; registerSystemIpc reuses it so that an
+// injected supervisor (tests) and this shared instance are the only two lifetimes.
+function getSharedStenographerSupervisor() {
+  if (!sharedStenographerSupervisor) {
+    sharedStenographerSupervisor = new StenographerSupervisor({
+      engineRegistry: defaultEngineRegistry
+    });
+  }
+  return sharedStenographerSupervisor;
+}
 let electronDialog = null;
+let electronBrowserWindow = null;
 try {
   const electron = require('electron');
   if (typeof electron === 'object' && electron !== null) {
     electronDialog = electron.dialog;
+    electronBrowserWindow = electron.BrowserWindow || null;
   }
 } catch {
   electronDialog = null;
+  electronBrowserWindow = null;
+}
+
+// Resolve the BrowserWindow that sent an IPC event, if any. Prefers an
+// injected BrowserWindow class (deps.browserWindow, mirroring the dialog
+// injection above), then the sender's owning window, then
+// BrowserWindow.fromWebContents. Resolved lazily so test doubles swapped in
+// after module load are still honored; returns null outside Electron or when
+// the sender has no owning window.
+function getSenderBrowserWindow(event, injectedBrowserWindow) {
+  try {
+    const sender = event?.sender;
+    if (!sender) return null;
+    if (injectedBrowserWindow && typeof injectedBrowserWindow.fromWebContents === 'function') {
+      const win = injectedBrowserWindow.fromWebContents(sender);
+      if (win) return win;
+    }
+    if (typeof sender.getOwnerBrowserWindow === 'function') {
+      const win = sender.getOwnerBrowserWindow();
+      if (win) return win;
+    }
+    let BrowserWindowClass = electronBrowserWindow;
+    if (!BrowserWindowClass) {
+      try {
+        const electron = require('electron');
+        if (electron && typeof electron === 'object') {
+          BrowserWindowClass = electron.BrowserWindow || null;
+        }
+      } catch {
+        BrowserWindowClass = null;
+      }
+    }
+    if (BrowserWindowClass && typeof BrowserWindowClass.fromWebContents === 'function') {
+      return BrowserWindowClass.fromWebContents(sender) || null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function getUsableSenderWindow(event, injectedBrowserWindow) {
+  const win = getSenderBrowserWindow(event, injectedBrowserWindow);
+  if (!win) return null;
+  try {
+    if (typeof win.isDestroyed === 'function' && win.isDestroyed()) return null;
+  } catch {
+    return null;
+  }
+  return win;
+}
+
+// Renderer-supplied project file paths (omni:save-project / omni:open-project)
+// are confined to the managed PROJECT_ROOT/projects area, the OS temp
+// directory, or a directory the user granted through the native dialog in
+// this registration. Absolute paths outside those roots (and '..' escapes
+// and symlink escapes, via validateContainedPath) fail closed. Dialog-picked
+// paths themselves skip the check by construction; their directory is then
+// granted for later renderer/current-file saves in the same session.
+const PROJECTS_ROOT = path.resolve(__dirname, '..', '..', '..', 'projects');
+
+function validateRemoteProjectPath(targetPath, dialogGrantedDirs = []) {
+  const tmpRoot = path.resolve(os.tmpdir());
+  // The managed area may not exist yet (fresh checkout / packaged layout);
+  // create it only when the requested target actually lives under it so
+  // containment validation can realpath the root. Best-effort: in a
+  // read-only layout this fails and validation simply stays fail-closed.
+  try {
+    if (typeof targetPath === 'string' && targetPath.trim().length > 0) {
+      const resolvedTarget = path.resolve(PROJECTS_ROOT, targetPath);
+      if (IPCValidator.isPathInsideRoot(resolvedTarget, PROJECTS_ROOT)) {
+        fs.mkdirSync(PROJECTS_ROOT, { recursive: true });
+      }
+    }
+  } catch {
+    // ignore: validateContainedPath below fails closed for missing roots
+  }
+  return IPCValidator.validateContainedPath(targetPath, [PROJECTS_ROOT, tmpRoot, ...dialogGrantedDirs]);
 }
 
 const MAX_ENCRYPTED_SESSION_BYTES = 16 * 1024 * 1024;
 const MAX_ENCRYPTED_SESSION_BASE64_LENGTH = Math.ceil(MAX_ENCRYPTED_SESSION_BYTES / 3) * 4;
+// CAS blob bound (~32 MB). The shared validator has no union type, so content cannot be
+// typed string-only at the schema level (handlers also accept byte arrays / typed arrays);
+// the byte bound is therefore enforced in the handler via Buffer.byteLength + buffer length.
+const MAX_CAS_BLOB_BYTES = 32 * 1024 * 1024;
 
 function loadOmniArchiveFromBuffer(archiveBytes) {
   if (!Buffer.isBuffer(archiveBytes) && !(archiveBytes instanceof Uint8Array)) {
@@ -58,7 +153,47 @@ function loadOmniArchiveFromBuffer(archiveBytes) {
 
   try {
     const archive = OmniArchive.loadFromBuffer(Buffer.from(archiveBytes));
-    return { success: true, manifest: archive.manifest, sections: archive.listSections() };
+    if (archive instanceof OmniArchiveV2) {
+      // V2 containers (ProjectManager save) expose extraSections (bare names),
+      // not the V1 listSections/getSection surface. Map core sections under
+      // their container names and custom sections under bare names so the
+      // renderer hydrator sees one consistent shape for both archive kinds.
+      const sectionContents = {};
+      for (const [secName, secContent] of archive.extraSections.entries()) {
+        sectionContents[secName] = secContent ?? null;
+      }
+      sectionContents['manifest.json'] =
+        archive.manifest && typeof archive.manifest.toJSON === 'function'
+          ? archive.manifest.toJSON()
+          : (archive.manifest ?? null);
+      if (Array.isArray(archive.results)) sectionContents['results.json'] = archive.results;
+      const sections = [
+        'manifest.json',
+        'journal.json',
+        'results.json',
+        ...[...archive.blobs.keys()].map((hash) => `blobs/${hash}`),
+        ...[...archive.extraSections.keys()].map((secName) => `sections/${secName}`)
+      ];
+      return {
+        success: true,
+        manifest:
+          archive.manifest && typeof archive.manifest.toJSON === 'function'
+            ? archive.manifest.toJSON()
+            : archive.manifest,
+        sections,
+        sectionContents
+      };
+    }
+    const sectionNames = archive.listSections();
+    const sectionContents = {};
+    for (const secName of sectionNames) {
+      try {
+        sectionContents[secName] = archive.getSection(secName, true) ?? null;
+      } catch {
+        sectionContents[secName] = null;
+      }
+    }
+    return { success: true, manifest: archive.manifest, sections: sectionNames, sectionContents };
   } catch (err) {
     return { success: false, error: { code: 'INVALID_INPUT', message: err.message } };
   }
@@ -629,7 +764,17 @@ function registerSystemIpc(deps = {}) {
   const validationService = deps.validationService;
   const hsmProvider = deps.hsmProvider;
   const projectService = deps.projectService || activeProjectManager;
-  const supervisor = deps.stenographerSupervisor || sharedStenographerSupervisor;
+  const supervisor = deps.stenographerSupervisor || getSharedStenographerSupervisor();
+  const dialogProvider = 'dialog' in deps ? deps.dialog : electronDialog;
+  const browserWindowProvider = 'browserWindow' in deps ? deps.browserWindow : undefined;
+  // Directories granted through the native save/open dialog in this
+  // registration; renderer-supplied paths may target them (see
+  // validateRemoteProjectPath), anything else stays confined.
+  const dialogGrantedProjectDirs = new Set();
+  const checkProjectPath = (candidate) => validateRemoteProjectPath(candidate, [...dialogGrantedProjectDirs]);
+  const grantDialogProjectPath = (candidate) => {
+    dialogGrantedProjectDirs.add(path.dirname(path.resolve(candidate)));
+  };
 
   if (projectService && typeof projectService.getManifest !== 'function') {
     projectService.getManifest = () => projectService.archive?.manifest || null;
@@ -641,7 +786,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-feature-maturity',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => ({ success: true, domains: listFeatureMaturity() }),
     {
@@ -757,7 +904,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-community-samples',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       return COMMUNITY_SAMPLES;
@@ -772,7 +921,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-cluster-status',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       if (hpcEngine) return hpcEngine.getClusterStatus();
@@ -785,6 +936,7 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:set-membership',
     {
+      type: 'boolean',
       optional: true
     },
     async (event, active) => {
@@ -845,7 +997,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-materials-list',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       return {
@@ -932,9 +1086,18 @@ function registerSystemIpc(deps = {}) {
         projectName: params.projectName || 'OmniEng_Project',
         engineeringDomain: params.engineeringDomain || 'universal'
       });
+      const skippedSections = [];
       if (params.sections) {
         for (const [secName, secData] of Object.entries(params.sections)) {
-          archive.addSection(secName, secData);
+          if (secData === undefined || typeof secData === 'function' || typeof secData === 'symbol') {
+            skippedSections.push(secName);
+            continue;
+          }
+          try {
+            archive.addSection(secName, secData);
+          } catch {
+            skippedSections.push(secName);
+          }
         }
       }
       const buf = archive.saveToBuffer();
@@ -942,6 +1105,7 @@ function registerSystemIpc(deps = {}) {
         success: true,
         sizeBytes: buf.length,
         sectionCount: archive.listSections().length,
+        ...(skippedSections.length ? { skippedSections } : {}),
         sections: archive.listSections(),
         filename: `${params.projectName || 'project'}.omni`,
         buffer: buf.toString('base64'),
@@ -994,13 +1158,21 @@ function registerSystemIpc(deps = {}) {
       optional: true,
       properties: {
         filePath: { type: 'string', maxLength: 1000, optional: true },
-        projectName: { type: 'string', maxLength: 200, optional: true }
+        projectName: { type: 'string', maxLength: 200, optional: true },
+        sections: { type: 'object', optional: true }
       }
     },
     async (event, params = {}) => {
       let targetPath = params?.filePath;
-      if (!targetPath && electronDialog && typeof electronDialog.showSaveDialog === 'function') {
-        const res = await electronDialog.showSaveDialog({
+      if (targetPath) {
+        const pathCheck = checkProjectPath(targetPath);
+        if (!pathCheck.ok) {
+          return { success: false, error: { code: 'INVALID_INPUT', message: pathCheck.error } };
+        }
+        targetPath = pathCheck.resolvedPath;
+      }
+      if (!targetPath && dialogProvider && typeof dialogProvider.showSaveDialog === 'function') {
+        const res = await dialogProvider.showSaveDialog({
           title: 'Save OmniEng Project',
           defaultPath: `${activeProjectManager.archive?.manifest?.projectName || 'Project'}.omni`,
           filters: [
@@ -1012,15 +1184,27 @@ function registerSystemIpc(deps = {}) {
           return { success: false, cancelled: true };
         }
         targetPath = res.filePath;
+        grantDialogProjectPath(targetPath);
       }
-      if (!targetPath) {
-        targetPath = activeProjectManager.currentFilePath;
+      if (!targetPath && activeProjectManager.currentFilePath) {
+        const currentCheck = checkProjectPath(activeProjectManager.currentFilePath);
+        if (!currentCheck.ok) {
+          return { success: false, error: { code: 'INVALID_INPUT', message: currentCheck.error } };
+        }
+        targetPath = currentCheck.resolvedPath;
       }
       if (!targetPath) {
         return {
           success: false,
           error: { code: 'INVALID_INPUT', message: 'No target file path provided or selected' }
         };
+      }
+      if (params?.sections && typeof params.sections === 'object' && !Array.isArray(params.sections)) {
+        try {
+          activeProjectManager.setCustomSections(params.sections);
+        } catch (sectionsErr) {
+          return { success: false, error: { code: 'INVALID_INPUT', message: sectionsErr.message } };
+        }
       }
       try {
         const saveRes = activeProjectManager.saveProject(targetPath);
@@ -1044,8 +1228,15 @@ function registerSystemIpc(deps = {}) {
     },
     async (event, params = {}) => {
       let source = params?.filePath;
-      if (!source && electronDialog && typeof electronDialog.showOpenDialog === 'function') {
-        const res = await electronDialog.showOpenDialog({
+      if (source) {
+        const pathCheck = checkProjectPath(source);
+        if (!pathCheck.ok) {
+          return { success: false, error: { code: 'INVALID_INPUT', message: pathCheck.error } };
+        }
+        source = pathCheck.resolvedPath;
+      }
+      if (!source && dialogProvider && typeof dialogProvider.showOpenDialog === 'function') {
+        const res = await dialogProvider.showOpenDialog({
           title: 'Open OmniEng Project',
           filters: [
             { name: 'OmniEng Project (.omni)', extensions: ['omni'] },
@@ -1057,6 +1248,7 @@ function registerSystemIpc(deps = {}) {
           return { success: false, cancelled: true };
         }
         source = res.filePaths[0];
+        grantDialogProjectPath(source);
       }
       if (!source) {
         return { success: false, error: { code: 'INVALID_INPUT', message: 'No file path provided or selected' } };
@@ -1419,7 +1611,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-keymap-profiles',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async (event, params = {}) => {
       if (!keymapManager) {
@@ -1434,7 +1628,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-accelerator-info',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       return { success: true, ...accelerator.getBackendInfo() };
@@ -1449,7 +1645,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-system-info',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       return {
@@ -1463,6 +1661,51 @@ function registerSystemIpc(deps = {}) {
       };
     },
     { domain: 'system', description: 'Query host platform architecture, CPU core topology, and memory' }
+  );
+
+  // 19a. Toggle native window fullscreen for the sending window
+  defineHandler(
+    'omni:toggle-window-fullscreen',
+    {
+      type: 'object',
+      optional: true,
+      additionalProperties: true
+    },
+    async (event) => {
+      const win = getUsableSenderWindow(event, browserWindowProvider);
+      if (!win || typeof win.setFullScreen !== 'function' || typeof win.isFullScreen !== 'function') {
+        return { isFullScreen: false };
+      }
+      try {
+        win.setFullScreen(!win.isFullScreen());
+        return { isFullScreen: win.isFullScreen() };
+      } catch {
+        return { isFullScreen: false };
+      }
+    },
+    { domain: 'system', description: 'Toggle native fullscreen on the sending BrowserWindow' }
+  );
+
+  // 19b. Query native window fullscreen state for the sending window
+  defineHandler(
+    'omni:is-window-fullscreen',
+    {
+      type: 'object',
+      optional: true,
+      additionalProperties: true
+    },
+    async (event) => {
+      const win = getUsableSenderWindow(event, browserWindowProvider);
+      if (!win || typeof win.isFullScreen !== 'function') {
+        return { isFullScreen: false };
+      }
+      try {
+        return { isFullScreen: win.isFullScreen() };
+      } catch {
+        return { isFullScreen: false };
+      }
+    },
+    { domain: 'system', description: 'Query native fullscreen state of the sending BrowserWindow' }
   );
 
   // 20. Queue an experimental process-local compute task
@@ -1538,7 +1781,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:get-compute-telemetry',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       const host = getComputeHost();
@@ -1551,7 +1796,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:run-vv-benchmarks',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       if (!validationService || typeof validationService.runBenchmarks !== 'function') {
@@ -1715,7 +1962,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:run-100-gold-benchmarks',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       if (!validationService || typeof validationService.runBenchmarks !== 'function') {
@@ -1748,7 +1997,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:stenographer-get-tools',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       const tools = supervisor.getRegisteredTools();
@@ -1761,7 +2012,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:stenographer-get-proposals',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       const proposals = Array.from(supervisor.proposals.values()).map((p) =>
@@ -1850,7 +2103,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:stenographer-verify-ledger',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       const integrity = supervisor.verifyLedgerIntegrity();
@@ -1871,7 +2126,13 @@ function registerSystemIpc(deps = {}) {
     'omni:add-blob',
     {
       type: 'object',
-      optional: true
+      optional: true,
+      properties: {
+        // content may be a string (utf8 or base64) or a byte array / typed array; the
+        // ~32 MB bound is enforced byte-wise in the handler below, so no string-only
+        // schema type is imposed here (see MAX_CAS_BLOB_BYTES note above).
+        content: {}
+      }
     },
     async (event, payload = {}) => {
       try {
@@ -1882,6 +2143,12 @@ function registerSystemIpc(deps = {}) {
           typeof payload === 'string' || Buffer.isBuffer(payload) || payload instanceof Uint8Array
             ? payload
             : (payload.content ?? payload.data ?? '');
+        if (typeof rawData === 'string' && Buffer.byteLength(rawData) > MAX_CAS_BLOB_BYTES) {
+          return {
+            success: false,
+            error: { code: 'INVALID_INPUT', message: `Blob content exceeds the ${MAX_CAS_BLOB_BYTES} byte limit` }
+          };
+        }
         const mimeType =
           typeof payload === 'object' && payload !== null && payload.mimeType
             ? payload.mimeType
@@ -1894,6 +2161,12 @@ function registerSystemIpc(deps = {}) {
               : typeof rawData === 'string'
                 ? Buffer.from(rawData, 'utf8')
                 : Buffer.from(rawData || []);
+        if (dataBuffer.length > MAX_CAS_BLOB_BYTES) {
+          return {
+            success: false,
+            error: { code: 'INVALID_INPUT', message: `Blob content exceeds the ${MAX_CAS_BLOB_BYTES} byte limit` }
+          };
+        }
         const hash = projectService.addBlob(dataBuffer, mimeType);
         return {
           success: true,
@@ -1951,7 +2224,9 @@ function registerSystemIpc(deps = {}) {
   defineHandler(
     'omni:list-blobs',
     {
-      optional: true
+      type: 'object',
+      optional: true,
+      additionalProperties: true
     },
     async () => {
       const blobs =
@@ -2328,7 +2603,9 @@ module.exports = {
   getStructuralRemediationUnavailableResult,
   ASME_STRESS_SCREEN_SCHEMA,
   activeProjectManager,
-  sharedStenographerSupervisor,
+  get sharedStenographerSupervisor() {
+    return getSharedStenographerSupervisor();
+  },
   SPARSE_SOLVE_SCHEMA,
   RADAU_IIA_SCHEMA,
   normalizeSparseMatrixInput,

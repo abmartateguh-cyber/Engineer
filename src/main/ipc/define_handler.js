@@ -122,6 +122,11 @@ function validateSchema(val, schema, path = 'payload') {
       if (schema.maxLength !== undefined && val.length > schema.maxLength) {
         throw new Error(`IPC Schema Validation Error: String at '${path}' exceeds maxLength ${schema.maxLength}`);
       }
+      if (schema.minLength !== undefined && val.length < schema.minLength) {
+        throw new Error(
+          `IPC Schema Validation Error: String at '${path}' is shorter than minLength ${schema.minLength}`
+        );
+      }
       if (schema.enum && !schema.enum.includes(val)) {
         throw new Error(`IPC Schema Validation Error: String at '${path}' must be one of ${schema.enum.join(', ')}`);
       }

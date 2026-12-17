@@ -10,11 +10,35 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { defineHandler } = require('./define_handler');
+const { IPCValidator } = require('../../core/security/ipc_validator');
 const { SlurmClusterGateway, getSlurmGateway } = require('../../core/hpc/slurm_mpi_cluster_gateway');
 const { OpenFoamCaseGenerator } = require('../../core/hpc/openfoam_case_generator');
 const { CalculixCaseGenerator } = require('../../core/hpc/calculix_case_generator');
+
+function validateHpcCasePath(casePath) {
+  if (typeof casePath !== 'string' || casePath.trim().length === 0 || casePath.includes('\0')) {
+    return {
+      ok: false,
+      error: { code: 'INVALID_INPUT', message: 'writeToDisk requires a non-empty valid casePath string.' }
+    };
+  }
+  const cwdRoot = path.resolve(process.cwd());
+  const tmpRoot = path.resolve(os.tmpdir());
+  const check = IPCValidator.validateContainedPath(casePath, [cwdRoot, tmpRoot]);
+  if (!check.ok) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: check.error
+      }
+    };
+  }
+  return { ok: true, resolvedPath: check.resolvedPath };
+}
 
 const SLURM_BATCH_SCRIPT_SCHEMA = Object.freeze({
   type: 'object',
@@ -288,6 +312,14 @@ function parseSolverTelemetry(logContent, requestedSolver = 'auto', convergenceT
  *
  * @param {Object} [dependencies={}] Optional dependency overrides
  */
+function assertSafeSingleLineValue(value, fieldName) {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== 'string' || /[\r\n\0]/.test(value)) {
+    throw new Error(`Invalid Slurm parameter '${fieldName}': control characters and newlines are disallowed.`);
+  }
+  return value;
+}
+
 function registerHpcIpc(dependencies = {}) {
   const clusterConfig = dependencies.clusterConfig || {};
   const gateway = new SlurmClusterGateway(clusterConfig);
@@ -298,13 +330,24 @@ function registerHpcIpc(dependencies = {}) {
     SLURM_BATCH_SCRIPT_SCHEMA,
     async (_event, payload) => {
       const scheduler = payload.scheduler || gateway.scheduler;
-      const jobName = payload.jobName || 'omnieng_sim';
-      const executable = payload.executable || 'rhoCentralFoam';
+      const jobName = assertSafeSingleLineValue(payload.jobName || 'omnieng_sim', 'jobName');
+      const executable = assertSafeSingleLineValue(payload.executable || 'rhoCentralFoam', 'executable');
       const solverType = payload.solverType || 'openfoam';
-      const walltime = payload.walltime || gateway.timeLimit;
-      const partition = payload.partition || gateway.partition;
-      const queue = payload.queue || gateway.queue;
-      const mpiBindings = payload.mpiBindings || payload.cpuBind;
+      const walltime = assertSafeSingleLineValue(payload.walltime || gateway.timeLimit, 'walltime');
+      const partition = assertSafeSingleLineValue(payload.partition || gateway.partition, 'partition');
+      const queue = assertSafeSingleLineValue(payload.queue || gateway.queue, 'queue');
+      const mpiBindings = assertSafeSingleLineValue(payload.mpiBindings || payload.cpuBind, 'mpiBindings');
+      const args = assertSafeSingleLineValue(payload.args, 'args');
+      const extraArgs = assertSafeSingleLineValue(payload.extraArgs, 'extraArgs');
+      const casePath = assertSafeSingleLineValue(payload.casePath, 'casePath');
+      const outputFile = assertSafeSingleLineValue(payload.outputFile, 'outputFile');
+      const errorFile = assertSafeSingleLineValue(payload.errorFile, 'errorFile');
+      if (payload.env && typeof payload.env === 'object') {
+        for (const [k, v] of Object.entries(payload.env)) {
+          assertSafeSingleLineValue(k, 'env key');
+          if (v !== undefined && v !== null) assertSafeSingleLineValue(String(v), `env.${k}`);
+        }
+      }
 
       let nodes = payload.nodes;
       let ntasksPerNode = payload.ntasksPerNode;
@@ -328,11 +371,11 @@ function registerHpcIpc(dependencies = {}) {
         totalCores,
         walltime,
         executable,
-        args: payload.args,
-        extraArgs: payload.extraArgs,
-        casePath: payload.casePath,
-        outputFile: payload.outputFile,
-        errorFile: payload.errorFile,
+        args,
+        extraArgs,
+        casePath,
+        outputFile,
+        errorFile,
         partition,
         queue,
         mpiBindings,
@@ -378,7 +421,10 @@ function registerHpcIpc(dependencies = {}) {
       const application = payload.application || payload.solver || 'rhoCentralFoam';
       const isCompressible = application === 'rhoCentralFoam';
       const subdomains =
-        payload.numberOfSubdomains || payload.subdomains || payload.cores || (gateway.defaultNodes * gateway.tasksPerNode);
+        payload.numberOfSubdomains ||
+        payload.subdomains ||
+        payload.cores ||
+        gateway.defaultNodes * gateway.tasksPerNode;
       const decomposeMethod = payload.decomposeMethod || 'scotch';
 
       const caseTree = {
@@ -410,13 +456,35 @@ function registerHpcIpc(dependencies = {}) {
         })
       };
 
-      if (payload.writeToDisk && typeof payload.casePath === 'string' && payload.casePath.trim().length > 0) {
-        const resolvedBase = path.resolve(payload.casePath);
+      let writtenCasePath = null;
+      if (payload.writeToDisk) {
+        const pathCheck = validateHpcCasePath(payload.casePath);
+        if (!pathCheck.ok) {
+          return {
+            success: false,
+            error: pathCheck.error
+          };
+        }
+        const resolvedBase = pathCheck.resolvedPath;
         for (const [relPath, content] of Object.entries(caseTree)) {
-          const filePath = path.join(resolvedBase, relPath);
+          const filePath = path.resolve(resolvedBase, relPath);
+          if (!IPCValidator.isPathInsideRoot(filePath, resolvedBase)) {
+            return {
+              success: false,
+              error: { code: 'INVALID_INPUT', message: 'Security Violation: OpenFOAM case file path escapes casePath.' }
+            };
+          }
+          const subCheck = validateHpcCasePath(filePath);
+          if (!subCheck.ok) {
+            return {
+              success: false,
+              error: subCheck.error
+            };
+          }
           fs.mkdirSync(path.dirname(filePath), { recursive: true });
           fs.writeFileSync(filePath, content, 'utf8');
         }
+        writtenCasePath = resolvedBase;
       }
 
       return {
@@ -427,7 +495,7 @@ function registerHpcIpc(dependencies = {}) {
         decomposeMethod,
         files: caseTree,
         fileCount: Object.keys(caseTree).length,
-        casePath: payload.writeToDisk ? payload.casePath : null
+        casePath: writtenCasePath
       };
     },
     {
@@ -486,10 +554,19 @@ function registerHpcIpc(dependencies = {}) {
 
       const parsed = CalculixCaseGenerator.parseDeck(deck);
 
-      if (payload.writeToDisk && typeof payload.casePath === 'string' && payload.casePath.trim().length > 0) {
-        const filePath = path.resolve(payload.casePath);
+      let writtenCasePath = null;
+      if (payload.writeToDisk) {
+        const pathCheck = validateHpcCasePath(payload.casePath);
+        if (!pathCheck.ok) {
+          return {
+            success: false,
+            error: pathCheck.error
+          };
+        }
+        const filePath = pathCheck.resolvedPath;
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(filePath, deck, 'utf8');
+        writtenCasePath = filePath;
       }
 
       return {
@@ -505,7 +582,7 @@ function registerHpcIpc(dependencies = {}) {
         isPlastic: Boolean(payload.yieldStress_MPa),
         isNonLinearGeom: Boolean(payload.isNonLinearGeom),
         stepType: payload.stepType || 'STATIC',
-        casePath: payload.writeToDisk ? payload.casePath : null
+        casePath: writtenCasePath
       };
     },
     {

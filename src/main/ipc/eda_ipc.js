@@ -8,6 +8,7 @@
 const { defineHandler } = require('./define_handler');
 const { LogicSynthesisEngine } = require('../../core/eda/logic_synthesis');
 const { DRCEngine } = require('../../core/eda/drc_engine');
+const { LibertySTASignoffEngine } = require('../../core/eda/liberty_sta_signoff');
 const { GerberExporter } = require('../../core/eda/gerber_exporter');
 const { solveSpiceTransient } = require('../../core/eda/spice_request');
 const { SystemVerilogSynthesizer } = require('../../core/eda/system_verilog_synth');
@@ -31,12 +32,59 @@ function isEdaRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function handleVerilogSynthesisRequest(source) {
+function handleVerilogSynthesisRequest(source, options = {}) {
   if (typeof source !== 'string' || source.trim() === '') {
     return invalidEdaInput('Explicit non-empty Verilog source is required.');
   }
+  const signoffOptions = {};
+  if (isEdaRecord(options)) {
+    if (Number.isFinite(options.clockPeriodNs) && options.clockPeriodNs > 0) {
+      signoffOptions.clockPeriodNs = options.clockPeriodNs;
+    }
+    if (Number.isFinite(options.clockSkewNs) && options.clockSkewNs >= 0) {
+      signoffOptions.clockSkewNs = options.clockSkewNs;
+    }
+    if (typeof options.foundryNode === 'string' && options.foundryNode.trim() !== '') {
+      signoffOptions.foundryNode = options.foundryNode;
+    }
+    if (isEdaRecord(options.signoffOptions)) {
+      // Allow-list copy of the explicit signoff options; explicit keys win over
+      // the top-level aliases. The signoff engine finite-checks every key before
+      // using it, so unknown keys stay inert instead of fabricating numbers.
+      const record = options.signoffOptions;
+      for (const key of [
+        'clockPeriodNs',
+        'clockSkewNs',
+        'setupConstraintNs',
+        'holdConstraintNs',
+        'inputSlewNs',
+        'wireCapPfPerSink',
+        'forceHoldCheck',
+        'foundryNode'
+      ]) {
+        if (record[key] !== undefined) signoffOptions[key] = record[key];
+      }
+    }
+  }
   try {
     const result = LogicSynthesisEngine.synthesize(source);
+    if (result?.success === true) {
+      // Clocked designs receive an experimental Liberty NLDM signoff estimate
+      // (setup slack, hold margin, achievable frequency, critical path).
+      // Combinational-only sources carry no timing claim; the signoff section
+      // reports 'unavailable' with the reason instead.
+      try {
+        result.signoff = LibertySTASignoffEngine.computeSynthesisSignoff(result, signoffOptions);
+      } catch (signoffError) {
+        result.signoff = {
+          status: 'unavailable',
+          validationLevel: 'experimental',
+          clockedDesign: false,
+          engine: 'LibertySTASignoffEngine',
+          reason: `The signoff estimate could not be evaluated: ${String(signoffError?.message ?? signoffError)}`
+        };
+      }
+    }
     return result;
   } catch (error) {
     const unsupported = typeof error.message === 'string' && error.message.startsWith('UNSUPPORTED:');
@@ -279,6 +327,14 @@ function handleGdsiiExportRequest(params = {}) {
       status: 'experimental',
       validationLevel: 'experimental',
       dataStatus: 'caller-supplied layout geometry',
+      libName: params.libName,
+      topCell: params.topCell,
+      polygonCount: params.polygons.length,
+      recordSummary: {
+        headerVersion: 600,
+        structureCount: 1,
+        boundaryCount: params.polygons.length
+      },
       sizeBytes: bytes.length,
       base64: bytes.toString('base64'),
       warnings: ['Serialization does not validate design rules, foundry requirements, or downstream interoperability.']
@@ -512,11 +568,13 @@ function handlePlaceAndRouteRequest(params = {}) {
   if (
     !Array.isArray(params.cells) ||
     params.cells.length === 0 ||
-    params.cells.length > 10000 ||
+    params.cells.length > 1000 ||
     !Array.isArray(params.nets) ||
     params.nets.length > 10000
   ) {
-    return invalidEdaInput('Provide 1–10,000 caller-supplied cells and an explicit nets array.');
+    return invalidEdaInput(
+      'Provide 1–1,000 caller-supplied cells and an explicit nets array (max 10,000 nets); the placement engine limit is 1,000 cells.'
+    );
   }
   const cellIds = new Set();
   for (const cell of params.cells) {
@@ -591,7 +649,50 @@ function registerEdaIpc() {
     {
       domain: 'eda',
       description:
-        'Inspect a limited assignment subset with illustrative uncharacterized gate values; no frequency or slack result is calculated'
+        'Inspect a limited assignment subset with illustrative uncharacterized gate values; clocked designs add an experimental Liberty NLDM signoff estimate (setup/hold slack, achievable frequency, critical path), and combinational-only sources carry no timing claim'
+    }
+  );
+
+  // 1b. Verilog Logic Synthesis with caller options (FIP-25). The legacy string
+  // payload on 'omni:synthesize-verilog' is kept for unchanged callers; options
+  // travel inside this envelope channel and are schema-validated here.
+  defineHandler(
+    'omni:synthesize-verilog-with-options',
+    {
+      type: 'object',
+      required: ['source'],
+      properties: {
+        source: { type: 'string', maxLength: 1000000 },
+        options: {
+          type: 'object',
+          optional: true,
+          properties: {
+            clockPeriodNs: { type: 'number', min: 0 },
+            clockSkewNs: { type: 'number', min: 0 },
+            foundryNode: { type: 'string', maxLength: 64 },
+            signoffOptions: {
+              type: 'object',
+              optional: true,
+              properties: {
+                clockPeriodNs: { type: 'number', min: 0 },
+                clockSkewNs: { type: 'number', min: 0 },
+                setupConstraintNs: { type: 'number', min: 0 },
+                holdConstraintNs: { type: 'number', min: 0 },
+                inputSlewNs: { type: 'number', min: 0 },
+                wireCapPfPerSink: { type: 'number', min: 0 },
+                forceHoldCheck: { type: 'boolean' },
+                foundryNode: { type: 'string', maxLength: 64 }
+              }
+            }
+          }
+        }
+      }
+    },
+    async (event, params) => handleVerilogSynthesisRequest(params.source, params.options),
+    {
+      domain: 'eda',
+      description:
+        'Inspect a limited assignment subset with illustrative uncharacterized gate values; caller options (clockPeriodNs, clockSkewNs, foundryNode, signoffOptions) retarget the experimental Liberty NLDM signoff estimate engine-side; combinational-only sources carry no timing claim'
     }
   );
 
@@ -1035,7 +1136,7 @@ function registerEdaIpc() {
       required: ['options', 'cells', 'nets'],
       properties: {
         options: { type: 'object' },
-        cells: { type: 'array', minItems: 1, maxItems: 10000 },
+        cells: { type: 'array', minItems: 1, maxItems: 1000 },
         nets: { type: 'array', maxItems: 10000 }
       }
     },

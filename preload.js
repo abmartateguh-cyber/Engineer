@@ -28,12 +28,18 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   solveThermal: (params) => ipcRenderer.invoke('omni:solve-thermal', params),
 
   // Semiconductor & EDA
-  synthesizeVerilog: (source) => ipcRenderer.invoke('omni:synthesize-verilog', source),
+  // Caller options (clockPeriodNs, clockSkewNs, foundryNode, signoffOptions) are
+  // forwarded in the payload envelope so the main process can retarget the
+  // experimental Liberty signoff estimate engine-side.
+  synthesizeVerilog: (source, options) =>
+    ipcRenderer.invoke('omni:synthesize-verilog-with-options', { source, options }),
   runDRC: (shapes, rules) => ipcRenderer.invoke('omni:run-drc', { shapes, rules }),
   runLVS: (schematic, layout) => ipcRenderer.invoke('omni:run-lvs', { schematic, layout }),
 
   // Drone & Aerospace
   solveCFD: (params) => ipcRenderer.invoke('omni:solve-cfd', params),
+  generateRocketEngineMesh: (params) => ipcRenderer.invoke('omni:generate-rocket-engine-mesh', params),
+  buildRocketCad: (params) => ipcRenderer.invoke('omni:build-rocket-cad', params),
   solvePropellerThrust: (params) => ipcRenderer.invoke('omni:solve-propeller', params),
   simulateDrone: (params) => ipcRenderer.invoke('omni:simulate-drone', params),
   solveNasaRocket: (params) => ipcRenderer.invoke('omni:solve-nasa-rocket', params),
@@ -75,6 +81,10 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   simulateHypersonicTps: (params) => ipcRenderer.invoke('omni:simulate-hypersonic-tps', params),
   solveGfoldLanding: (params) => ipcRenderer.invoke('omni:solve-gfold-landing', params),
   propagateOrbitalTrajectory: (params) => ipcRenderer.invoke('omni:propagate-orbital-trajectory', params),
+  designSpaceshipVehicle: (params) => ipcRenderer.invoke('omni:design-spaceship-vehicle', params),
+  simulateEarthToMoonMission: (params) => ipcRenderer.invoke('omni:simulate-earth-to-moon-mission', params),
+  // experimental
+  solveAntigravityPropulsion: (params) => ipcRenderer.invoke('omni:solve-antigravity-propulsion', params),
 
   // Community Samples & Project Data
   getCommunitySamples: () => ipcRenderer.invoke('omni:get-community-samples'),
@@ -98,6 +108,9 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   solveTransientDrop: (params) => ipcRenderer.invoke('omni:solve-transient-drop', params),
   solveBode: (params) => ipcRenderer.invoke('omni:solve-bode', params),
 
+  // Interactive CAD-to-CAE bridge (viewport face selection -> TET10 FEA)
+  interactiveTet10Fea: (spec) => ipcRenderer.invoke('omni:interactive-tet10-fea', spec),
+
   // Advanced Chemical Process Thermodynamics
   getVLEEnvelope: (params) => ipcRenderer.invoke('omni:get-vle-envelope', params),
   getColumnProfile: (params) => ipcRenderer.invoke('omni:get-column-profile', params),
@@ -105,7 +118,7 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   // Camera Lens Optics & Optomechanics
   solveOptics: (params) => ipcRenderer.invoke('omni:solve-optics', params),
   traceRays: (params) => ipcRenderer.invoke('omni:trace-rays', params),
-  getLensPrescription: () => ipcRenderer.invoke('omni:get-lens-prescription'),
+  getLensPrescription: (params) => ipcRenderer.invoke('omni:get-lens-prescription', params),
   solveSkewOptics: (params) => ipcRenderer.invoke('omni:solve-skew-optics', params),
   getCameraLensMaster: (params) => ipcRenderer.invoke('omni:get-camera-lens-master', params),
 
@@ -260,6 +273,17 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   // System & Environment
   getFeatureMaturity: () => ipcRenderer.invoke('omni:get-feature-maturity'),
   getSystemInfo: () => ipcRenderer.invoke('omni:get-system-info'),
+  toggleWindowFullscreen: () => ipcRenderer.invoke('omni:toggle-window-fullscreen'),
+  isWindowFullScreen: () => ipcRenderer.invoke('omni:is-window-fullscreen'),
+  onWindowFullscreenChanged: (cb) => {
+    const l = (_e, payload) => {
+      try {
+        cb(payload);
+      } catch (_) {}
+    };
+    ipcRenderer.on('omni:window-fullscreen-changed', l);
+    return () => ipcRenderer.removeListener('omni:window-fullscreen-changed', l);
+  },
 
   // Stenographer Supervisor, CAS Blobs, IAPWS-IF97 Steam, Robotics & Aerospace
   stenographerQuery: (payload) => ipcRenderer.invoke('omni:stenographer-query', payload),
@@ -274,6 +298,10 @@ contextBridge.exposeInMainWorld('omniEngAPI', {
   calculateSteamProperties: (payload) => ipcRenderer.invoke('omni:calculate-steam-properties', payload),
   // P&ID generation
   generatePID: (params) => ipcRenderer.invoke('omni:generate-p-id', params),
+  validateCustomPID: (params) => ipcRenderer.invoke('omni:pid-validate-custom', params),
+  autoroutePID: (params) => ipcRenderer.invoke('omni:pid-autoroute', params),
+  sizePidHydraulics: (params) => ipcRenderer.invoke('omni:pid-size-hydraulic', params),
+  exportPidDxf: (params) => ipcRenderer.invoke('omni:pid-export-dxf', params),
   runRoboticsOperation: (payload) => ipcRenderer.invoke('omni:run-robotics-operation', payload),
   compileRocketNozzle: (params) => ipcRenderer.invoke('omni:compile-rocket-nozzle', params),
   runAerospaceCFD: (params) => ipcRenderer.invoke('omni:run-aerospace-cfd', params),
@@ -348,6 +376,7 @@ contextBridge.exposeInMainWorld('omnieng', {
       solveFEA: (params) => ipcRenderer.invoke('omni:solve-fea-hex20', params),
       solveDropTest: (params) => ipcRenderer.invoke('omni:solve-drop-test', params),
       solveTransientDrop: (params) => ipcRenderer.invoke('omni:solve-transient-drop', params),
+      interactiveTet10Fea: (spec) => ipcRenderer.invoke('omni:interactive-tet10-fea', spec),
       solveContinuumPlasticity3D: (params) => ipcRenderer.invoke('omni:solve-continuum-plasticity-3d', params),
       solveContactMechanics3D: (params) => ipcRenderer.invoke('omni:solve-contact-mechanics-3d', params),
       meshDelaunay3D: (params) => ipcRenderer.invoke('omni:mesh-delaunay-3d', params),
@@ -376,7 +405,8 @@ contextBridge.exposeInMainWorld('omnieng', {
       runRoboticsOperation: (payload) => ipcRenderer.invoke('omni:run-robotics-operation', payload)
     },
     eda: {
-      synthesizeVerilog: (source) => ipcRenderer.invoke('omni:synthesize-verilog', source),
+      synthesizeVerilog: (source, options) =>
+        ipcRenderer.invoke('omni:synthesize-verilog-with-options', { source, options }),
       synthesizeSystemVerilog: (params) => ipcRenderer.invoke('omni:synthesize-system-verilog', params),
       runDRC: (shapes, rules) => ipcRenderer.invoke('omni:run-drc', { shapes, rules }),
       runLVS: (schematic, layout) => ipcRenderer.invoke('omni:run-lvs', { schematic, layout }),
@@ -409,6 +439,10 @@ contextBridge.exposeInMainWorld('omnieng', {
       plantNrtlActivity: (params) => ipcRenderer.invoke('omni:plant-nrtl-activity', params),
       calculateSteamProperties: (payload) => ipcRenderer.invoke('omni:calculate-steam-properties', payload),
       generatePID: (params) => ipcRenderer.invoke('omni:generate-p-id', params),
+      validateCustomPID: (params) => ipcRenderer.invoke('omni:pid-validate-custom', params),
+      autoroutePID: (params) => ipcRenderer.invoke('omni:pid-autoroute', params),
+      sizePidHydraulics: (params) => ipcRenderer.invoke('omni:pid-size-hydraulic', params),
+      exportPidDxf: (params) => ipcRenderer.invoke('omni:pid-export-dxf', params),
       getAsmePipingCatalog: (params) => ipcRenderer.invoke('plant:get-asme-piping-catalog', params),
       generatePiping3DGeometry: (params) => ipcRenderer.invoke('plant:generate-piping-3d-geometry', params),
       runCaesarStressAnalysis: (params) => ipcRenderer.invoke('plant:run-caesar-stress-analysis', params),
@@ -428,7 +462,9 @@ contextBridge.exposeInMainWorld('omnieng', {
       solveRegenerativeThrustChamber: (params) => ipcRenderer.invoke('omni:solve-regenerative-thrust-chamber', params),
       simulateHypersonicTps: (params) => ipcRenderer.invoke('omni:simulate-hypersonic-tps', params),
       solveGfoldLanding: (params) => ipcRenderer.invoke('omni:solve-gfold-landing', params),
-      propagateOrbitalTrajectory: (params) => ipcRenderer.invoke('omni:propagate-orbital-trajectory', params)
+      propagateOrbitalTrajectory: (params) => ipcRenderer.invoke('omni:propagate-orbital-trajectory', params),
+      designSpaceshipVehicle: (params) => ipcRenderer.invoke('omni:design-spaceship-vehicle', params),
+      simulateEarthToMoonMission: (params) => ipcRenderer.invoke('omni:simulate-earth-to-moon-mission', params)
     },
     pdm: {
       rollupEBOM: (params) => ipcRenderer.invoke('omni:rollup-ebom', params),
@@ -453,6 +489,19 @@ contextBridge.exposeInMainWorld('omnieng', {
     evaluateProposal: (payload) => ipcRenderer.invoke('omni:stenographer-evaluate-proposal', payload),
     executeTool: (payload) => ipcRenderer.invoke('omni:stenographer-execute-tool', payload),
     verifyLedger: () => ipcRenderer.invoke('omni:stenographer-verify-ledger')
+  },
+  window: {
+    toggleFullscreen: () => ipcRenderer.invoke('omni:toggle-window-fullscreen'),
+    isFullScreen: () => ipcRenderer.invoke('omni:is-window-fullscreen'),
+    onFullscreenChanged: (cb) => {
+      const l = (_e, payload) => {
+        try {
+          cb(payload);
+        } catch (_) {}
+      };
+      ipcRenderer.on('omni:window-fullscreen-changed', l);
+      return () => ipcRenderer.removeListener('omni:window-fullscreen-changed', l);
+    }
   }
 });
 

@@ -641,12 +641,29 @@ class StenographerSupervisor extends StenographerClient {
       const mmMatch = rawPrompt.match(/(\d+(?:\.\d+)?)\s*mm/i);
       const parsedArgs = { ...(context.args || {}) };
       if (mmMatch) parsedArgs.value = Number(mmMatch[1]);
+      const cadTool = p.includes('nurbs')
+        ? p.includes('intersect')
+          ? 'cad.intersect_nurbs_ssi'
+          : 'cad.evaluate_nurbs'
+        : p.includes('sketch') || p.includes('constraint')
+          ? 'cad.solve_variational_sketch'
+          : p.includes('mate') || p.includes('assembly')
+            ? 'cad.solve_assembly_mates'
+            : p.includes('boolean') || p.includes('union') || p.includes('subtract')
+              ? p.includes('subtract')
+                ? 'cad.boolean_subtract'
+                : 'cad.boolean_union'
+              : 'cad.apply_edge_blend';
+      if (mmMatch && cadTool === 'cad.apply_edge_blend' && parsedArgs.radius === undefined) {
+        parsedArgs.radius = Number(mmMatch[1]);
+      }
+      const cadToolDef = this.tools.get(cadTool);
       proposedSpec = {
-        toolName: 'mutate_geometry_parameter',
+        toolName: cadTool,
         args: parsedArgs,
-        approvalClass: ToolApprovalClass.MUTATION_PREVIEW,
-        expectedMutations: ['Mutate the explicitly selected CAD feature parameter'],
-        reasoning: `Governed CAD geometry parameter mutation for prompt: "${rawPrompt}"`
+        approvalClass: cadToolDef ? cadToolDef.approvalClass : ToolApprovalClass.MUTATION_PREVIEW,
+        expectedMutations: ['Apply governed CAD geometry operation on the active model'],
+        reasoning: `Governed GeometryEngineAdapter ${cadTool} operation for prompt: "${rawPrompt}"`
       };
     } else if (
       p.includes('fea') ||
@@ -658,12 +675,18 @@ class StenographerSupervisor extends StenographerClient {
       p.includes('thermal') ||
       p.includes('solve')
     ) {
+      const caeTool = p.includes('drop')
+        ? 'cae.drop_test'
+        : p.includes('polygon') || p.includes('delaunay')
+          ? 'cae.mesh_planar_polygon_2d'
+          : 'cae.linear_elastic_3d';
+      const caeToolDef = this.tools.get(caeTool);
       proposedSpec = {
-        toolName: 'execute_fea_solve',
+        toolName: caeTool,
         args: context.args || {},
-        approvalClass: ToolApprovalClass.COMPUTE_JOB,
-        expectedMutations: ['Dispatch 3D structural FEA solver'],
-        reasoning: `Governed 3D structural FEA calculation for prompt: "${rawPrompt}"`
+        approvalClass: caeToolDef ? caeToolDef.approvalClass : ToolApprovalClass.COMPUTE_JOB,
+        expectedMutations: ['Dispatch 3D structural CAE / FEA solver'],
+        reasoning: `Governed FEAEngineAdapter ${caeTool} calculation for prompt: "${rawPrompt}"`
       };
     } else if (
       p.includes('rocket') ||
@@ -861,7 +884,31 @@ class StenographerSupervisor extends StenographerClient {
     }
     const child = this.process;
     this.process = null;
-    if (child) child.kill('SIGTERM');
+    if (child && child.exitCode === null && child.signalCode === null) {
+      await new Promise((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(forceKillTimer);
+          resolve();
+        };
+        child.once('exit', done);
+        const forceKillTimer = setTimeout(() => {
+          try {
+            if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+          } catch (_) {
+            // ignore kill error if already exited
+          }
+          done();
+        }, 500);
+        try {
+          child.kill('SIGTERM');
+        } catch (_) {
+          done();
+        }
+      });
+    }
     this._appendLedger('CHECKPOINT', { status: 'disconnected' });
   }
 
