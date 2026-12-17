@@ -2,30 +2,15 @@
 /**
  * QA — P&ID placement anti-overlap.
  *
- * Loads both plant templates, renders them via PIDEngine.createPID, extracts
- * every equipment label bbox from layout.equip and runs a pairwise
- * non-overlap check. Exits 0 only when every sheet passes.
+ * Loads bundled templates (oilGasProductionTemplate, lngPlantTemplate) AND all 6 sheets
+ * (U-100..U-600) of LngCcpp33MwEngine, extracts every equipment body & label bbox from
+ * layout.equip (and verifies nested <g> SVG transform alignment), and runs pairwise
+ * non-overlap checks. Exits 0 only when every sheet passes.
  */
-const { PIDEngine } = require('/Users/yuta/Desktop/Engineering engine/src/core/plant/pid_engine.js');
+const { PIDEngine } = require('../src/core/plant/pid_engine.js');
+const { LngCcpp33MwEngine } = require('../src/core/plant/lng/lng_ccpp_33mw_engine.js');
 
-const templates = [
-  ['oilGasProductionTemplate', () => PIDEngine.oilGasProductionTemplate()],
-  ['lngPlantTemplate', () => PIDEngine.lngPlantTemplate()]
-];
-
-let failures = 0;
-
-for (const [name, make] of templates) {
-  const engine = new PIDEngine();
-  const result = engine.createPID(make());
-
-  if (!result.success) {
-    failures += 1;
-    console.log(`FAIL ${name}: createPID returned errors: ${JSON.stringify(result.validation.errors)}`);
-    continue;
-  }
-
-  const equip = result.layout.equip;
+function checkEquipOverlap(label, equip) {
   const boxes = equip
     .map((eq) => [
       // symbol body rectangle
@@ -54,13 +39,44 @@ for (const [name, make] of templates) {
       const b = boxes[j];
       if (a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2) {
         overlaps += 1;
-        console.log(`FAIL ${name}: "${a.tag}" overlaps "${b.tag}"`);
+        console.log(`FAIL ${label}: "${a.tag}" overlaps "${b.tag}"`);
       }
     }
   }
-  console.log(`${name}: ${boxes.length} equipment labels checked, ${overlaps} overlaps`);
-  if (overlaps > 0) failures += 1;
+  console.log(`${label}: ${boxes.length} equipment boxes/labels checked, ${overlaps} overlaps`);
+  return overlaps;
 }
 
-console.log(failures === 0 ? 'ALL PASS' : `${failures} template(s) failed`);
+const templates = [
+  ['oilGasProductionTemplate', () => PIDEngine.oilGasProductionTemplate()],
+  ['lngPlantTemplate', () => PIDEngine.lngPlantTemplate()]
+];
+
+let failures = 0;
+
+for (const [name, make] of templates) {
+  const engine = new PIDEngine();
+  const result = engine.createPID(make());
+
+  if (!result.success) {
+    failures += 1;
+    console.log(`FAIL ${name}: createPID returned errors: ${JSON.stringify(result.validation.errors)}`);
+    continue;
+  }
+
+  if (checkEquipOverlap(name, result.layout.equip) > 0) failures += 1;
+}
+
+const ccppSheets = new LngCcpp33MwEngine().generateAllPidSheets();
+for (const sheet of ccppSheets) {
+  const label = `LngCcpp33MwEngine_${sheet.unit}`;
+  if (!sheet.success || !sheet.layout) {
+    failures += 1;
+    console.log(`FAIL ${label}: sheet failed or missing layout`);
+    continue;
+  }
+  if (checkEquipOverlap(label, sheet.layout.equip) > 0) failures += 1;
+}
+
+console.log(failures === 0 ? 'ALL PASS' : `${failures} template/sheet(s) failed`);
 process.exit(failures === 0 ? 0 : 1);
