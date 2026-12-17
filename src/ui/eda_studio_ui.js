@@ -1650,12 +1650,12 @@
         ['MCMM Total Negative Slack (TNS)', data.summary.tnsNs !== null ? `${data.summary.tnsNs} ns` : 'Unavailable'],
         ['MCMM Verdict', data.mcmm?.result?.verdict || (data.mcmm ? 'Evaluated' : 'API unavailable')],
         [
-          // FIP-28 skew-convention label: MCMM penalizes setup with positive skew
-          // (required = T - setup - skew), the opposite basis of the signoff
-          // card (required = T + skew - setup). Label the basis next to the
-          // values so the two panels are never compared with a mixed convention.
+          // FIP-28 skew-convention label: MCMM now shares the signoff engine
+          // convention (positive skew relieves setup, required = T + skew -
+          // setup). Label the basis next to the values so cross-panel numbers
+          // are read with the same convention.
           'Skew basis',
-          'penalizing (MCMM): setup required = T - setup - skew'
+          'relieving (MCMM, signoff-aligned): setup required = T + skew - setup'
         ],
         [
           '3D PEX Total Capacitance / Elmore',

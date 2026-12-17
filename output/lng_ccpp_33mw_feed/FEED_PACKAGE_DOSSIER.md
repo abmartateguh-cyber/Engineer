@@ -11,7 +11,7 @@
 | **Gas Turbine Generator (GT-4001)** | **24.20** | **MWe** | GE LM2500+G4 DLE @ 32 °C Site (11.0 kV) |
 | **Steam Turbine Generator (ST-5001)** | **8.80** | **MWe** | API 612 Condensing (45 barg / 400 °C -> 0.08 bara) |
 | **Plant Auxiliary Parasitic Load** | **1.35** | **MWe** | LNG Pumps, BFW Pumps, Seawater Pumps, Air/N2 |
-| **Net Export Power to 110 kV Grid** | **31.65** | **MWe** | Via 45 MVA (uk 10%) 11/110 kV Step-Up Transformer (GSU, specified design-basis rating) |
+| **Net Export Power to 110 kV Grid** | **31.65** | **MWe** | Via 45 MVA (uk 10%) 11/110 kV Step-Up Transformer (GSU — specified design-basis rating governs the design; auto-size figures are audit-only context, not the design basis) |
 | **LNG Regasification Sendout Rate** | **5,220** | **kg/h** | 5.220 t/h (5.98 MMSCFD / 7,053 Sm³/h) |
 | **Fuel Thermal Input (LHV / HHV)** | **71.44 / 79.11** | **MWth** | LHV = 49.27 MJ/kg, HHV = 54.56 MJ/kg |
 | **Gross CCPP Efficiency (LHV)** | **46.19%** | **%** | Gross Heat Rate = 7793.5 kJ/kWh |
@@ -151,5 +151,7 @@
 | **BUS-11KV** | 11 | 40.14 | 107.06 | 33.78 | 764.8 |
 | **BUS-6.6KV** | 6.6 | 4.3 | 9.89 | 4.3 | 49.2 |
 | **BUS-400V** | 0.4 | 50.1 | 112.23 | 50.1 | 34.7 |
+
+- **GSU Rating Design Basis (FIP-30)**: the specified **45 MVA ONAN (uk 10%)** rating governs the design and the IEC 60909 fault study above; the generic auto-sizer figures (50 MVA ONAN / 66.5 MVA ONAF / uk 12.5%) are audit-only context, not the design basis.
 
 - **NFPA 59A / API 521 Plot Plan Audit**: 28 unit pairs evaluated, **0 violations** (Tank-to-Boundary = 230 m).

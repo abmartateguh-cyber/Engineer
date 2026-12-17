@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T14:49:24.867Z",
+  "generatedAt": "2026-12-17T16:13:45.360Z",
   "overallPassed": true,
   "modes": [
     {
@@ -7,45 +7,45 @@
       "boot": {
         "title": "OmniEng — Experimental Engineering Workbench",
         "hasOmniEngAPI": true,
-        "omniEngAPIKeys": 202,
+        "omniEngAPIKeys": 205,
         "hasElectronAPI": true,
         "hasViewport3D": true,
         "hasSchematicUI": false,
         "hasPidStudio": false,
         "bodyClasses": "app-shell theme-light has-mac-traffic-lights",
-        "buttonCount": 274,
+        "buttonCount": 279,
         "modalCount": 20,
         "probeCount": 41,
-        "canvasWidth": 852,
-        "canvasHeight": 600,
+        "canvasWidth": 836,
+        "canvasHeight": 594,
         "startOverlayPresent": true,
         "startOverlayVisible": true,
         "viewportCurrentMeshPresent": false
       },
-      "totalIpcCalls": 196,
+      "totalIpcCalls": 210,
       "failedIpcCount": 0,
       "failedIpc": [],
       "consoleErrors": [],
       "consoleWarnings": [
         {
           "message": "File chooser dialog can only be shown with a user activation.",
-          "line": 8171,
-          "sourceId": "http://127.0.0.1:63442/ui/app.js"
+          "line": 9175,
+          "sourceId": "http://127.0.0.1:49837/ui/app.js"
         },
         {
           "message": "File chooser dialog can only be shown with a user activation.",
-          "line": 8171,
-          "sourceId": "http://127.0.0.1:63442/ui/app.js"
+          "line": 9175,
+          "sourceId": "http://127.0.0.1:49837/ui/app.js"
         },
         {
           "message": "Iframe print error, falling back to window.print(): [object DOMException]",
-          "line": 7223,
-          "sourceId": "http://127.0.0.1:63442/ui/app.js"
+          "line": 8129,
+          "sourceId": "http://127.0.0.1:49837/ui/app.js"
         },
         {
           "message": "[SpaceMouse] Pairing unavailable or cancelled: Failed to execute 'requestDevice' on 'HID': Must be handling a user gesture to show a permission request.",
           "line": 67,
-          "sourceId": "http://127.0.0.1:63442/ui/spacemouse_controller.js"
+          "sourceId": "http://127.0.0.1:49837/ui/spacemouse_controller.js"
         }
       ],
       "pageErrors": [],
@@ -58,29 +58,29 @@
       "boot": {
         "title": "OmniEng — Experimental Engineering Workbench",
         "hasOmniEngAPI": true,
-        "omniEngAPIKeys": 202,
+        "omniEngAPIKeys": 206,
         "hasElectronAPI": true,
         "hasViewport3D": true,
         "hasSchematicUI": false,
         "hasPidStudio": false,
-        "bodyClasses": "app-shell theme-light has-mac-traffic-lights",
-        "buttonCount": 274,
+        "bodyClasses": "app-shell has-mac-traffic-lights left-collapsed",
+        "buttonCount": 279,
         "modalCount": 20,
         "probeCount": 41,
-        "canvasWidth": 852,
-        "canvasHeight": 602,
+        "canvasWidth": 836,
+        "canvasHeight": 596,
         "startOverlayPresent": true,
         "startOverlayVisible": true,
         "viewportCurrentMeshPresent": false
       },
-      "totalIpcCalls": 198,
+      "totalIpcCalls": 214,
       "failedIpcCount": 0,
       "failedIpc": [],
       "consoleErrors": [],
       "consoleWarnings": [
         {
           "message": "Iframe print error, falling back to window.print(): [object DOMException]",
-          "line": 7223,
+          "line": 8129,
           "sourceId": "file:///Users/yuta/Desktop/Engineering%20engine/src/ui/app.js"
         },
         {

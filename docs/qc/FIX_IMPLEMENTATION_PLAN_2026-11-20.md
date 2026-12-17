@@ -199,6 +199,85 @@ Executed on the dirty overhaul worktree (196 paths at start, 201 at checkpoint; 
 
 **Left for owner decision / follow-up:** MCMM-vs-signoff skew-convention alignment; sequential edge-blend retargeting; Bartz µ/Pr per-propellant data sourcing (callers still assumed-labelled); `DriverSteamTurbine` unrounded-moisture exposure; bare legacy T/P alias policy (SI pass-through shipped, fail-closed alternative); GSU auto-size audit fields vs specified rating in spec-doc wording; clean-tree commit decision, hosted multi-OS CI, signing/notarization (pre-existing R0 gates).
 
+## Execution log — 2026-12-17 (follow-up wave: owner-decision items resolved + MCP expansion)
+
+Executed on a committed clean baseline (the 2026-12-14 verified worktree was committed as the
+baseline in eight topical slices before this wave, so every change below is diffable against
+`e2f5b4e`), Node v24.16.0. All items below were measured; the full gauntlet results are in the
+2026-12-17 checkpoint of `docs/industrialization/status.md`.
+
+- **MCMM-vs-signoff skew convention (decision taken):** aligned MCMM to the signoff convention —
+  positive launch→capture skew RELIEVES setup (`required = T + skew − tSetup`) and PENALIZES hold.
+  MCMM was the lone outlier (`static_timing_analysis.js` already matched signoff). Convention
+  comments and the studio label updated; no API changes. Hand-derived corner numbers repinned in
+  `test_coverage_branch_gap27.js` (92/92) plus a cross-engine parity probe (identical required
+  times and identical slack deltas for a skew step in both engines). `test_e2e_chip_creation.js`
+  8/8 with measured values unchanged.
+- **Sequential edge-blend retargeting (FIP-33 remainder):** `EdgeBlender.blendEdges` now resolves
+  every target against the ORIGINAL edge list up front and detects edges whose endpoints coincide
+  (1e-4 surgery tolerance) with a corner already blended in the same batch. Corner-blend patches
+  are not implemented, so such blends are SKIPPED with a typed report
+  (`blendBatch.outcomes[].status='skipped-shared-corner'` + reason) and the returned solid carries
+  `blendBatch` (requested/blended/skippedSharedCorner/outcomes + final `manifoldAudit`) — replacing
+  the previous silent T-junction output. Evidence: box probe, shared-corner pair `[0,1]` was 18
+  faces / 7 boundary edges / `isValid:false`, now 12 faces / 0 boundary / `isValid:true`; disjoint
+  `[0,4]`, duplicate `[0,0]`, and missing-index batches all blend/skip honestly with `isValid:true`.
+  Regression pins added to `test_coverage_branch_gap34.js` (20/20); gap2/gap7/gap16/gap23/gap32
+  blender pins unchanged and passing. Null-solid fails closed (TypeError) as before.
+- **`DriverSteamTurbine` unrounded moisture (exposed):** `exhaustQuality.moisturePercentageUnrounded`
+  (11.994689…%) added alongside the unchanged 1dp published field; the LNG engine computes
+  `api612MoistureMarginPct` from the unrounded value (0.0053 pp at 4dp, 1dp fallback documented at
+  the call site) and exposes `stgExhaustMoistureUnroundedPct`. Pins derived from measured output in
+  `test_lng_ccpp_33mw_plant.js` (19/19) and a driver unit pin. FEED model JSON + dossier
+  regenerated; artifact diff is exactly the four moisture fields plus the GSU wording below.
+- **Bare legacy T/P alias policy (decision taken):** SI pass-through KEPT (bare `T`/`P` on
+  `omni:solve-vlle-flash` are kelvin/pascal; magnitude sniffing stays removed). Fail-closed applies
+  to invalid input: present-but-non-finite T/P now return a distinct `INVALID_INPUT` structured
+  error (previously conflated with `unavailable`; no caller depended on the old shape). Six
+  rejection probes (NaN/±Infinity/string/null) + the 150 K/500 Pa SI pin live in
+  `test_coverage_100_pid_plant.js` (29/29); `toStrictFiniteNumber` hoisted to module scope.
+- **GSU spec-doc wording (FIP-30 wording closure):** compiler markdown executive table and §7, the
+  HTML §5 note, and the regenerated dossier state that the specified **45 MVA ONAN (uk 10%)**
+  rating governs the design and the IEC 60909 study, and label the generic auto-sizer figures
+  (50/66.5 MVA, uk 12.5%) audit-only context, not the design basis. Pinned by the new
+  `test/test_lng_gsu_spec_wording.js` (2/2), registered in the root suite's standalone list.
+- **Bartz µ/Pr sourcing (researched; implementation deferred):** per-propellant gas viscosity and
+  Prandtl data paths now have citable public sources — NASA RP-1311 Pt.II App. E Table E.2
+  species transport coefficients + Pt.I §5.2.1 Wilke mixture rule (NTRS 19960044559 /
+  19950013764, GOV_PUBLIC_USE_PERMITTED) and the simpler NASA SP-125 eqs. (4-15)/(4-16) fallback
+  (NTRS 19710019929; cross-check shows the SP-125 power law underestimates dissociated hydrolox
+  product µ by ~2×, so Tier-1 Table E.2 is the recommended path with ±10 % µ / ±15 % Pr-frozen
+  declared tolerances and TR R-132 pure-species anchors). NOT implemented in this wave: the
+  `assumed-typical` labels stay, and the labels' "no citable source is known" implication is
+  superseded by this record. Implementation remains open follow-up work.
+- **MCP expansion (experimental):** `bin/omnieng-mcp.js` now serves read-only resources
+  (`omnieng://capabilities` + five checkout docs: status, limitations, capability matrix, MCP doc,
+  project context; 2 MiB per-file cap, typed `-32602` errors) and per-tool MCP annotations derived
+  from the gate classification. The mutating gate was audited against the handlers and five
+  side-effecting channels were moved behind the approval gate (`hpc:generate-openfoam-case`,
+  `hpc:generate-calculix-case` — `writeToDisk` file writes; `omni:cancel-compute-job` — queue
+  state; `omni:stenographer-query`/`-evaluate-proposal` — proposal ledger state), and
+  `omni:open-project` is now `destructiveHint: true` (replaces the active archive/session).
+  `docs/mcp.md` documents the annotations as an additive extension on the negotiated
+  `2024-11-05` protocol (hint surface only; the gate is the enforcement). `test_mcp_server.js`
+  12/12 (all six resources read, gate negatives on case-generation and job-cancellation).
+- **Verification gauntlet (this wave, all measured):** root `npm test` **2,438/2,438 exit 0**
+  (worktree guard 4,371 paths unchanged during the run); `test:vv` **22/22** and fast **20/20**;
+  `audit:ui` overall pass (web bridge 210 / Electron preload 214 IPC calls, 0 failed, 0 console
+  errors — one non-fatal handler error observed and recorded: `omni:design-spaceship-vehicle`
+  "An object could not be cloned" during the headless probe); layout metrics PASS at all five
+  resolutions; `pack --mac` exit 0 and packaged `--test-ui` "UI smoke passed"; syntax 850/850;
+  IPC 210 exposed / 211 registrations; renderer sinks, determinism, secret scan, and
+  `git diff --check` PASS; lint 0 errors / 779 warnings; `tsc` 0 diagnostics; dependency audit
+  exit 0 (moderate-only chains unchanged). `format:check` reports the same five pre-existing
+  warnings as HEAD (files untouched by this wave); the wave's changed files are prettier-clean.
+
+**Remaining open after this wave:** Bartz µ/Pr Tier-1 implementation (RP-1311 Table E.2 path,
+researched above); hosted multi-OS CI evidence; code signing/notarization; the moderate
+`glob@7`/`electron-builder` advisory chains; `omni:design-spaceship-vehicle` headless-clone probe
+error (non-fatal, needs a typed payload fix or probe exclusion); corner-blend patches for edges
+meeting at a blended corner (skipped honestly, not implemented).
+
 ## Annex — evidence pointers
 
 - Full-suite failures repro & HEAD baselines: `/tmp/qe_full_test.log`, `/tmp/ee_head` (read-only `git archive HEAD` snapshot), gap26 41/41@HEAD vs 40/41@WT; gap31 66/67@WT (missing-canvas) vs 66/67@HEAD (SBOM-only fail, fixed by overhaul).

@@ -2998,6 +2998,7 @@ endmodule
         'test/test_e2e_chip_creation.js',
         'test/test_e2e_interactive_cae.js',
         'test/test_lng_ccpp_33mw_plant.js',
+        'test/test_lng_gsu_spec_wording.js',
         'test/test_mcp_server.js',
         // Blank-first upgrade suites: white-sheet authoring + clean boot (no mock auto-loads).
         'test/test_pid_white_sheet_authoring.js',

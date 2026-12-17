@@ -286,9 +286,9 @@
           ? formatSlack(signoff.hold?.slackNs, holdPasses)
           : `Unavailable (${signoff.hold?.status ?? 'not applicable'})`;
       // FIP-28 skew-convention label: this card's setup check uses the signoff
-      // engine convention (positive skew relieves setup), which differs from
-      // the MCMM panel's penalizing convention. Report both conventions so
-      // cross-panel numbers are not compared with a mixed basis.
+      // engine convention (positive skew relieves setup), now shared by the
+      // MCMM panel as well. Report the convention so cross-panel numbers are
+      // read with the same basis.
       metrics.push(
         ['Setup slack', formatSlack(signoff.setup?.slackNs, signoff.setup?.passed)],
         ['Hold margin', holdText],

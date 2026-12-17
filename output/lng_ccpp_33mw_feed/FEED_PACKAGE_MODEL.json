@@ -549,6 +549,7 @@
         "exhaustQuality": {
           "vaporQuality": 0.88,
           "moisturePercentage": 12,
+          "moisturePercentageUnrounded": 11.994689317774753,
           "meetsApi612MoistureLimit": true,
           "erosionRisk": false
         },
@@ -652,9 +653,10 @@
       "fuelSuperheatMarginC": 62.4,
       "minRequiredSuperheatMarginC": 28,
       "stgExhaustMoisturePct": 12,
+      "stgExhaustMoistureUnroundedPct": 11.994689317774753,
       "api612MaxMoistureLimitPct": 12,
-      "api612MoistureMarginPct": 0,
-      "api612MoistureMarginBasis": "api612MaxMoistureLimitPct - stgExhaustMoisturePct at published (1dp) precision; sub-0.05pp margins are not resolvable from stEval because DriverSteamTurbine rounds moisturePercentage to 1dp",
+      "api612MoistureMarginPct": 0.0053,
+      "api612MoistureMarginBasis": "api612MaxMoistureLimitPct - stgExhaustMoistureUnroundedPct (DriverSteamTurbine unrounded exhaust moisture, 4dp margin); falls back to the 1dp published moisture only if the unrounded value is absent",
       "seawaterOutfallDeltaTC": 3.7,
       "maxPermissibleSeawaterDeltaTC": 5
     },

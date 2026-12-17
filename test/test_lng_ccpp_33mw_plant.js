@@ -15,6 +15,7 @@ const {
   PlantEngineeringMasterApi
 } = require('../src/core/plant/plant_engineering_master_api');
 const { PIDEngine } = require('../src/core/plant/pid_engine');
+const { DriverSteamTurbine } = require('../src/core/plant/rotating/driver_steam_turbine');
 const { assertWellFormedRawSvg } = require('../scripts/generate_complete_lng_feed_outputs');
 
 describe('33.0 MWe LNG Regasification & Combined Cycle Power Plant (CCPP) FEED Suite', () => {
@@ -95,16 +96,35 @@ describe('33.0 MWe LNG Regasification & Combined Cycle Power Plant (CCPP) FEED S
     assert.ok(checks.mercuryInLngUgNm3 < 0.01);
     assert.ok(checks.fuelSuperheatMarginC >= checks.minRequiredSuperheatMarginC);
     assert.ok(checks.stgExhaustMoisturePct <= checks.api612MaxMoistureLimitPct);
-    // FIP-37 #4: explicit API 612 moisture margin at published precision.
-    // Nominal case sits essentially AT the limit within the driver's 1dp
-    // rounding (unrounded moisture ~11.995% => ~0.005pp true margin), so the
-    // published margin is 0.0 and must be labeled as at-limit, not comfortable.
+    // FIP-37 #4: margin is now computed from the driver's unrounded exhaust
+    // moisture (measured 11.994689317774753% at published 1dp = 12.0%), so the
+    // disclosed margin is the true nonzero 0.0053pp (4dp), not 0.0-at-1dp.
+    assert.ok(Number.isFinite(checks.stgExhaustMoistureUnroundedPct));
     assert.strictEqual(
       checks.api612MoistureMarginPct,
-      Number((checks.api612MaxMoistureLimitPct - checks.stgExhaustMoisturePct).toFixed(3))
+      Number((checks.api612MaxMoistureLimitPct - checks.stgExhaustMoistureUnroundedPct).toFixed(4))
     );
+    assert.ok(Math.abs(checks.api612MoistureMarginPct - 0.0053) < 1e-9);
+    assert.ok(checks.api612MoistureMarginPct > 0);
+    assert.match(checks.api612MoistureMarginBasis, /[Uu]nrounded/);
     assert.match(checks.api612MoistureMarginBasis, /1dp/);
     assert.ok(checks.seawaterOutfallDeltaTC <= checks.maxPermissibleSeawaterDeltaTC);
+  });
+
+  it('FIP-37 #4: DriverSteamTurbine exposes unrounded exhaust moisture alongside the 1dp published value', () => {
+    const st = DriverSteamTurbine.evaluateSteamTurbine({
+      inletPressureBarg: 45,
+      inletTempC: 400,
+      exhaustPressureBara: 0.08,
+      shaftPowerKW: 8800,
+      internalEfficiency: 0.825,
+      mechanicalEfficiency: 0.975,
+      turbineType: 'CONDENSING'
+    });
+    const unrounded = st.exhaustQuality.moisturePercentageUnrounded;
+    assert.equal(typeof unrounded, 'number');
+    assert.ok(Number.isFinite(unrounded));
+    assert.strictEqual(st.exhaustQuality.moisturePercentage, Math.round(unrounded * 10) / 10);
   });
 
   it('FIP-13: mass/energy closure is a real inequality - a perturbed out-stream must break conservation', () => {

@@ -707,6 +707,14 @@ class LngCcpp33MwEngine {
     const grossHeatRateKJkWh = Number(((fuelLhvMWth * 3600.0) / totalGrossPowerMWe).toFixed(1));
     const netHeatRateKJkWh = Number(((fuelLhvMWth * 3600.0) / netExportPowerMWe).toFixed(1));
 
+    // FIP-37 #4 (additive): margin from the driver's unrounded exhaust moisture;
+    // falls back to the 1dp published field if the unrounded value is absent.
+    const stMoistureUnrounded = stEval.exhaustQuality.moisturePercentageUnrounded;
+    const stMoistureForMargin =
+      typeof stMoistureUnrounded === 'number' && Number.isFinite(stMoistureUnrounded)
+        ? stMoistureUnrounded
+        : stEval.exhaustQuality.moisturePercentage;
+
     return {
       success: true,
       plantCapacity: {
@@ -773,18 +781,15 @@ class LngCcpp33MwEngine {
         fuelSuperheatMarginC: Number((fuelDeliveryTempC - fuelConditioning.thermalDewPointAnalysis.estimatedHcdpC).toFixed(1)),
         minRequiredSuperheatMarginC: 28.0,
         stgExhaustMoisturePct: stEval.exhaustQuality.moisturePercentage,
+        stgExhaustMoistureUnroundedPct: stMoistureForMargin,
         api612MaxMoistureLimitPct: 12.0,
-        // FIP-37 suspect #4 (additive): explicit API 612 moisture margin so the
-        // 1-decimal published moisture cannot silently mask a near-zero margin.
-        // DriverSteamTurbine rounds moisturePercentage to 1dp (vaporQuality to
-        // 3dp), so stEval exposes no fuller-precision moisture; the margin is
-        // therefore limit − published value, and a 0.0 here means AT the limit
-        // within the 0.05pp rounding quantum — not comfortably below it. The
-        // driver's unrounded value (internal to DriverSteamTurbine) is needed
-        // to resolve sub-quantum margins such as the nominal-case ~0.005pp.
-        api612MoistureMarginPct: Number((12.0 - stEval.exhaustQuality.moisturePercentage).toFixed(3)),
+        // FIP-37 suspect #4 (additive): explicit API 612 moisture margin computed
+        // from the driver's unrounded exhaust moisture (moisturePercentageUnrounded,
+        // 1dp published field as fallback), so sub-0.05pp margins resolve to a
+        // small nonzero value instead of the 0.0-at-published-precision artifact.
+        api612MoistureMarginPct: Number((12.0 - stMoistureForMargin).toFixed(4)),
         api612MoistureMarginBasis:
-          'api612MaxMoistureLimitPct - stgExhaustMoisturePct at published (1dp) precision; sub-0.05pp margins are not resolvable from stEval because DriverSteamTurbine rounds moisturePercentage to 1dp',
+          'api612MaxMoistureLimitPct - stgExhaustMoistureUnroundedPct (DriverSteamTurbine unrounded exhaust moisture, 4dp margin); falls back to the 1dp published moisture only if the unrounded value is absent',
         seawaterOutfallDeltaTC: swSys.blendedOutfallDeltaTC,
         maxPermissibleSeawaterDeltaTC: 5.0
       },

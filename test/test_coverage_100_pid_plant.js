@@ -2634,6 +2634,25 @@ async function runCoverage100PidPlantTests() {
         assert.strictEqual(vlleBareSI.temperatureK, 150);
         assert.strictEqual(vlleBareSI.pressurePa, 500);
         assert.ok(vlleBareSI.warnings.some((w) => /SI; no unit sniffing/.test(w)));
+        // Fail closed on invalid input (not on bare-ness): present-but-
+        // non-finite / non-numeric bare T/P values are rejected outright.
+        for (const badTP of [
+          { T: NaN, P: 500 },
+          { T: Infinity, P: 500 },
+          { T: 'not-a-number', P: 500 },
+          { T: 150, P: NaN },
+          { T: 150, P: Infinity },
+          { T: 150, P: null }
+        ]) {
+          const badTPRes = await call('omni:solve-vlle-flash', {
+            components: ['Water', 'n-Hexane'],
+            z: [0.5, 0.5],
+            ...badTP
+          });
+          assert.strictEqual(badTPRes.success, false, `expected rejection for ${JSON.stringify(badTP)}`);
+          assert.strictEqual(badTPRes.status, 'invalid-input');
+          assert.strictEqual(badTPRes.error.code, 'INVALID_INPUT');
+        }
         assert.strictEqual(
           (
             await call('omni:solve-vlle-flash', {

@@ -5,7 +5,13 @@
  * degenerate/duplicate/collapsed-face sweep and a 2-manifold audit
  * (suspect #9, FIP-33); both are reported on the operation result
  * (`degenerateFacesRemoved`, `duplicateFacesRemoved`, `manifoldAudit`)
- * rather than silently assumed.
+ * rather than silently assumed. Sequential batches (`blendEdges`) resolve
+ * targets against the original edge list and skip edges whose endpoints
+ * coincide with an already-blended corner of the same batch — corner-blend
+ * patches are not implemented, so such blends would leave T-junction
+ * boundary edges. The batch outcome is reported on the returned solid as
+ * `blendBatch` (requested/blended/skippedSharedCorner/outcomes plus a final
+ * `manifoldAudit`) instead of silently returning invalid geometry.
  */
 
 const { Vector3 } = require('../math/linear_algebra');
@@ -348,14 +354,59 @@ class EdgeBlender {
   }
 
   static blendEdges(solid, edgeIndices, radius, options = {}) {
-    let result = solid;
+    if (!solid || typeof solid !== 'object') {
+      throw new TypeError('Edge blending requires a solid object.');
+    }
     const indices = Array.isArray(edgeIndices) ? edgeIndices : [edgeIndices];
-    for (const idx of indices) {
-      const targetEdge = typeof idx === 'number' ? result.edges?.[idx] : idx;
-      if (targetEdge) {
-        const res = EdgeBlender.applyFillet(result, targetEdge, radius, options);
-        result = res?.solid || res || result;
+    // Resolve every target against the caller's edge list up front: numeric
+    // indices refer to the original topology, not the mid-batch mutated one.
+    const targets = indices.map((idx) => ({
+      index: idx,
+      edge: typeof idx === 'number' ? solid.edges?.[idx] ?? null : idx ?? null
+    }));
+    const CORNER_MATCH_EPS = 1e-4; // same scale as the surgery vertex matching
+    const consumedCorners = [];
+    const outcomes = [];
+    let result = solid;
+    for (const target of targets) {
+      if (!target.edge) {
+        outcomes.push({ index: target.index, status: 'missing' });
+        continue;
       }
+      const endpoints = [target.edge.start?.point, target.edge.end?.point].filter(Boolean);
+      const sharedCorner = consumedCorners.some(
+        (corner) => corner && endpoints.some((point) => point && EdgeBlender._dist(point, corner) < CORNER_MATCH_EPS)
+      );
+      if (sharedCorner) {
+        // Corner-blend support is not implemented: blending an edge into a
+        // corner already claimed by an earlier blend of this batch leaves
+        // T-junction boundary edges (manifoldAudit.isValid=false). Skip and
+        // report instead of emitting silently invalid geometry.
+        outcomes.push({
+          index: target.index,
+          status: 'skipped-shared-corner',
+          reason: 'Edge endpoint coincides with a corner already blended in this batch; corner blends are not implemented.'
+        });
+        continue;
+      }
+      const res = EdgeBlender.applyFillet(result, target.edge, radius, options);
+      result = res?.solid || res || result;
+      consumedCorners.push(...endpoints.map((point) => point.clone()));
+      outcomes.push({
+        index: target.index,
+        status: 'blended',
+        blendFacesCount: res?.blendFacesCount,
+        manifoldAudit: res?.manifoldAudit
+      });
+    }
+    if (outcomes.length > 0 && result && typeof result === 'object') {
+      result.blendBatch = {
+        requested: indices.length,
+        blended: outcomes.filter((o) => o.status === 'blended').length,
+        skippedSharedCorner: outcomes.filter((o) => o.status === 'skipped-shared-corner').length,
+        outcomes,
+        manifoldAudit: EdgeBlender._auditManifoldness(result)
+      };
     }
     return result;
   }

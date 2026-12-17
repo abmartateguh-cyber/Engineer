@@ -16,15 +16,22 @@
  * authoring time), derived from the same channel registry the Electron and
  * web-workstation dispatchers use, so schemas/descriptions/maturity stay in
  * sync with the application. Each tool carries MCP annotations
- * (readOnlyHint/destructiveHint) and an experimental-framing suffix.
+ * (readOnlyHint/idempotentHint/destructiveHint, plus the IPC channel name as
+ * title) and an experimental-framing suffix.
  *
- * Mutating channels (project save/open, CAS blob writes, job submission,
- * Stenographer execution, and similar state/file-changing operations) are
- * approval-gated: they require BOTH the server environment variable
- * OMNIENG_MCP_ALLOW_MUTATING=1 AND a per-call "confirm": true argument.
- * The confirm flag is consumed by this server and never forwarded to the
- * channel handler. Everything else is treated as a read-only calculation
- * or query and still runs behind the normal IPC schema/sender validation.
+ * Resources expose read-only project documentation from the checkout: a
+ * synthetic capabilities JSON plus five Markdown documents, read from disk
+ * on each request (never written) with a 2 MiB per-file cap.
+ *
+ * Mutating channels (project save/open/new, CAS blob writes, job
+ * submission/cancellation, Stenographer execution/queries/proposals,
+ * solver case-file generation, and similar state/file-changing
+ * operations) are approval-gated: they require BOTH the server
+ * environment variable OMNIENG_MCP_ALLOW_MUTATING=1 AND a per-call
+ * "confirm": true argument. The confirm flag is consumed by this server
+ * and never forwarded to the channel handler. Everything else is treated
+ * as a read-only calculation or query and still runs behind the normal
+ * IPC schema/sender validation.
  *
  * State note: this is a separate Node process with its own in-memory state
  * (project session, CAS blobs, Stenographer ledger). It does not share
@@ -115,8 +122,13 @@ const MUTATING_CHANNELS = new Set([
   'omni:record-project-command',
   'omni:add-blob',
   'omni:stenographer-execute-tool',
+  'omni:stenographer-query',
+  'omni:stenographer-evaluate-proposal',
   'omni:self-heal-design',
-  'omni:load-omni-archive'
+  'omni:load-omni-archive',
+  'omni:cancel-compute-job',
+  'hpc:generate-openfoam-case',
+  'hpc:generate-calculix-case'
 ]);
 
 function isMutatingChannel(channel) {
@@ -124,6 +136,16 @@ function isMutatingChannel(channel) {
   // Job-submission channels start work in the local scheduler.
   return /(^|:)(submit|execute)-/.test(channel) && /(job|tool)/.test(channel);
 }
+
+// Mutating channels that genuinely destroy state (destructiveHint: true):
+// save-project overwrites the target .omni container on disk (the atomic
+// save keeps a .bak copy of the prior file), new-project discards the
+// active in-memory project session, and open-project replaces the active
+// archive and session with the loaded file. The other mutating channels
+// only change or add state (undo/redo/record, additive blob writes,
+// Stenographer queries/proposals, case-file generation, job cancel,
+// job submission) and stay destructiveHint: false.
+const DESTRUCTIVE_CHANNELS = new Set(['omni:save-project', 'omni:new-project', 'omni:open-project']);
 
 function isMutatingAllowed() {
   return process.env.OMNIENG_MCP_ALLOW_MUTATING === '1';
@@ -216,7 +238,13 @@ registerTool(
     description:
       'Report OmniEng MCP server identity, channel counts by domain, and the mutating-tool gate state. Experimental; not release-approved.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+    annotations: {
+      title: 'OmniEng server info',
+      readOnlyHint: true,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
   },
   { synthetic: 'server_info' }
 );
@@ -250,10 +278,17 @@ for (const meta of channelRegistry.values()) {
       name: toolNameForChannel(meta.channel),
       description,
       inputSchema,
-      annotations: { readOnlyHint: !mutating, destructiveHint: mutating, openWorldHint: false }
+      annotations: annotationsForChannel(mutating, DESTRUCTIVE_CHANNELS.has(meta.channel), meta.channel)
     },
     { channel: meta.channel, mutating, wrapped }
   );
+}
+
+function annotationsForChannel(mutating, destructive, title) {
+  if (!mutating) {
+    return { title, readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false };
+  }
+  return { title, readOnlyHint: false, destructiveHint: destructive, openWorldHint: false };
 }
 
 function domainChannelCounts() {
@@ -267,8 +302,51 @@ function mutatingChannelList() {
 }
 
 // ---------------------------------------------------------------------------
-// Resources
+// Resources: synthetic capabilities JSON plus read-only Markdown documents
+// from the checkout. File-backed resources are read from disk per request,
+// never written, and capped at MAX_RESOURCE_BYTES per file.
 // ---------------------------------------------------------------------------
+const MAX_RESOURCE_BYTES = 2 * 1024 * 1024;
+
+const DOC_RESOURCES = [
+  {
+    uri: 'omnieng://status',
+    filePath: ['docs', 'industrialization', 'status.md'],
+    name: 'OmniEng industrialization status',
+    description: 'Dated local verification checkpoints (docs/industrialization/status.md).',
+    mimeType: 'text/markdown'
+  },
+  {
+    uri: 'omnieng://limitations',
+    filePath: ['docs', 'known_limitations.md'],
+    name: 'OmniEng known limitations',
+    description: 'Current product limitations (docs/known_limitations.md).',
+    mimeType: 'text/markdown'
+  },
+  {
+    uri: 'omnieng://capability-matrix',
+    filePath: ['docs', 'industrialization', 'capability_matrix.md'],
+    name: 'OmniEng capability matrix',
+    description:
+      'Capability-to-route matrix generated from the live source registries (docs/industrialization/capability_matrix.md).',
+    mimeType: 'text/markdown'
+  },
+  {
+    uri: 'omnieng://mcp-docs',
+    filePath: ['docs', 'mcp.md'],
+    name: 'OmniEng MCP server documentation',
+    description: 'Documentation for this MCP server itself (docs/mcp.md).',
+    mimeType: 'text/markdown'
+  },
+  {
+    uri: 'omnieng://project-context',
+    filePath: ['PROJECT-CONTEXT.md'],
+    name: 'OmniEng project context',
+    description: 'Repository purpose and current industrialization context (PROJECT-CONTEXT.md).',
+    mimeType: 'text/markdown'
+  }
+];
+
 const RESOURCES = [
   {
     uri: 'omnieng://capabilities',
@@ -276,19 +354,29 @@ const RESOURCES = [
     description: 'Registered channel counts by domain and the mutating-channel list (experimental).',
     mimeType: 'application/json'
   },
-  {
-    uri: 'omnieng://status',
-    name: 'OmniEng industrialization status',
-    description: 'Dated local verification checkpoints (docs/industrialization/status.md).',
-    mimeType: 'text/markdown'
-  },
-  {
-    uri: 'omnieng://limitations',
-    name: 'OmniEng known limitations',
-    description: 'Current product limitations (docs/known_limitations.md).',
-    mimeType: 'text/markdown'
-  }
+  ...DOC_RESOURCES.map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType }))
 ];
+
+function resourceError(uri, reason) {
+  const err = new Error(`Resource '${uri}' is unavailable: ${reason}`);
+  err.rpcCode = -32602;
+  return err;
+}
+
+function readDocResource(uri, doc) {
+  const filePath = path.join(REPO_ROOT, ...doc.filePath);
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    throw resourceError(uri, `${filePath} does not exist in this checkout`);
+  }
+  if (!stat.isFile()) throw resourceError(uri, `${filePath} is not a regular file`);
+  if (stat.size > MAX_RESOURCE_BYTES) {
+    throw resourceError(uri, `${filePath} is ${stat.size} bytes, over the ${MAX_RESOURCE_BYTES}-byte resource cap`);
+  }
+  return fs.readFileSync(filePath, 'utf8');
+}
 
 function readResource(uri) {
   if (uri === 'omnieng://capabilities') {
@@ -315,13 +403,9 @@ function readResource(uri) {
       ]
     };
   }
-  const fileByUri = {
-    'omnieng://status': path.join(REPO_ROOT, 'docs', 'industrialization', 'status.md'),
-    'omnieng://limitations': path.join(REPO_ROOT, 'docs', 'known_limitations.md')
-  };
-  const filePath = fileByUri[uri];
-  if (!filePath) return null;
-  return { contents: [{ uri, mimeType: 'text/markdown', text: fs.readFileSync(filePath, 'utf8') }] };
+  const doc = DOC_RESOURCES.find((r) => r.uri === uri);
+  if (!doc) return null;
+  return { contents: [{ uri, mimeType: doc.mimeType, text: readDocResource(uri, doc) }] };
 }
 
 // ---------------------------------------------------------------------------

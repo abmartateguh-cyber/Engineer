@@ -2,7 +2,28 @@
 
 <!-- claims:evidence:status.md dated checkpoint records (2026-10-29/30/31, 2026-11-01, and 2026-11-02 final measured gate results); the marked occurrence documents PCG input-validation behavior with recorded code references -->
 
-Updated: 2026-12-14 (latest measured local verification; older dated checkpoints are retained as historical records)
+Updated: 2026-12-17 (latest measured local verification; older dated checkpoints are retained as historical records)
+
+## Final local verification checkpoint — 2026-12-17 (QC follow-up wave + MCP expansion)
+
+Measured on this checkout with Node v24.16.0 on macOS after resolving the QC plan's remaining
+owner-decision items (skew-convention alignment, sequential edge-blend retargeting, unrounded
+steam-turbine moisture, bare T/P alias policy, GSU spec wording — see the 2026-12-17 execution
+log in `docs/qc/FIX_IMPLEMENTATION_PLAN_2026-11-20.md`) and expanding the experimental MCP stdio
+server (resources + honest tool annotations + five side-effecting channels moved behind the
+mutating gate). The verified 2026-12-14 worktree was first committed as a clean baseline in eight
+topical slices, so this wave's diff is reviewable against that baseline. These are local
+experimental checks; they are not release validation, independent engineering review, or approval
+for safety-critical use.
+
+- **Full root suite:** `npm test` → **exit 0**, **2,438/2,438 experimental smoke assertions passed**, **0 unavailable**, **0 failed**; worktree guard reported 4,371 paths unchanged across the run (includes the new `test_lng_gsu_spec_wording.js` standalone suite, extended MCP tests, the MCMM/signoff skew parity probe, and the edge-blender sequential-blend regressions).
+- **V&V runner:** `npm run test:vv` → **22 passed, 0 unavailable, 0 failed (22 listed)**; fast subset `test:vv:fast` → **20/20**.
+- **Every-tool audit:** `npm run audit:ui` → overall pass, exit 0; web-server bridge **210 IPC calls / 0 failed**, Electron preload **214 / 0 failed**, **0 console errors** in both modes. One non-fatal handler error was observed in the headless probe and is recorded as an open item: `omni:design-spaceship-vehicle` — "An object could not be cloned" (the audit still counted 0 failed calls).
+- **Static checks:** JavaScript syntax **850/850**; TypeScript **0 diagnostics**; renderer sinks **PASS** (47 first-party scripts, 16 reviewed assignments); determinism **PASS**; secret-pattern scan **PASS**; `git diff --check` **clean**; `npm run lint` exit 0 with **779 warnings and 0 errors**; IPC surface **210 exposed preload channels / 211 registered handlers**; `npm run dependency:audit` exit 0 (moderate-only `glob@7`/`electron-builder` chains unchanged, none ≥ high). `npm run format:check` reports the **same five pre-existing warnings as the baseline HEAD** (all five files untouched by this wave); every file changed by this wave is prettier-clean.
+- **Layout:** `npx electron scripts/verify_layout_metrics.js` → **PASS at all five resolutions** (720×540 … 1920×1080), 0 overlaps.
+- **Packaged app:** `npm run pack -- --mac` → **exit 0** (ad-hoc signature, no notarization; electron-builder 26.18.1 / Electron 43.8.6 dir build); packaged binary `--test-ui` → **"UI smoke passed."** (10/10 checks, exit 0).
+- **Baseline note:** the previously dirty (verified) 2026-12-14 worktree is now committed — HEAD at wave start `e2f5b4e` (eight slices: tooling, core engines, main/IPC security, UI/clean-boot, tests, scripts, MCP server, docs+FEED artifacts) — so the branch is 19 commits ahead of `origin/main` after this checkpoint's commit.
+- **Open items:** Bartz µ/Pr Tier-1 implementation (citable NASA RP-1311 Pt.II Table E.2 + Wilke path researched and recorded in the QC log; `assumed-typical` labels remain until implemented); corner-blend patches for edges meeting at an already-blended corner (now skipped honestly with a typed report instead of emitting T-junctions); the `omni:design-spaceship-vehicle` headless structured-clone probe error (non-fatal); hosted multi-OS CI evidence, code signing/notarization, and the moderate advisory chains. Maturity remains experimental and not release-approved.
 
 ## Final local verification checkpoint — 2026-12-14 (real-software upgrade)
 

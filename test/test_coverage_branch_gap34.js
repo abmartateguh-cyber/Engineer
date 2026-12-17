@@ -2992,6 +2992,48 @@ async function runBranchGap34CoverageTests() {
     const blended = EdgeBlender.blendEdges(box, [0], 0.5, { subdivisions: 3 });
     assert.ok(blended.faces.length >= 6);
 
+    // Sequential blend retargeting (FIP-33 follow-up): targets resolve against
+    // the original edge list, disjoint edges blend to a valid manifold, and
+    // edges sharing an already-blended corner are skipped with a typed report
+    // instead of emitting T-junction boundary edges.
+    const seqDisjoint = EdgeBlender.blendEdges(BRepPrimitives.createBox(10, 10, 10), [0, 4], 0.5, {
+      subdivisions: 3
+    });
+    assert.strictEqual(seqDisjoint.blendBatch.requested, 2);
+    assert.strictEqual(seqDisjoint.blendBatch.blended, 2);
+    assert.strictEqual(seqDisjoint.blendBatch.skippedSharedCorner, 0);
+    assert.strictEqual(seqDisjoint.blendBatch.manifoldAudit.isValid, true);
+    assert.strictEqual(seqDisjoint.blendBatch.manifoldAudit.boundaryEdgeCount, 0);
+
+    const seqSharedCorner = EdgeBlender.blendEdges(BRepPrimitives.createBox(10, 10, 10), [0, 1], 0.5, {
+      subdivisions: 3
+    });
+    assert.strictEqual(seqSharedCorner.blendBatch.blended, 1);
+    assert.strictEqual(seqSharedCorner.blendBatch.skippedSharedCorner, 1);
+    assert.strictEqual(seqSharedCorner.blendBatch.outcomes[0].status, 'blended');
+    assert.strictEqual(seqSharedCorner.blendBatch.outcomes[1].status, 'skipped-shared-corner');
+    assert.ok(
+      seqSharedCorner.blendBatch.outcomes[1].reason.includes('corner blends are not implemented'),
+      'skip reason must be explicit'
+    );
+    assert.strictEqual(seqSharedCorner.blendBatch.manifoldAudit.isValid, true);
+    assert.strictEqual(seqSharedCorner.blendBatch.manifoldAudit.boundaryEdgeCount, 0);
+
+    const seqDuplicate = EdgeBlender.blendEdges(BRepPrimitives.createBox(10, 10, 10), [0, 0], 0.5, {
+      subdivisions: 3
+    });
+    assert.strictEqual(seqDuplicate.blendBatch.blended, 1);
+    assert.strictEqual(seqDuplicate.blendBatch.skippedSharedCorner, 1);
+    assert.strictEqual(seqDuplicate.blendBatch.manifoldAudit.isValid, true);
+
+    const seqMissing = EdgeBlender.blendEdges(BRepPrimitives.createBox(10, 10, 10), [0, 999], 0.5, {
+      subdivisions: 3
+    });
+    assert.strictEqual(seqMissing.blendBatch.blended, 1);
+    assert.strictEqual(seqMissing.blendBatch.outcomes[1].status, 'missing');
+    assert.strictEqual(seqMissing.blendBatch.manifoldAudit.isValid, true);
+    assert.throws(() => EdgeBlender.blendEdges(null, [0], 0.5), TypeError);
+
     // Error guards in _hydrateSolid / applyFillet / applyChamfer / _faceCentroid
     assert.throws(() => EdgeBlender._hydrateSolid(null), TypeError);
     assert.throws(() => EdgeBlender._hydrateSolid({ vertices: [], faces: [] }), TypeError);

@@ -140,6 +140,43 @@ async function main() {
       assert.equal(names.size, tools.length, 'tool names must be unique');
     });
 
+    await check('tool annotations: read-only idempotent hints, destructive reserved for save/new project', async () => {
+      const readonly = tools.find((t) => t.description.includes('omni:generate-maturity-report'));
+      assert.ok(readonly, 'maturity report tool present');
+      assert.equal(readonly.annotations.readOnlyHint, true);
+      assert.equal(readonly.annotations.idempotentHint, true);
+      assert.equal(readonly.annotations.destructiveHint, false);
+      assert.equal(readonly.annotations.title, 'omni:generate-maturity-report');
+      const save = tools.find((t) => t.description.includes('omni:save-project'));
+      assert.ok(save, 'save-project tool present');
+      assert.equal(save.annotations.readOnlyHint, false);
+      assert.equal(save.annotations.destructiveHint, true, 'save-project overwrites the .omni container');
+      const newProject = tools.find((t) => t.description.includes('omni:new-project'));
+      assert.ok(newProject, 'new-project tool present');
+      assert.equal(newProject.annotations.destructiveHint, true, 'new-project discards the active session');
+      const addBlob = tools.find((t) => t.description.includes('omni:add-blob'));
+      assert.ok(addBlob, 'add-blob tool present');
+      assert.equal(addBlob.annotations.readOnlyHint, false);
+      assert.equal(addBlob.annotations.destructiveHint, false, 'add-blob is additive, not destructive');
+      assert.ok(!addBlob.annotations.idempotentHint, 'mutating tools do not claim idempotency');
+      const openProject = tools.find((t) => t.description.includes('omni:open-project'));
+      assert.ok(openProject, 'open-project tool present');
+      assert.equal(openProject.annotations.readOnlyHint, false);
+      assert.equal(openProject.annotations.destructiveHint, true, 'open-project replaces the active archive/session');
+      const foamCase = tools.find((t) => t.description.includes('hpc:generate-openfoam-case'));
+      assert.ok(foamCase, 'openfoam case tool present');
+      assert.equal(foamCase.annotations.readOnlyHint, false, 'case generation can write files to disk');
+      const cancelJob = tools.find((t) => t.description.includes('omni:cancel-compute-job'));
+      assert.ok(cancelJob, 'cancel-compute-job tool present');
+      assert.equal(cancelJob.annotations.readOnlyHint, false, 'job cancellation changes queue state');
+      const stenoQuery = tools.find((t) => t.description.includes('omni:stenographer-query'));
+      assert.ok(stenoQuery, 'stenographer-query tool present');
+      assert.equal(stenoQuery.annotations.readOnlyHint, false, 'stenographer queries create proposal ledger state');
+      const info = tools.find((t) => t.name === 'omnieng_server_info');
+      assert.equal(info.annotations.readOnlyHint, true);
+      assert.equal(info.annotations.idempotentHint, true);
+    });
+
     await check('mutating tools are annotated and gated by default', async () => {
       const save = tools.find((t) => t.description.includes('omni:save-project'));
       assert.ok(save, 'save-project tool present');
@@ -151,6 +188,19 @@ async function main() {
       });
       assert.equal(locked.error && locked.error.code, -32001, 'gate must refuse without env/confirm');
       assert.ok(locked.error.message.includes('OMNIENG_MCP_ALLOW_MUTATING'));
+      // Side-effecting channels that are not project-save-shaped must also be
+      // gated (writeToDisk case generation, queue-state cancellation).
+      const foamCase = tools.find((t) => t.description.includes('hpc:generate-openfoam-case'));
+      assert.ok(foamCase, 'openfoam case tool present');
+      const foamLocked = await server.request('tools/call', {
+        name: foamCase.name,
+        arguments: { writeToDisk: true, outputDir: '/tmp/should-not-exist-foam' }
+      });
+      assert.equal(foamLocked.error && foamLocked.error.code, -32001, 'case generation must be gated');
+      const cancelJob = tools.find((t) => t.description.includes('omni:cancel-compute-job'));
+      assert.ok(cancelJob, 'cancel-compute-job tool present');
+      const cancelLocked = await server.request('tools/call', { name: cancelJob.name, arguments: {} });
+      assert.equal(cancelLocked.error && cancelLocked.error.code, -32001, 'job cancellation must be gated');
     });
 
     await check('tools/call omnieng_server_info reports experimental state and closed gate', async () => {
@@ -186,18 +236,31 @@ async function main() {
       assert.deepEqual(ping.result, {});
     });
 
-    await check('resources/list + read capabilities/status/limitations', async () => {
+    await check('resources/list + read capabilities, five docs, and unknown-URI error', async () => {
       const list = await server.request('resources/list');
       const uris = list.result.resources.map((r) => r.uri);
       assert.ok(uris.includes('omnieng://capabilities'));
       assert.ok(uris.includes('omnieng://status'));
       assert.ok(uris.includes('omnieng://limitations'));
+      assert.ok(uris.includes('omnieng://capability-matrix'));
+      assert.ok(uris.includes('omnieng://mcp-docs'));
+      assert.ok(uris.includes('omnieng://project-context'));
       const caps = await server.request('resources/read', { uri: 'omnieng://capabilities' });
       const parsed = JSON.parse(caps.result.contents[0].text);
       assert.ok(parsed.channelCount >= 200);
       assert.equal(parsed.releaseApproved, false);
       const status = await server.request('resources/read', { uri: 'omnieng://status' });
       assert.ok(status.result.contents[0].text.includes('OmniEng Industrialization Status'));
+      const limitations = await server.request('resources/read', { uri: 'omnieng://limitations' });
+      assert.ok(limitations.result.contents[0].text.includes('imitation'));
+      const matrix = await server.request('resources/read', { uri: 'omnieng://capability-matrix' });
+      assert.equal(matrix.result.contents[0].mimeType, 'text/markdown');
+      assert.ok(matrix.result.contents[0].text.length > 100, 'capability matrix has content');
+      const mcpDocs = await server.request('resources/read', { uri: 'omnieng://mcp-docs' });
+      assert.ok(mcpDocs.result.contents[0].text.includes('# OmniEng MCP Server'));
+      const context = await server.request('resources/read', { uri: 'omnieng://project-context' });
+      assert.equal(context.result.contents[0].mimeType, 'text/markdown');
+      assert.ok(context.result.contents[0].text.includes('# OmniEng Project Context'));
       const unknown = await server.request('resources/read', { uri: 'omnieng://nope' });
       assert.equal(unknown.error && unknown.error.code, -32602);
     });

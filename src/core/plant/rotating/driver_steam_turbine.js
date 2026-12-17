@@ -253,6 +253,7 @@ class DriverSteamTurbine {
       exhaustQuality: {
         vaporQuality: Math.round(exitVaporQuality * 1000) / 1000,
         moisturePercentage: Math.round(exhaustMoisturePct * 10) / 10,
+        moisturePercentageUnrounded: exhaustMoisturePct,
         meetsApi612MoistureLimit: meetsMoistureLimit,
         erosionRisk: !meetsMoistureLimit
       },

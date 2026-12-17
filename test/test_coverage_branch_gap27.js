@@ -52,6 +52,7 @@ const { Polygon2D, PolygonBooleanEngine } = require('../src/core/eda/polygon_boo
 const { DRCEngine } = require('../src/core/eda/drc_engine');
 const { SpiceEngine } = require('../src/core/eda/spice_engine');
 const { MCMMStaticTimingEngine, MCMMTimingCorner } = require('../src/core/eda/mcmm_sta_engine');
+const { LibertySTASignoffEngine } = require('../src/core/eda/liberty_sta_signoff');
 const { CCSTimingModel } = require('../src/core/eda/ccs_timing_model');
 const { EDAEngineAdapter } = require('../src/core/eda/eda_engine_adapter');
 const {
@@ -2165,9 +2166,98 @@ library (demo) {
     assert.strictEqual(typeof res.screeningPassed, 'boolean');
     assert.strictEqual(res.verdict.includes('EXPERIMENTAL_TIMING_SCREEN'), true);
     assert.strictEqual(res.clockFrequencyMHz, 500);
+    // FIP-28 follow-up: pin the signoff-aligned skew convention. Positive
+    // skew RELIEVES setup (required = T + skew - setup) and PENALIZES hold
+    // (required = hold + skew), identically to LibertySTASignoffEngine.
+    // Hand-derived at each corner: arrival = (tCq + logic) * processScale.
+    //   WCS (1.25): arrival 0.875, required 2 + 0.1 - 0.1875 = 1.9125,
+    //     setup slack 1.0375; hold required 0.125 + 0.1 = 0.225, hold slack 0.65.
+    //   BCF (0.8): required 2 + 0.1 - 0.12 = 1.98, setup slack 1.42.
+    //   TYP (1.0): required 1.95, setup slack 1.25.
+    assert.strictEqual(res.cornerResults[0].requiredSetupNs, 1.9125);
+    assert.strictEqual(res.cornerResults[0].setupSlackNs, 1.0375);
+    assert.strictEqual(res.cornerResults[0].holdSlackNs, 0.65);
+    assert.strictEqual(res.cornerResults[1].requiredSetupNs, 1.98);
+    assert.strictEqual(res.cornerResults[2].setupSlackNs, 1.25);
+    assert.strictEqual(res.worstSetupSlackNs, 1.0375);
+    assert.strictEqual(res.worstHoldSlackNs, 0.38);
+    // Raising the same skew 0.1 -> 0.3 must relieve setup by exactly 0.2 and
+    // hurt hold by exactly 0.2 at every corner: WCS required 2.1125, setup
+    // slack 1.2375, hold slack 0.45.
+    const skewHarder = MCMMStaticTimingEngine.runMCMMAnalysis({
+      clockPeriodNs: 2,
+      logicDelayTypNs: 0.5,
+      clockSkewNs: 0.3,
+      tCqTypNs: 0.2,
+      tSetupTypNs: 0.15,
+      tHoldTypNs: 0.1,
+      corners: [{ name: 'WCS', voltage: 0.9, temperatureC: 125, processScale: 1.25 }]
+    });
+    assert.strictEqual(skewHarder.cornerResults[0].requiredSetupNs, 2.1125);
+    assert.strictEqual(skewHarder.cornerResults[0].setupSlackNs, 1.2375);
+    assert.strictEqual(skewHarder.cornerResults[0].holdSlackNs, 0.45);
     const corner = new MCMMTimingCorner('X', 1, 25, 1);
     assert.strictEqual(corner.name, 'X');
     assert.strictEqual(corner.processScale, 1);
+  });
+
+  check('MCMM/signoff skew-convention parity (FIP-28 follow-up)', () => {
+    // The same clockSkewNs fed to both engines must move setup/hold the same
+    // way: positive skew relieves setup (required = T + skew - setup) and
+    // hurts hold (required = hold + skew) in BOTH engines. Inputs chosen so
+    // every reported value is exact at the MCMM 4-decimal report rounding.
+    const atSkew = (clockSkewNs) => {
+      const mcmm = MCMMStaticTimingEngine.runMCMMAnalysis({
+        clockPeriodNs: 2.0,
+        logicDelayTypNs: 0.5,
+        clockSkewNs,
+        tCqTypNs: 0.2,
+        tSetupTypNs: 0.15,
+        tHoldTypNs: 0.1,
+        corners: [{ name: 'TYP', voltage: 1.0, temperatureC: 25, processScale: 1.0 }]
+      }).cornerResults[0];
+      const signoff = LibertySTASignoffEngine.analyzeSignoffPath({
+        cells: [],
+        clockPeriodNs: 2.0,
+        clockSkewNs,
+        setupConstraintNs: 0.15,
+        holdConstraintNs: 0.1
+      });
+      return { mcmm, signoff };
+    };
+    const a = atSkew(0.1);
+    const b = atSkew(0.3);
+    // Required times agree engine-to-engine at processScale 1 (neither engine
+    // derates required time): setup = 2 + skew - 0.15, hold = 0.1 + skew.
+    assert.ok(
+      Math.abs(a.mcmm.requiredSetupNs - a.signoff.setup.dataRequiredTimeNs) < 1e-9,
+      `setup required parity: ${a.mcmm.requiredSetupNs} vs ${a.signoff.setup.dataRequiredTimeNs}`
+    );
+    // MCMM reports the hold required only implicitly (arrival - holdSlack);
+    // it must equal the signoff hold required exactly.
+    const mcmmHoldRequired = a.mcmm.arrivalSetupNs - a.mcmm.holdSlackNs;
+    assert.ok(
+      Math.abs(mcmmHoldRequired - a.signoff.hold.dataRequiredTimeNs) < 1e-9,
+      `hold required parity: ${mcmmHoldRequired} vs ${a.signoff.hold.dataRequiredTimeNs}`
+    );
+    // Skew delta 0.1 -> 0.3 must shift both engines identically: setup slack
+    // +0.2, hold slack -0.2.
+    const mcmmSetupDelta = b.mcmm.setupSlackNs - a.mcmm.setupSlackNs;
+    const signoffSetupDelta = b.signoff.setup.slackNs - a.signoff.setup.slackNs;
+    const mcmmHoldDelta = b.mcmm.holdSlackNs - a.mcmm.holdSlackNs;
+    const signoffHoldDelta = b.signoff.hold.slackNs - a.signoff.hold.slackNs;
+    assert.ok(Math.abs(mcmmSetupDelta - 0.2) < 1e-9, `MCMM setup delta must be +0.2, got ${mcmmSetupDelta}`);
+    assert.ok(Math.abs(signoffSetupDelta - 0.2) < 1e-9, `signoff setup delta must be +0.2, got ${signoffSetupDelta}`);
+    assert.ok(Math.abs(mcmmHoldDelta - -0.2) < 1e-9, `MCMM hold delta must be -0.2, got ${mcmmHoldDelta}`);
+    assert.ok(Math.abs(signoffHoldDelta - -0.2) < 1e-9, `signoff hold delta must be -0.2, got ${signoffHoldDelta}`);
+    assert.ok(
+      Math.abs(mcmmSetupDelta - signoffSetupDelta) < 1e-9,
+      `setup deltas must match across engines: ${mcmmSetupDelta} vs ${signoffSetupDelta}`
+    );
+    assert.ok(
+      Math.abs(mcmmHoldDelta - signoffHoldDelta) < 1e-9,
+      `hold deltas must match across engines: ${mcmmHoldDelta} vs ${signoffHoldDelta}`
+    );
   });
 
   check('MCMMStaticTimingEngine.evaluateCDCSynchronizer branches', () => {

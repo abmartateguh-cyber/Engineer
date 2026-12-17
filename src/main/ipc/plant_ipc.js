@@ -180,6 +180,13 @@ function getVlleFlashUnavailableResult() {
   };
 }
 
+// Strict numeric coercion: only real numbers or non-empty numeric strings
+// coerce; null, objects, and '' become NaN (used by the legacy bare T/P
+// alias policy to reject invalid input).
+function toStrictFiniteNumber(val) {
+  return typeof val === 'number' || (typeof val === 'string' && val.trim() !== '') ? Number(val) : NaN;
+}
+
 function solveThreePhaseVLLEFlash(params = {}) {
   const rawCompObj = params.feedComposition || params.feed || params.composition;
   let names = [];
@@ -224,8 +231,6 @@ function solveThreePhaseVLLEFlash(params = {}) {
   const C = names.length;
 
   const warnings = [];
-  const toStrictFiniteNumber = (val) =>
-    typeof val === 'number' || (typeof val === 'string' && val.trim() !== '') ? Number(val) : NaN;
 
   let T_K;
   if (params.temperatureK !== undefined) {
@@ -1089,6 +1094,26 @@ function registerPlantIpc() {
         (!params.feed && !params.components && !params.feedComposition && !params.composition)
       ) {
         return getVlleFlashUnavailableResult();
+      }
+      // Legacy bare T/P alias policy (FIP-37 #7, kept by decision): bare `T`/`P`
+      // pass through as SI kelvin/pascal — never unit-sniffed by magnitude.
+      // Fail closed on invalid input, not on bare-ness: present-but-non-finite
+      // bare values are rejected here; solveThreePhaseVLLEFlash rejects
+      // non-positive values and gives explicit-unit fields precedence.
+      if (
+        (params.T !== undefined && !Number.isFinite(toStrictFiniteNumber(params.T))) ||
+        (params.P !== undefined && !Number.isFinite(toStrictFiniteNumber(params.P)))
+      ) {
+        return {
+          success: false,
+          status: 'invalid-input',
+          validationLevel: 'experimental',
+          error: {
+            code: 'INVALID_INPUT',
+            message:
+              'Non-finite bare T/P values are rejected (SI pass-through, no unit sniffing); supply finite values or explicit temperatureK/temperatureC/pressurePa/pressureBar fields.'
+          }
+        };
       }
       try {
         const result = solveThreePhaseVLLEFlash(params);

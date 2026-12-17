@@ -1003,7 +1003,7 @@ class LngCcpp33MwFeedCompiler {
     md += `| **Gas Turbine Generator (GT-4001)** | **${cap.gtgGrossOutputMWe.toFixed(2)}** | **MWe** | GE LM2500+G4 DLE @ 32 °C Site (11.0 kV) |\n`;
     md += `| **Steam Turbine Generator (ST-5001)** | **${cap.stgGrossOutputMWe.toFixed(2)}** | **MWe** | API 612 Condensing (45 barg / 400 °C -> 0.08 bara) |\n`;
     md += `| **Plant Auxiliary Parasitic Load** | **${cap.auxiliaryParasiticLoadMWe.toFixed(2)}** | **MWe** | LNG Pumps, BFW Pumps, Seawater Pumps, Air/N2 |\n`;
-    md += `| **Net Export Power to 110 kV Grid** | **${cap.netExportElectricalOutputMWe.toFixed(2)}** | **MWe** | Via ${p.electricalAndLayout.gsuTransformer.ratedCapacityOnanMVA} MVA (uk ${p.electricalAndLayout.gsuTransformer.impedanceZPercent}%) 11/110 kV Step-Up Transformer (GSU, specified design-basis rating) |\n`;
+    md += `| **Net Export Power to 110 kV Grid** | **${cap.netExportElectricalOutputMWe.toFixed(2)}** | **MWe** | Via ${p.electricalAndLayout.gsuTransformer.ratedCapacityOnanMVA} MVA (uk ${p.electricalAndLayout.gsuTransformer.impedanceZPercent}%) 11/110 kV Step-Up Transformer (GSU — specified design-basis rating governs the design; auto-size figures are audit-only context, not the design basis) |\n`;
     md += `| **LNG Regasification Sendout Rate** | **${p.balances.lngAndRegasification.lngSendoutMassFlowKgH.toLocaleString()}** | **kg/h** | 5.220 t/h (5.98 MMSCFD / 7,053 Sm³/h) |\n`;
     md += `| **Fuel Thermal Input (LHV / HHV)** | **${cap.fuelThermalInputLhvMWth} / ${cap.fuelThermalInputHhvMWth}** | **MWth** | LHV = 49.27 MJ/kg, HHV = 54.56 MJ/kg |\n`;
     md += `| **Gross CCPP Efficiency (LHV)** | **${cap.grossEfficiencyLhvPct}%** | **%** | Gross Heat Rate = ${cap.grossHeatRateKJkWh} kJ/kWh |\n`;
@@ -1055,6 +1055,10 @@ class LngCcpp33MwFeedCompiler {
     md += `| Busbar | Nominal kV | Ik'' (kA) | Peak ip (kA) | Breaking Ib (kA) | Short-Circuit MVA |\n|---|---|---|---|---|---|\n`;
     for (const bus of [sc.bus110kV, sc.bus11kV, sc.bus6_6kV, sc.bus400V]) {
       md += `| **${bus.busName}** | ${bus.nominalVoltageKV} | ${bus.faultResults.initialSymmetricalCurrentIkDoublePrimeKA} | ${bus.faultResults.peakShortCircuitCurrentIpKA} | ${bus.faultResults.breakingCurrentIbKA} | ${bus.faultResults.shortCircuitMVA} |\n`;
+    }
+    const gsu = p.electricalAndLayout.gsuTransformer;
+    if (gsu && Number.isFinite(gsu.autoSizedCapacityOnanMVA)) {
+      md += `\n- **GSU Rating Design Basis (FIP-30)**: the specified **${gsu.ratedCapacityOnanMVA} MVA ONAN (uk ${gsu.impedanceZPercent}%)** rating governs the design and the IEC 60909 fault study above; the generic auto-sizer figures (${gsu.autoSizedCapacityOnanMVA} MVA ONAN / ${gsu.autoSizedCapacityOnafMVA} MVA ONAF / uk ${gsu.autoSizedImpedanceZPercent}%) are audit-only context, not the design basis.\n`;
     }
     md += `\n- **NFPA 59A / API 521 Plot Plan Audit**: ${p.electricalAndLayout.plotPlanAudit.totalPairsEvaluated} unit pairs evaluated, **${p.electricalAndLayout.plotPlanAudit.violationsCount} violations** (Tank-to-Boundary = ${p.electricalAndLayout.plotPlanAudit.tankBoundaryClearanceM} m).\n`;
     return md;
@@ -1299,6 +1303,7 @@ class LngCcpp33MwFeedCompiler {
     ${psvHoldRows ? `<h2>Provisional Engineering Holds — PSV Protected Pressure Basis</h2><p>Calculated PSV accumulation exceeds the compiler-derived line design pressure. The protected boundary and governing pressure design basis require process-owner/vendor confirmation. Set pressures and ratings remain unchanged.</p><table><thead><tr><th>Code</th><th>PSV</th><th>Protected line</th><th>Set (barg)</th><th>Accumulation</th><th>Accumulated (barg)</th><th>Line design (barg)</th><th>Status</th></tr></thead><tbody>${psvHoldRows}</tbody></table>` : ''}
     <h2>5. Electrical Single-Line Diagram (11 kV Generation / 110 kV Grid Export)</h2>
     <div class="svg-container">${p.electricalAndLayout.sldSvg}</div>
+    ${p.electricalAndLayout.gsuTransformer && Number.isFinite(p.electricalAndLayout.gsuTransformer.autoSizedCapacityOnanMVA) ? `<p><strong>GSU rating design basis (FIP-30):</strong> the specified ${p.electricalAndLayout.gsuTransformer.ratedCapacityOnanMVA} MVA ONAN (uk ${p.electricalAndLayout.gsuTransformer.impedanceZPercent}%) rating governs the design; the generic auto-sizer figures (${p.electricalAndLayout.gsuTransformer.autoSizedCapacityOnanMVA} MVA ONAN / ${p.electricalAndLayout.gsuTransformer.autoSizedCapacityOnafMVA} MVA ONAF / uk ${p.electricalAndLayout.gsuTransformer.autoSizedImpedanceZPercent}%) are audit-only context, not the design basis.</p>` : ''}
     <h2>6. Plant Plot Plan &amp; NFPA 59A / API 521 Clearances</h2>
     <div class="svg-container">${p.electricalAndLayout.plotPlanSvg}</div>
     <h2>7. IEC 61511 Emergency Shutdown Cause &amp; Effect Matrix</h2>
