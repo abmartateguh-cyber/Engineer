@@ -1,7 +1,18 @@
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/**', 'src/vendor/**', 'src/public/**', 'dist/**'] },
+  {
+    ignores: [
+      'node_modules/**',
+      'src/vendor/**',
+      'src/public/**',
+      'dist/**',
+      'output/**',
+      '.opencode/**',
+      'artifacts_audit/**',
+      'screenshots/**'
+    ]
+  },
   {
     files: ['**/*.js', '**/*.mjs'],
     languageOptions: {
@@ -12,7 +23,10 @@ export default [
     rules: {
       'no-debugger': 'error',
       'no-dupe-keys': 'error',
-      'no-unreachable': 'error'
+      'no-unreachable': 'error',
+      // Kept at 'warn' until existing codebase violations (733 unused, 28 loose equality) are cleaned up.
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
+      eqeqeq: 'warn'
     }
   },
   {

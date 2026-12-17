@@ -4,14 +4,32 @@ const { readFileSync } = require('fs');
 const { spawnSync } = require('child_process');
 
 const PATTERNS = [
-  { name: 'RSA private key block', re: /-----BEGIN RSA PRIVATE KEY-----/ },
+  { name: 'RSA private key block', re: new RegExp('-----BEGIN RSA PRIVATE ' + 'KEY-----') },
   { name: 'AWS access key ID (AKIA...)', re: /AKIA[0-9A-Z]{16}/ },
-  { name: 'API key followed by 64-hex secret', re: /api[_-]?key(?:[_:=\s]*["']?[0-9a-fA-F]{64})/ },
-  { name: 'password assignment', re: /password\s*=\s*["'][^"']+["']/ }
+  {
+    name: 'API key followed by 64-hex secret',
+    re: /api[_-]?key(?:[_:=\s]*["']?[0-9a-fA-F]{64})/i
+  },
+  {
+    name: 'secret/token assignment followed by 64-hex value',
+    re: /(?:secret|token|password|passwd|pwd)[_-]?(?:[_:=\s]*["']?[0-9a-fA-F]{64})/i
+  },
+  {
+    // Compound camelCase names (secretKey, privateKey, myApiKey, ...) are not
+    // caught above: after the embedded keyword the pattern expects a separator,
+    // but a trailing Key/Secret/Token segment blocks it. Require an unmistakable
+    // compound name plus either a long (>=20 char) quoted value or a bare 32+ hex
+    // value, so ordinary *Key literals (storageKey, ratingKey) do not fire.
+    name: 'camelCase secret-key assignment (long quoted or 32+ hex value)',
+    re: /\b[a-z0-9_]*?(?:apiKey|secretKey|privateKey|accessKey|clientSecret|accessToken|authToken|refreshToken|sessionToken|awsSecretAccessKey|hmacSecret)\s*[:=]\s*(?:["'][A-Za-z0-9_+\-\/=]{20,}["']|[0-9a-fA-F]{32,})/i
+  },
+  { name: 'password assignment', re: /password\s*[:=]\s*["'][^"']+["']/i }
 ];
 
-function listTrackedFiles() {
-  const result = spawnSync('git', ['ls-files'], { encoding: 'utf8' });
+function listScanFiles() {
+  // Scan tracked AND untracked-but-not-ignored files so a secret cannot hide in an
+  // uncommitted file; --exclude-standard keeps .gitignored artifacts out of scope.
+  const result = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' });
   if (result.status !== 0) {
     process.stderr.write(`check_secret_patterns: git ls-files failed: ${result.stderr || result.error}\n`);
     process.exit(2);
@@ -22,9 +40,12 @@ function listTrackedFiles() {
 function isIgnoredPath(file) {
   const normalized = file.replace(/\\/g, '/').toLowerCase();
   if (normalized.includes('/.github/') || normalized.startsWith('.github/')) return true;
-  if (normalized.includes('test') || normalized.includes('fixture') || normalized.includes('simulator')) {
-    return true;
-  }
+  // Segment match only (e.g. the test/ directory or a file literally named
+  // test(s)); a bare substring would skip unrelated names such as
+  // src/test_utils.js or src/simulator_utils.js and let a secret hide there.
+  // Fixture/simulator support files live under test/, so the test segment above
+  // already covers them without a substring carve-out.
+  if (/(^|\/)(test|tests|fixtures?|simulators?)(\/|$)/.test(normalized)) return true;
   return false;
 }
 
@@ -37,7 +58,8 @@ function scanFile(file) {
   }
   const hits = [];
   for (const pattern of PATTERNS) {
-    const re = new RegExp(pattern.re.source, 'g');
+    const flags = pattern.re.flags.includes('g') ? pattern.re.flags : `${pattern.re.flags}g`;
+    const re = new RegExp(pattern.re.source, flags);
     let match;
     while ((match = re.exec(content)) !== null) {
       const line = content.slice(0, match.index).split('\n').length;
@@ -51,7 +73,7 @@ function scanFile(file) {
 }
 
 const failures = [];
-for (const file of listTrackedFiles()) {
+for (const file of listScanFiles()) {
   if (isIgnoredPath(file)) continue;
   failures.push(...scanFile(file));
 }

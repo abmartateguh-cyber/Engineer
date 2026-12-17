@@ -9,10 +9,21 @@ directories:
 
 files:
   - '**/*'
-  - '!native/target/**'
   - '!test/**'
   - '!scripts/**'
   - '!dist/**'
+  - '!docs/**'
+  - '!output/**'
+  - '!artifacts_audit/**'
+  - '!screenshots/**'
+  - '!.opencode/**'
+  - '!.github/**'
+  - '!opencode.industrial.json'
+  - '!eslint.config.mjs'
+  - '!tsconfig.json'
+  - '!.nvmrc'
+  - '!.prettier*'
+  - '!RELEASE_CANDIDATE_MANIFEST.json'
   - '!**/*.map'
   - '!.git/**'
 

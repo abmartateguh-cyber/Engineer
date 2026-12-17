@@ -6,7 +6,7 @@ on:
 
 jobs:
   verify:
-    name: ${{ matrix.runner }} (${{ matrix.arch }}) / Node 24.22.1
+    name: ${{ matrix.runner }} (${{ matrix.arch }}) / Node 24.16.0
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -29,7 +29,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.22.1
+          # Matches .nvmrc
+          node-version: 24.16.0
           cache: npm
       - run: npm ci
         id: install
@@ -40,18 +41,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm run format:check:review
+      - run: node scripts/check_claims_language.js
+      - run: node scripts/check_secret_patterns.js
+      - run: npm run check:determinism
+      - run: node scripts/check_requirements_coverage.js
       - run: npm run dependency:audit
       - name: Enforce structured 2D Poisson performance and residual budget
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:poisson-budget
-      # npm test exits 1 only because of the honest fail-closed
-      # NASA_TMR_FLAT_PLATE diagnostic (production algebraic k-omega SST cannot
-      # yet match Karman-Schoenherr within 4%); every other assertion failure
-      # still fails this step. continue-on-error is scoped strictly to this
-      # documented NASA diagnostic, and the failing evidence is collected below
-      # instead of terminating the matrix job early.
       - run: npm test
-        continue-on-error: true
         env:
           TEST_TIMEOUT_MS: 900000
       - name: Run read-only UI smoke under a virtual display
@@ -62,23 +60,18 @@ jobs:
         if: ${{ !cancelled() && runner.os != 'Linux' }}
         timeout-minutes: 5
         run: npm run test:ui
-      # test/vv/run_vv.js exits 1 whenever any benchmark case fails, including the
-      # honest fail-closed NASA_TMR_FLAT_PLATE case (production algebraic k-omega SST
-      # cannot yet match Karman-Schoenherr within 4%). This step is intentionally
-      # BLOCKING: a production release gate must not silently accept a known red
-      # physics test. The report is generated and uploaded as a workflow artifact
-      # even when this diagnostic exits non-zero.
-      - name: Run experimental V&V diagnostics (NASA_TMR known honest failure)
+      # test/vv/run_vv.js exits non-zero whenever any benchmark case fails.
+      # This step is intentionally BLOCKING so failing physics diagnostics are
+      # never silently ignored.
+      - name: Run full V&V diagnostic suite
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:vv
-      # scripts/generate_vv_report.js exits non-zero only when a benchmark case
-      # fails — that is, solely for the documented NASA_TMR fail-closed
-      # diagnostic. continue-on-error is limited to this known fail; the
-      # generated report is uploaded regardless so the red physics result
-      # stays on record.
+      # Generate a bounded non-heavy V&V diagnostic report (OMNI_FAST_VV=1)
+      # without continue-on-error; the full suite already ran above.
       - name: Generate V&V diagnostic report
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        continue-on-error: true
+        env:
+          OMNI_FAST_VV: '1'
         run: npm run report:vv -- --output-dir "${{ runner.temp }}/omnieng-vv"
       - name: Upload V&V diagnostic report
         if: ${{ always() && steps.install.outcome == 'success' }}

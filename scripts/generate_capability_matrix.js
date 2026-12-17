@@ -555,6 +555,18 @@ const CAPABILITY_ROUTE_BINDINGS = Object.freeze({
     channels: ['omni:run-aerospace-cfd'],
     engineModules: ['src/core/aerospace/nasa_rocket_propulsion.js']
   },
+  'aerospace|Parametric Multi-Stage Spacecraft Sizing, Materials BOM, TPS Ablation, and ECLSS Audit': {
+    channels: ['omni:design-spaceship-vehicle'],
+    engineModules: ['src/core/aerospace/spaceship_mission_engine.js'],
+    adapterOperation: 'design_spaceship',
+    adapterDomain: 'aerospace'
+  },
+  'aerospace|Experimental Coupled 3D ECI Earth-to-Moon Launch and Cislunar Trajectory Simulation': {
+    channels: ['omni:simulate-earth-to-moon-mission'],
+    engineModules: ['src/core/aerospace/spaceship_mission_engine.js'],
+    adapterOperation: 'earth_to_moon_mission',
+    adapterDomain: 'aerospace'
+  },
   'controls|Continuous/Discrete State-Space LTI Simulation & Discretization': {
     channels: ['omni:solve-state-space-lti'],
     engineModules: ['src/core/dynamic_simulink/block_graph.js'],
@@ -600,7 +612,7 @@ const CAPABILITY_ROUTE_BINDINGS = Object.freeze({
     engineModules: ['src/core/robotics/robotics_engine_adapter.js']
   },
   'eda|Experimental Circuit Simulation, Timing, and Logic Routes': {
-    channels: ['omni:solve-spice-circuit', 'omni:run-mcmm-sta', 'omni:synthesize-verilog'],
+    channels: ['omni:solve-spice-circuit', 'omni:run-mcmm-sta', 'omni:synthesize-verilog-with-options'],
     engineModules: [
       'src/core/eda/spice_request.js',
       'src/core/eda/mcmm_sta_engine.js',
@@ -863,11 +875,19 @@ function collectUiRouteUsage() {
     }
   }
   const methodPattern = /omniEngAPI\??\.([A-Za-z_$][\w$]*)/g;
+  const warnedApiPattern = /omniApiOrWarn\(\s*['"]([A-Za-z_$][\w$]*)['"]\s*\)/g;
+  const domainApiPattern = /omnieng(?:\?\.)?\.domains(?:\?\.)?\.[A-Za-z_$][\w$]*(?:\?\.)?\.([A-Za-z_$][\w$]*)/g;
   const channelPattern = /omni:[a-z0-9_-]+/g;
   for (const file of files) {
     const content = fs.readFileSync(file, 'utf8');
     let methodMatch;
     while ((methodMatch = methodPattern.exec(content)) !== null) {
+      usedMethods.add(methodMatch[1]);
+    }
+    while ((methodMatch = warnedApiPattern.exec(content)) !== null) {
+      usedMethods.add(methodMatch[1]);
+    }
+    while ((methodMatch = domainApiPattern.exec(content)) !== null) {
       usedMethods.add(methodMatch[1]);
     }
     let channelMatch;
