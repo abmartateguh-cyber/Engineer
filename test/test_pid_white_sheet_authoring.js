@@ -3807,6 +3807,1051 @@ async function runWhiteSheetAuthoringTests() {
         }
       }
     );
+
+    check('53. Scale factories preserve tiny values and reject unsafe geometry', () => {
+      const tiny = PIDDocumentModel.createEquipmentItem('pump', { x: 0, y: 0, scale: 0.0004 });
+      assert.strictEqual(tiny.scale, 0.0004, 'tiny positive scale must not round to zero');
+      assert.doesNotThrow(() => PIDDocumentModel.getSymbolNozzles(tiny));
+      assert.throws(
+        () => PIDDocumentModel.createEquipmentItem('pump', { x: 0, y: 0, scale: 1e308 }),
+        RangeError,
+        'unsafe scale overflow must be rejected'
+      );
+      assert.throws(() => PIDDocumentModel.getSymbolNozzles({ ...tiny, scale: -1 }), RangeError);
+    });
+
+    check('54. Symbol resize handles resize and undo through the real drag path', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        const pump = ui._addDocumentItem('equipment', { type: 'pump', x: 200, y: 200 });
+        ui._selectedDocItemId = pump.id;
+        ui._docSelection = new Set([pump.id]);
+        ui._renderDocumentSheet();
+        const handles = walkTree(ui.svgNode).filter(
+          (el) => el.getAttribute && el.getAttribute('data-handle-kind') === 'resize-symbol'
+        );
+        assert.strictEqual(handles.length, 4, 'single selected symbol must expose four resize handles');
+        const se = handles.find((el) => el.getAttribute('data-handle-corner') === 'se');
+        assert.ok(se, 'south-east resize handle must exist');
+        const handleX = Number(se.getAttribute('x')) + Number(se.getAttribute('width')) / 2;
+        const handleY = Number(se.getAttribute('y')) + Number(se.getAttribute('height')) / 2;
+        mouseDownWithTarget(se, handleX, handleY);
+        assert.strictEqual(ui._docHandleDrag?.kind, 'resize-symbol');
+        windowMouseToSheet('mousemove', 320, 320);
+        assert.ok(Number(pump.scale) > 1, 'dragging outward must increase symbol scale');
+        windowMouseToSheet('mouseup', 320, 320);
+        assert.strictEqual(ui._docHandleDrag, null);
+        assert.ok(ui._docUndoStack.length > 0, 'completed handle drag must record undo');
+        ui.undo();
+        const restored = ui._findDocItemById(pump.id);
+        assert.ok(restored, 'undo must restore the resized symbol');
+        assert.strictEqual(restored.item.scale, undefined, 'undo must restore the original scale');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('55. Area-box inspector clamps size/position and deletes the inspected box', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        const area = PIDDocumentModel.createAreaBox({ label: 'A', x: 20, y: 20, widthMm: 100, heightMm: 80 });
+        docSheet(0).areaBoxes.push(area);
+        ui._selectedDocItemId = area.id;
+        ui._docSelection = new Set([area.id]);
+        ui._renderAreaBoxInspector(area);
+        const body = ui.elements.inspectorBody;
+        const field = (id) => walkTree(body).find((el) => el.id === id);
+        field('pid-inspect-area-x').value = '-50';
+        field('pid-inspect-area-y').value = '-50';
+        field('pid-inspect-area-w').value = '5';
+        field('pid-inspect-area-h').value = '1000';
+        const apply = walkTree(body).find((el) => el.textContent === 'Apply Changes');
+        assert.ok(apply, 'area inspector apply button must exist');
+        apply.click();
+        assert.strictEqual(area.widthMm, 10, 'area minimum width must match handle dragging');
+        assert.strictEqual(area.heightMm, 594, 'area height must clamp to the sheet');
+        assert.strictEqual(area.x, 0);
+        assert.strictEqual(area.y, 0);
+        const remove = walkTree(body).find((el) => el.textContent === 'Delete Area Box');
+        assert.ok(remove, 'area inspector delete button must exist');
+        remove.click();
+        assert.strictEqual(docSheet(0).areaBoxes.includes(area), false, 'delete must target the inspected area');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('56. Pipeline inspector edits nominal size and extends/shortens pipe length', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        const line = PIDDocumentModel.createLine({
+          lineNumber: 'L-FLEX',
+          from: { x: 100, y: 100 },
+          to: { x: 200, y: 100 },
+          waypoints: [],
+          sizeIn: 2
+        });
+        docSheet(0).lines.push(line);
+        ui._selectedDocLineId = line.id;
+        ui._renderPipelineInspectorDrawer(line, ui._describeLineDetails(line));
+        const body = ui.elements.inspectorBody;
+        const byId = (id) => walkTree(body).find((el) => el.id === id);
+        const sizeInput = byId('pid-inspect-pipe-size-in');
+        assert.ok(sizeInput, 'pipeline inspector must expose a nominal size input');
+        sizeInput.value = '6';
+        sizeInput.dispatchEvent({ type: 'change', target: sizeInput });
+        assert.strictEqual(line.sizeIn, 6, 'nominal size input must update the document line');
+        const extend = byId('pid-btn-pipe-extend');
+        assert.ok(extend, 'pipe extend button must exist');
+        extend.click();
+        assert.strictEqual(line.to.x, 210, 'extend must increase the free pipe end by 10 mm');
+        const shorten = byId('pid-btn-pipe-shorten');
+        assert.ok(shorten, 'pipe shorten button must exist');
+        shorten.click();
+        assert.strictEqual(line.to.x, 200, 'shorten must decrease the free pipe end by 10 mm');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('57. Loading a project keeps subsequently minted IDs unique', () => {
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('id-roundtrip');
+        ui._addDocumentItem('equipment', { type: 'pump', x: 200, y: 200 });
+        const serialized = ui.exportDocumentJson();
+        ui.loadDocumentJson(serialized);
+        ui._addDocumentItem('equipment', { type: 'valve', x: 300, y: 200 });
+        const ids = [];
+        for (const sheet of ui.pidDocument.sheets) {
+          for (const collection of ['equipment', 'valves', 'instruments', 'lines', 'signalLines', 'annotations', 'areaBoxes']) {
+            for (const item of sheet[collection] || []) ids.push(item.id);
+          }
+        }
+        assert.strictEqual(new Set(ids).size, ids.length, 'loaded document and new item must not share IDs');
+        assert.doesNotThrow(() => ui.exportDocumentJson(), 'serialization must remain valid after loading and editing');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('58. Annotation and redline handles resize and redline nudge preserves points', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        const annotation = PIDDocumentModel.createAnnotation({ text: 'Note', x: 200, y: 200 });
+        docSheet(0).annotations.push(annotation);
+        ui._selectedDocItemId = annotation.id;
+        ui._docSelection = new Set([annotation.id]);
+        ui._renderDocumentSheet();
+        const annotationHandles = walkTree(ui.svgNode).filter(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'resize-symbol' &&
+            el.getAttribute('data-handle-item-id') === annotation.id
+        );
+        assert.strictEqual(annotationHandles.length, 4, 'annotation must expose resize handles');
+        const annotationHandle =
+          annotationHandles.find((el) => el.getAttribute('data-handle-corner') === 'se') || annotationHandles[0];
+        const annotationX = Number(annotationHandle.getAttribute('x')) + Number(annotationHandle.getAttribute('width')) / 2;
+        const annotationY = Number(annotationHandle.getAttribute('y')) + Number(annotationHandle.getAttribute('height')) / 2;
+        mouseDownWithTarget(annotationHandle, annotationX, annotationY);
+        windowMouseToSheet('mousemove', 280, 280);
+        windowMouseToSheet('mouseup', 280, 280);
+        assert.ok(Number(annotation.scale) > 1, 'annotation handle must scale the label');
+
+        const redline = { id: 'redline-flex-test', points: [{ x: 300, y: 300 }, { x: 340, y: 320 }] };
+        docSheet(0).redlines.push(redline);
+        ui._selectedDocItemId = redline.id;
+        ui._docSelection = new Set([redline.id]);
+        ui._renderDocumentSheet();
+        const redlineHandles = walkTree(ui.svgNode).filter(
+          (el) => el.getAttribute && el.getAttribute('data-handle-kind') === 'resize-redline'
+        );
+        assert.strictEqual(redlineHandles.length, 4, 'redline must expose resize handles');
+        const redlineHandle = redlineHandles[0];
+        const redlineX = Number(redlineHandle.getAttribute('x')) + Number(redlineHandle.getAttribute('width')) / 2;
+        const redlineY = Number(redlineHandle.getAttribute('y')) + Number(redlineHandle.getAttribute('height')) / 2;
+        mouseDownWithTarget(redlineHandle, redlineX, redlineY);
+        assert.strictEqual(ui._docHandleDrag?.kind, 'resize-redline');
+        windowMouseToSheet('mousemove', 400, 400);
+        windowMouseToSheet('mouseup', 400, 400);
+        assert.notDeepStrictEqual(redline.points, [{ x: 300, y: 300 }, { x: 340, y: 320 }]);
+
+        redline.points = [{ x: 300, y: 300 }, { x: 340, y: 320 }];
+        ui._selectedDocItemId = redline.id;
+        ui._docSelection = new Set([redline.id]);
+        ui._keydownHandler({ key: 'ArrowRight', altKey: true, preventDefault: () => {} });
+        assert.strictEqual(redline.points[0].x, 305, 'Alt+Arrow must translate redline points');
+        assert.strictEqual(redline.x, undefined, 'redline nudge must not create stray x/y properties');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('59. Redline align, distribute, and transforms preserve point geometry', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        const pump = ui._addDocumentItem('equipment', { type: 'pump', x: 500, y: 200 });
+        const mixed = { id: 'redline-align-mixed', points: [{ x: 300, y: 300 }, { x: 340, y: 320 }] };
+        docSheet(0).redlines.push(mixed);
+        ui._selectedDocItemId = pump.id;
+        ui._docSelection = new Set([pump.id, mixed.id]);
+        assert.strictEqual(ui._docAlignSelection('right'), true);
+        assert.strictEqual(pump.x, 500, 'the symbol anchor must remain the alignment target');
+        assert.deepStrictEqual(mixed.points, [{ x: 480, y: 300 }, { x: 520, y: 320 }]);
+        assert.strictEqual(mixed.x, undefined, 'alignment must not invent redline x/y fields');
+
+        const first = { id: 'redline-align-first', points: [{ x: 100, y: 100 }, { x: 120, y: 120 }] };
+        const second = { id: 'redline-align-second', points: [{ x: 300, y: 300 }, { x: 340, y: 320 }] };
+        docSheet(0).redlines.push(first, second);
+        ui._selectedDocItemId = first.id;
+        ui._docSelection = new Set([first.id, second.id]);
+        assert.strictEqual(ui._docAlignSelection('left'), true);
+        assert.deepStrictEqual(first.points, [{ x: 100, y: 100 }, { x: 120, y: 120 }]);
+        assert.deepStrictEqual(second.points, [{ x: 90, y: 300 }, { x: 130, y: 320 }]);
+
+        const leftPump = ui._addDocumentItem('equipment', { type: 'pump', x: 0, y: 400 });
+        const rightPump = ui._addDocumentItem('equipment', { type: 'pump', x: 300, y: 400 });
+        const distributed = { id: 'redline-distribute', points: [{ x: 80, y: 100 }, { x: 120, y: 120 }] };
+        docSheet(0).redlines.push(distributed);
+        ui._selectedDocItemId = leftPump.id;
+        ui._docSelection = new Set([leftPump.id, rightPump.id, distributed.id]);
+        assert.strictEqual(ui._docDistributeSelection('h'), true);
+        assert.deepStrictEqual(distributed.points, [{ x: 130, y: 100 }, { x: 170, y: 120 }]);
+        assert.strictEqual(leftPump.x, 0);
+        assert.strictEqual(rightPump.x, 300);
+
+        const transformed = { id: 'redline-transform', points: [{ x: 100, y: 100 }, { x: 140, y: 120 }] };
+        docSheet(0).redlines.push(transformed);
+        ui._selectedDocItemId = transformed.id;
+        ui._docSelection = new Set([transformed.id]);
+        assert.strictEqual(ui._docTransformSelection('r'), true);
+        assert.deepStrictEqual(transformed.points, [{ x: 110, y: 130 }, { x: 130, y: 90 }]);
+        assert.strictEqual(transformed.rotation, undefined, 'redline rotation must be baked into points');
+        transformed.points = [{ x: 100, y: 100 }, { x: 140, y: 120 }];
+        assert.strictEqual(ui._docTransformSelection('x'), true);
+        assert.deepStrictEqual(transformed.points, [{ x: 140, y: 100 }, { x: 100, y: 120 }]);
+        assert.strictEqual(transformed.flipX, undefined);
+
+        const stringRedline = { id: 'redline-string-transform', points: '100,100 140,120' };
+        docSheet(0).redlines.push(stringRedline);
+        ui._selectedDocItemId = stringRedline.id;
+        ui._docSelection = new Set([stringRedline.id]);
+        assert.strictEqual(ui._docTransformSelection('x'), true);
+        assert.strictEqual(stringRedline.points, '140,100 100,120');
+        stringRedline.points = '100,100 140,120';
+        ui._keydownHandler({ key: 'x', preventDefault: () => {} });
+        assert.strictEqual(stringRedline.points, '140,100 100,120', 'single-item keyboard transform must use points too');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('60. Segment handles slide diagonals and preserve invalid raw waypoints', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      const selectLine = (line) => {
+        ui._selectedDocItemId = null;
+        ui._docSelection = new Set();
+        ui._selectedDocLineId = line.id;
+        ui._renderDocumentSheet();
+      };
+      const segmentHandle = (line, segmentIndex = 0) =>
+        walkTree(ui.svgNode).find(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'line-segment' &&
+            el.getAttribute('data-line-id') === String(line.id) &&
+            el.getAttribute('data-seg-index') === String(segmentIndex)
+        );
+      try {
+        const diagonal = PIDDocumentModel.createLine({
+          lineNumber: 'L-DIAGONAL-FLEX',
+          from: { x: 100, y: 100 },
+          to: { x: 200, y: 200 },
+          waypoints: []
+        });
+        docSheet(0).lines.push(diagonal);
+        selectLine(diagonal);
+        const diagonalHandle = segmentHandle(diagonal);
+        assert.ok(diagonalHandle, 'diagonal segment must expose a move handle');
+        mouseDownWithTarget(diagonalHandle, 150, 150);
+        assert.strictEqual(ui._docHandleDrag?.kind, 'line-segment');
+        windowMouseToSheet('mousemove', 170, 160);
+        windowMouseToSheet('mouseup', 170, 160);
+        assert.strictEqual(diagonal.waypoints.length, 0, 'diagonal slide must not insert a bend');
+        assert.deepStrictEqual(diagonal.from, { x: 120, y: 110 });
+        assert.deepStrictEqual(diagonal.to, { x: 220, y: 210 });
+
+        const invalidWaypoint = { x: Number.NaN, y: 5 };
+        const horizontal = PIDDocumentModel.createLine({
+          lineNumber: 'L-INVALID-WAYPOINT',
+          from: { x: 100, y: 100 },
+          to: { x: 300, y: 100 },
+          waypoints: [{ x: 150, y: 100 }, invalidWaypoint]
+        });
+        docSheet(0).lines.push(horizontal);
+        selectLine(horizontal);
+        const horizontalHandle = segmentHandle(horizontal);
+        assert.ok(horizontalHandle, 'horizontal segment must expose a handle');
+        mouseDownWithTarget(horizontalHandle, 125, 100);
+        windowMouseToSheet('mousemove', 125, 130);
+        windowMouseToSheet('mouseup', 125, 130);
+        assert.strictEqual(horizontal.waypoints.length, 2, 'segment edit must retain raw waypoint count');
+        assert.strictEqual(horizontal.waypoints[0].y, 130);
+        assert.ok(
+          Number.isNaN(horizontal.waypoints[1].x),
+          'invalid raw waypoint must survive the edit'
+        );
+        assert.strictEqual(horizontal.waypoints[1].y, 5);
+        assert.strictEqual(ui._straightenDocLine(docSheet(0), horizontal), false);
+        assert.strictEqual(horizontal.waypoints.length, 2, 'straighten guard must not strip invalid waypoints');
+
+        const shortLine = PIDDocumentModel.createLine({
+          lineNumber: 'L-SHORT-SEGMENT',
+          from: { x: 400, y: 400 },
+          to: { x: 405, y: 400 },
+          waypoints: []
+        });
+        docSheet(0).lines.push(shortLine);
+        selectLine(shortLine);
+        const shortHandle = segmentHandle(shortLine);
+        assert.ok(shortHandle, 'segments shorter than 8 mm must still expose a midpoint handle');
+        mouseDownWithTarget(shortHandle, 402.5, 400);
+        windowMouseToSheet('mousemove', 402.5, 430);
+        windowMouseToSheet('mouseup', 402.5, 430);
+        assert.deepStrictEqual(shortLine.from, { x: 400, y: 430 });
+        assert.deepStrictEqual(shortLine.to, { x: 405, y: 430 });
+        assert.strictEqual(shortLine.waypoints.length, 0);
+
+        const legacyLine = PIDDocumentModel.createLine({
+          lineNumber: 'L-LEGACY-NO-ID',
+          from: { x: 500, y: 500 },
+          to: { x: 600, y: 500 },
+          waypoints: []
+        });
+        delete legacyLine.id;
+        docSheet(0).lines.push(legacyLine);
+        ui._selectedDocItemId = null;
+        ui._docSelection = new Set();
+        ui._selectedDocLineId = legacyLine.lineNumber;
+        ui._renderDocumentSheet();
+        const legacyHandle = walkTree(ui.svgNode).find(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'line-segment' &&
+            el.getAttribute('data-line-id') === legacyLine.lineNumber
+        );
+        assert.ok(legacyHandle, 'id-less legacy lines must expose handles through lineNumber');
+        const legacyPolyline = walkTree(ui.svgNode).find(
+          (el) => el.getAttribute && el.getAttribute('data-line-id') === legacyLine.lineNumber && el.nodeName === 'polyline'
+        );
+        assert.ok(legacyPolyline, 'id-less legacy line must render with its lineNumber key');
+
+        const unresolved = PIDDocumentModel.createLine({
+          lineNumber: 'L-UNRESOLVED-ENDPOINT',
+          from: { itemId: 'missing-nozzle-item', x: 650, y: 500 },
+          to: { x: 750, y: 500 },
+          waypoints: []
+        });
+        docSheet(0).lines.push(unresolved);
+        selectLine(unresolved);
+        const unresolvedFrom = walkTree(ui.svgNode).find(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'line-endpoint' &&
+            el.getAttribute('data-line-id') === String(unresolved.id) &&
+            el.getAttribute('data-endpoint') === 'from'
+        );
+        assert.ok(unresolvedFrom, 'coordinate-fallback endpoint must still have a handle');
+        assert.strictEqual(unresolvedFrom.getAttribute('stroke'), '#d97706', 'unresolved itemId must not be labelled as attached');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('61. Selection respects layers, area interiors, zoom, and duplicate tags', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      const savedLayers = Object.assign({}, ui.layers);
+      try {
+        ui.createBlankProject('selection-regression');
+        const firstSheet = docSheet(0);
+        const first = ui._addDocumentItem('equipment', { type: 'pump', x: 200, y: 200 });
+        const second = ui._addDocumentItem('equipment', { type: 'pump', x: 300, y: 200 });
+        first.tag = 'DUP';
+        second.tag = 'DUP';
+        ui._duplicateDocSheet();
+        ui._showSheet(1);
+        const activeSheet = ui._activeDocSheet();
+        assert.notStrictEqual(activeSheet, firstSheet);
+        const byTag = ui._findDocItemByTag('DUP');
+        assert.ok(byTag && byTag.sheet === activeSheet, 'tag lookup must prefer the active sheet');
+
+        const target = activeSheet.equipment[1];
+        const wrapper = document.createElement('g');
+        wrapper.setAttribute('data-item-id', target.id);
+        const child = document.createElement('g');
+        child.setAttribute('data-tag', 'DUP');
+        child.parentElement = wrapper;
+        wrapper.parentElement = ui.svgNode;
+        const byTarget = ui._docItemFromTarget(child);
+        assert.ok(byTarget && byTarget.item === target, 'explicit item ID must beat a descendant tag');
+
+        ui.layers.equipment = false;
+        ui._selectedDocItemId = target.id;
+        ui._docSelection = new Set([target.id]);
+        ui._selectedDocLineId = null;
+        ui._renderDocumentSheet();
+        const hiddenHandles = walkTree(ui.svgNode).filter(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'resize-symbol' &&
+            el.getAttribute('data-handle-item-id') === String(target.id)
+        );
+        assert.strictEqual(hiddenHandles.length, 0, 'hidden layers must not emit selection handles');
+        assert.strictEqual(ui._findDocItemNear(target.x, target.y, 25), null, 'hidden items must not be near-hit targets');
+        ui.layers.equipment = true;
+
+        const area = PIDDocumentModel.createAreaBox({ label: 'Area', x: 400, y: 350, widthMm: 100, heightMm: 80 });
+        activeSheet.areaBoxes.push(area);
+        ui._selectedDocItemId = area.id;
+        ui._docSelection = new Set([area.id]);
+        ui._renderDocumentSheet();
+        const areaHit = walkTree(ui.svgNode).find(
+          (el) => el.getAttribute && String(el.getAttribute('class') || '').includes('pid-doc-area-hit')
+        );
+        assert.ok(areaHit, 'area hit target must be rendered');
+        assert.strictEqual(areaHit.getAttribute('pointer-events'), 'all');
+        assert.strictEqual(areaHit.getAttribute('fill'), 'transparent');
+        const interiorHit = ui._findDocItemNear(area.x + 50, area.y + 40, 25);
+        assert.ok(interiorHit && interiorHit.item === area, 'area interior must be selectable');
+
+        const inside = ui._addDocumentItem('equipment', { type: 'pump', x: area.x + 50, y: area.y + 40 });
+        const symbolHit = ui._findDocItemNear(inside.x, inside.y, 25);
+        assert.ok(symbolHit && symbolHit.item === inside, 'area must not steal a symbol click');
+
+        ui._selectedDocItemId = target.id;
+        ui._docSelection = new Set([target.id]);
+        ui._selectedDocLineId = null;
+        ui.zoom = 0.5;
+        ui._renderDocumentSheet();
+        const zoomHandle = walkTree(ui.svgNode).find(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'resize-symbol' &&
+            el.getAttribute('data-handle-item-id') === String(target.id)
+        );
+        assert.ok(zoomHandle, 'selected symbol must have a resize handle');
+        assert.ok(Math.abs(Number(zoomHandle.getAttribute('width')) - 9.2) < 1e-6, 'handles must remain constant on screen when zoomed out');
+      } finally {
+        ui.layers = savedLayers;
+        ui.zoom = 1;
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('62. Corner resize pins the opposite handle and inspector clamps scaled extent', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        const pump = ui._addDocumentItem('equipment', { type: 'pump', x: 200, y: 200 });
+        ui._selectedDocItemId = pump.id;
+        ui._docSelection = new Set([pump.id]);
+        ui._selectedDocLineId = null;
+        ui._renderDocumentSheet();
+        const rendererApi = ui._pidRenderer();
+        const originalBox = rendererApi.selectionBoxForItem(pump, 'equipment');
+        const se = walkTree(ui.svgNode).find(
+          (el) =>
+            el.getAttribute &&
+            el.getAttribute('data-handle-kind') === 'resize-symbol' &&
+            el.getAttribute('data-handle-item-id') === String(pump.id) &&
+            el.getAttribute('data-handle-corner') === 'se'
+        );
+        assert.ok(se, 'south-east handle must exist');
+        const handleX = Number(se.getAttribute('x')) + Number(se.getAttribute('width')) / 2;
+        const handleY = Number(se.getAttribute('y')) + Number(se.getAttribute('height')) / 2;
+        mouseDownWithTarget(se, handleX, handleY);
+        windowMouseToSheet('mousemove', 320, 320);
+        windowMouseToSheet('mouseup', 320, 320);
+        assert.ok(Number(pump.scale) > 1, 'outward corner drag must enlarge the symbol');
+        assert.ok(Math.abs(pump.x - 200) > 0.01 || Math.abs(pump.y - 200) > 0.01, 'anchored resize must move the centre');
+        const resizedBox = rendererApi.selectionBoxForItem(pump, 'equipment');
+        assert.ok(Math.abs(resizedBox.x - originalBox.x) < 1e-6, 'north-west x anchor must stay fixed');
+        assert.ok(Math.abs(resizedBox.y - originalBox.y) < 1e-6, 'north-west y anchor must stay fixed');
+
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+        const positioned = ui._addDocumentItem('equipment', { type: 'pump', x: 200, y: 200 });
+        positioned.scale = 2;
+        ui._selectedDocItemId = positioned.id;
+        ui._docSelection = new Set([positioned.id]);
+        ui._renderInspectorDrawer(positioned);
+        const field = (id) => walkTree(ui.elements.inspectorBody).find((el) => el.id === id);
+        const xInput = field('pid-inspect-x');
+        assert.ok(xInput, 'position inspector must expose X');
+        xInput.value = '841';
+        xInput.dispatchEvent({ type: 'change', target: xInput });
+        assert.strictEqual(positioned.x, 793, 'scale-2 pump must remain inside the right sheet edge');
+        const scaleInput = field('pid-inspect-scale');
+        assert.ok(scaleInput, 'scale inspector must exist');
+        scaleInput.value = '5';
+        scaleInput.dispatchEvent({ type: 'change', target: scaleInput });
+        const resizedXInput = field('pid-inspect-x');
+        resizedXInput.value = '841';
+        resizedXInput.dispatchEvent({ type: 'change', target: resizedXInput });
+        assert.strictEqual(positioned.x, 721, 'scale-5 pump must be re-clamped using its larger extent');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('63. Copy and paste preserves annotation, area, and redline collections', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('paste-regression');
+        const sheet = docSheet(0);
+        const annotation = PIDDocumentModel.createAnnotation({ text: 'Paste note', x: 100, y: 100 });
+        const area = PIDDocumentModel.createAreaBox({ label: 'Paste area', x: 200, y: 200, widthMm: 80, heightMm: 60 });
+        const redline = { id: 'redline-paste-source', points: [{ x: 300, y: 300 }, { x: 340, y: 320 }], text: 'Check' };
+        sheet.annotations.push(annotation);
+        sheet.areaBoxes.push(area);
+        sheet.redlines.push(redline);
+        ui._selectedDocItemId = annotation.id;
+        ui._docSelection = new Set([annotation.id, area.id, redline.id]);
+        assert.strictEqual(ui._copyDocSelection(), true);
+        assert.strictEqual(ui._pasteDocSelection(), true);
+        assert.strictEqual(sheet.annotations.length, 2);
+        assert.strictEqual(sheet.areaBoxes.length, 2);
+        assert.strictEqual(sheet.redlines.length, 2);
+        assert.strictEqual(sheet.equipment.length, 0, 'non-symbol paste must not create equipment');
+        const pastedAnnotation = sheet.annotations[1];
+        const pastedArea = sheet.areaBoxes[1];
+        const pastedRedline = sheet.redlines[1];
+        assert.notStrictEqual(pastedAnnotation.id, annotation.id);
+        assert.notStrictEqual(pastedArea.id, area.id);
+        assert.notStrictEqual(pastedRedline.id, redline.id);
+        assert.strictEqual(pastedAnnotation.x, 110);
+        assert.strictEqual(pastedAnnotation.y, 110);
+        assert.strictEqual(pastedArea.x, 210);
+        assert.strictEqual(pastedArea.y, 210);
+        assert.deepStrictEqual(pastedRedline.points, [{ x: 310, y: 310 }, { x: 350, y: 330 }]);
+        assert.strictEqual(pastedRedline.x, undefined);
+        assert.strictEqual(pastedRedline.y, undefined);
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('64. Tee branch cancellation and completion are atomic undo transactions', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('tee-transaction-regression');
+        const sheet = docSheet(0);
+        const base = PIDDocumentModel.createLine({
+          lineNumber: 'L-TEE-BASE',
+          from: { x: 100, y: 100 },
+          to: { x: 300, y: 100 },
+          waypoints: []
+        });
+        base.teePoints = [];
+        sheet.lines.push(base);
+        ui._docUndoStack = [];
+        ui._docRedoStack = [];
+
+        ui._docPipe = {
+          start: { x: 200, y: 100 },
+          waypoints: [],
+          teeOfLineId: base.id,
+          pendingTee: { lineId: base.id, point: { x: 200, y: 100 } }
+        };
+        ui._cancelDocPipe();
+        assert.strictEqual(ui._docPipe, null, 'cancel must clear the pending branch');
+        assert.deepStrictEqual(base.teePoints, [], 'cancel must not add a tee point');
+        assert.strictEqual(ui._docUndoStack.length, 0, 'cancel must not create an undo entry');
+
+        ui._docPipe = {
+          start: { x: 200, y: 100 },
+          waypoints: [],
+          teeOfLineId: base.id,
+          pendingTee: { lineId: base.id, point: { x: 200, y: 100 } }
+        };
+        const created = ui._finishDocPipeToPoint({ x: 360, y: 220 });
+        assert.ok(created, 'completed branch must create a pipe');
+        assert.strictEqual(sheet.lines.length, 2, 'completed branch must add exactly one line');
+        assert.deepStrictEqual(base.teePoints, [{ x: 200, y: 100 }], 'completed branch must add one tee point');
+        assert.strictEqual(ui._docUndoStack.length, 1, 'completed branch must create exactly one undo entry');
+        assert.strictEqual(ui.undo(), true, 'undo must restore the pre-branch document');
+        assert.strictEqual(docSheet(0).lines.length, 1, 'undo must remove the branch line');
+        assert.deepStrictEqual(docSheet(0).lines[0].teePoints, [], 'undo must restore the original tee list');
+        assert.strictEqual(ui.redo(), true, 'redo must restore the completed branch');
+        assert.strictEqual(docSheet(0).lines.length, 2, 'redo must restore the branch line');
+        assert.deepStrictEqual(docSheet(0).lines[0].teePoints, [{ x: 200, y: 100 }], 'redo must restore the tee point');
+      } finally {
+        ui._cancelDocPipe();
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    await checkAsync('65. Escape cancels deferred autoroute and blocks route mutation commands', async () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      const originalAutoroute = ui._autorouteDocWaypoints;
+      try {
+        ui.createBlankProject('autoroute-cancel-regression');
+        const source = ui._addDocumentItem('equipment', { type: 'pump', x: 180, y: 180 });
+        const target = ui._addDocumentItem('equipment', { type: 'pump', x: 520, y: 320 });
+        const sourceNozzle = PIDDocumentModel.getSymbolNozzles(source)[0];
+        const targetNozzle = PIDDocumentModel.getSymbolNozzles(target)[1] || PIDDocumentModel.getSymbolNozzles(target)[0];
+        ui._docUndoStack = [];
+        ui._docRedoStack = [];
+        ui._docPipe = {
+          start: {
+            itemId: source.id,
+            nozzleId: sourceNozzle.id,
+            x: sourceNozzle.x,
+            y: sourceNozzle.y,
+            direction: 'right'
+          },
+          waypoints: [],
+          teeOfLineId: null
+        };
+        let releaseRoute;
+        ui._autorouteDocWaypoints = () => new Promise((resolve) => { releaseRoute = resolve; });
+        const pending = ui._finishDocPipeAutoroute({
+          item: target,
+          nozzleId: targetNozzle.id,
+          x: targetNozzle.x,
+          y: targetNozzle.y
+        });
+        assert.strictEqual(ui._docPipeRouting, true, 'autoroute must be pending');
+        assert.strictEqual(ui.undo(), false, 'undo must be blocked during autoroute');
+        assert.strictEqual(ui.redo(), false, 'redo must be blocked during autoroute');
+        assert.strictEqual(ui._deleteSelectedDocSelection(), false, 'delete must be blocked during autoroute');
+        keyDown('Escape');
+        assert.strictEqual(ui._docPipe, null, 'Escape must clear the pending pipe');
+        assert.strictEqual(ui._docPipeRouting, false, 'Escape must clear the routing flag');
+        assert.strictEqual(docSheet(0).lines.length, 0, 'cancelled autoroute must not commit a line');
+        assert.strictEqual(ui._docUndoStack.length, 0, 'cancelled autoroute must not create undo state');
+        releaseRoute({ waypoints: [], usedFallback: true });
+        await pending;
+        assert.strictEqual(docSheet(0).lines.length, 0, 'late autoroute completion must remain cancelled');
+      } finally {
+        ui._autorouteDocWaypoints = originalAutoroute;
+        ui._cancelDocPipe();
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('66. Process lines and signals use collection-safe copy and paste', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('line-clipboard-regression');
+        const sheet = docSheet(0);
+        const line = PIDDocumentModel.createLine({
+          lineNumber: 'L-100',
+          from: { x: 100, y: 100 },
+          to: { x: 260, y: 100 },
+          waypoints: [{ x: 180, y: 100 }]
+        });
+        line.id = 'line-copy-source';
+        const signal = PIDDocumentModel.createSignalLine({
+          style: 'electrical',
+          from: { x: 100, y: 180 },
+          to: { x: 220, y: 180 },
+          waypoints: []
+        });
+        signal.id = 'signal-copy-source';
+        sheet.lines.push(line);
+        sheet.signalLines.push(signal);
+        ui._selectedDocItemId = null;
+        ui._selectedDocLineId = null;
+        ui._docSelection = new Set([line.id, signal.id]);
+        assert.strictEqual(ui._copyDocSelection(), true, 'line and signal selection must be copyable');
+        assert.strictEqual(ui._pasteDocSelection(), true, 'line and signal selection must be pasteable');
+        assert.strictEqual(sheet.lines.length, 2, 'paste must add one process line');
+        assert.strictEqual(sheet.signalLines.length, 2, 'paste must add one signal line');
+        assert.strictEqual(sheet.equipment.length, 0, 'process-line paste must not create equipment');
+        const pastedLine = sheet.lines.find((entry) => entry.id !== line.id);
+        const pastedSignal = sheet.signalLines.find((entry) => entry.id !== signal.id);
+        assert.ok(pastedLine && pastedSignal, 'both pasted collections must contain a new entry');
+        assert.notStrictEqual(pastedLine.id, line.id, 'pasted process line must have a fresh ID');
+        assert.notStrictEqual(pastedSignal.id, signal.id, 'pasted signal must have a fresh ID');
+        assert.deepStrictEqual(pastedLine.from, { x: 110, y: 110 }, 'process-line start must be offset');
+        assert.deepStrictEqual(pastedLine.to, { x: 270, y: 110 }, 'process-line end must be offset');
+        assert.deepStrictEqual(pastedLine.waypoints, [{ x: 190, y: 110 }], 'process-line waypoints must be offset');
+        assert.ok(pastedLine.lineNumber, 'pasted process line must retain a usable line number');
+        assert.deepStrictEqual(pastedSignal.from, { x: 110, y: 190 }, 'signal start must be offset');
+        assert.deepStrictEqual(pastedSignal.to, { x: 230, y: 190 }, 'signal end must be offset');
+        assert.strictEqual(ui._selectedDocItemId, pastedSignal.id, 'pasted signal must remain the active selection');
+        assert.strictEqual(ui._selectedDocLineId, null, 'signal selection must not be treated as a process-line selection');
+
+        ui._selectedDocItemId = null;
+        ui._selectedDocLineId = null;
+        ui._docSelection = new Set([line.id]);
+        assert.strictEqual(ui._copyDocSelection(), true, 'process line must be copyable on its own');
+        assert.strictEqual(ui._pasteDocSelection(), true, 'process line must be pasteable on its own');
+        const secondPastedLine = sheet.lines[sheet.lines.length - 1];
+        assert.strictEqual(ui._selectedDocLineId, secondPastedLine.id, 'pasted process line must become the active line selection');
+        assert.strictEqual(ui._selectedDocItemId, null, 'process-line selection must not use the symbol selection field');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('67. Alt pipe routing preserves free coordinates and clears transient snap state', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('alt-pipe-regression');
+        ui._setMode('pipe');
+        ui._altDragBypass = false;
+        ui._handleDocPipeClick(ui.svgNode, 103, 97, { altKey: true });
+        assert.ok(ui._docPipe, 'Alt click must start a free pipe');
+        assert.deepStrictEqual(ui._docPipe.start, { x: 103, y: 97 }, 'Alt start must not snap to the 5 mm grid');
+        ui._handleDocPipeClick(ui.svgNode, 203, 197, { altKey: true });
+        assert.deepStrictEqual(ui._docPipe.waypoints, [{ x: 203, y: 97 }], 'Alt waypoint must retain free x with axis lock');
+        ui._updateDocPipeOverlay(303, 197, { disableSnap: true });
+        assert.deepStrictEqual(ui._docPipeCursor, { x: 303, y: 97 }, 'Alt preview must use the same free-coordinate axis lock');
+        ui._docPipeCursor = { x: 303, y: 197 };
+        ui._keydownHandler({ key: 'Enter', altKey: true, preventDefault: () => {} });
+        assert.strictEqual(docSheet(0).lines.length, 1, 'Alt+Enter must finish the pipe');
+        const created = docSheet(0).lines[0];
+        assert.deepStrictEqual(created.to, { x: 303, y: 197 }, 'Alt+Enter must not snap the destination');
+        assert.strictEqual(ui._altDragBypass, false, 'finishing a route must clear the transient Alt flag');
+      } finally {
+        ui._altDragBypass = false;
+        ui._cancelDocPipe();
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('68. Attached endpoints and short segments cannot be silently detached or lengthened', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('pipe-length-guard-regression');
+        const sheet = docSheet(0);
+        const target = ui._addDocumentItem('equipment', { type: 'pump', x: 400, y: 300 });
+        const nozzle = PIDDocumentModel.getSymbolNozzles(target)[0];
+        const attached = PIDDocumentModel.createLine({
+          lineNumber: 'L-ATTACHED-GUARD',
+          from: { x: 100, y: 100 },
+          to: { itemId: target.id, nozzleId: nozzle.id },
+          waypoints: []
+        });
+        sheet.lines.push(attached);
+        ui._selectedDocLineId = attached.id;
+        ui._renderPipelineInspectorDrawer(attached, ui._describeLineDetails(attached));
+        const byId = (id) => walkTree(ui.elements.inspectorBody).find((el) => el.id === id);
+        const attachedExtend = byId('pid-btn-pipe-extend');
+        const attachedShorten = byId('pid-btn-pipe-shorten');
+        assert.ok(attachedExtend && attachedShorten, 'attached pipe must expose length controls');
+        assert.strictEqual(attachedExtend.disabled, true, 'attached Extend must be disabled');
+        assert.strictEqual(attachedShorten.disabled, true, 'attached Shorten must be disabled');
+        assert.ok(String(attachedExtend.title).includes('Detach To'), 'attached control must explain the required detach step');
+        const attachedTo = JSON.parse(JSON.stringify(attached.to));
+        const undoBeforeAttached = ui._docUndoStack.length;
+        attachedExtend.click();
+        attachedShorten.click();
+        assert.deepStrictEqual(attached.to, attachedTo, 'disabled-button click must not detach the endpoint');
+        assert.strictEqual(ui._docUndoStack.length, undoBeforeAttached, 'rejected attached edits must not create undo entries');
+        assert.ok(String(ui.elements.status.textContent).includes('Detach To'), 'rejected edit must explain how to proceed');
+
+        const shortLine = PIDDocumentModel.createLine({
+          lineNumber: 'L-SHORT-GUARD',
+          from: { x: 100, y: 100 },
+          to: { x: 100.5, y: 100 },
+          waypoints: []
+        });
+        sheet.lines.push(shortLine);
+        ui._selectedDocLineId = shortLine.id;
+        ui._renderPipelineInspectorDrawer(shortLine, ui._describeLineDetails(shortLine));
+        const shortShorten = byId('pid-btn-pipe-shorten');
+        assert.ok(shortShorten, 'short free pipe must expose Shorten');
+        const undoBeforeShort = ui._docUndoStack.length;
+        shortShorten.click();
+        assert.deepStrictEqual(shortLine.to, { x: 100.5, y: 100 }, 'shortening below the minimum must not lengthen the segment');
+        assert.strictEqual(ui._docUndoStack.length, undoBeforeShort, 'refused short edit must not create undo state');
+      } finally {
+        ui._cancelDocPipe();
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('69. Duplicate sheet remaps internal references and auxiliary collections', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('duplicate-reference-regression');
+        const src = docSheet(0);
+        const first = ui._addDocumentItem('equipment', { type: 'pump', x: 150, y: 150 });
+        const second = ui._addDocumentItem('equipment', { type: 'pump', x: 450, y: 150 });
+        const parent = PIDDocumentModel.createLine({
+          lineNumber: 'L-DUP-PARENT',
+          from: { itemId: first.id, nozzleId: 'N1' },
+          to: { itemId: second.id, nozzleId: 'N2' },
+          waypoints: []
+        });
+        parent.id = 'line-dup-parent';
+        const branch = PIDDocumentModel.createLine({
+          lineNumber: 'L-DUP-BRANCH',
+          from: { x: 250, y: 150 },
+          to: { x: 250, y: 250 },
+          waypoints: []
+        });
+        branch.id = 'line-dup-branch';
+        branch.teeOfLineId = parent.id;
+        src.lines.push(parent, branch);
+        const signal = PIDDocumentModel.createSignalLine({
+          style: 'electrical',
+          from: { itemId: first.id, nozzleId: 'N1' },
+          to: { itemId: second.id, nozzleId: 'N2' },
+          waypoints: []
+        });
+        signal.id = 'signal-dup-source';
+        src.signalLines.push(signal);
+        const loop = {
+          id: 'loop-dup-source',
+          tag: 'DUP-LOOP',
+          sensorId: first.id,
+          controllerId: second.id,
+          finalElementId: first.id,
+          signalStyle: 'electrical'
+        };
+        src.controlLoops.push(loop);
+        const connectorA = PIDDocumentModel.createOffPageConnector({ tag: 'OP-A', x: 700, y: 100 });
+        const connectorB = PIDDocumentModel.createOffPageConnector({ tag: 'OP-B', x: 750, y: 100 });
+        connectorA.id = 'item-dup-connector-a';
+        connectorB.id = 'item-dup-connector-b';
+        connectorA.targetSheetId = src.id;
+        connectorA.targetConnectorId = connectorB.id;
+        src.offPageConnectors.push(connectorA, connectorB);
+        const annotation = PIDDocumentModel.createAnnotation({ text: 'duplicate note', x: 100, y: 400 });
+        annotation.id = 'annotation-dup-source';
+        const area = PIDDocumentModel.createAreaBox({ label: 'duplicate area', x: 300, y: 350, widthMm: 80, heightMm: 60 });
+        area.id = 'area-dup-source';
+        const redline = { id: 'redline-dup-source', points: [{ x: 400, y: 400 }, { x: 450, y: 450 }] };
+        src.annotations.push(annotation);
+        src.areaBoxes.push(area);
+        src.redlines.push(redline);
+
+        const clone = ui._duplicateDocSheet();
+        assert.ok(clone, 'duplicate must return the cloned sheet');
+        const clonedSheet = docSheet(1);
+        const clonedFirst = clonedSheet.equipment[0];
+        const clonedSecond = clonedSheet.equipment[1];
+        const clonedParent = clonedSheet.lines[0];
+        const clonedBranch = clonedSheet.lines[1];
+        assert.strictEqual(clonedParent.from.itemId, clonedFirst.id, 'pipe origin must reference the cloned item');
+        assert.strictEqual(clonedParent.to.itemId, clonedSecond.id, 'pipe destination must reference the cloned item');
+        assert.strictEqual(clonedBranch.teeOfLineId, clonedParent.id, 'tee reference must reference the cloned parent line');
+        assert.strictEqual(clonedSheet.signalLines[0].from.itemId, clonedFirst.id, 'signal origin must be remapped');
+        assert.strictEqual(clonedSheet.signalLines[0].to.itemId, clonedSecond.id, 'signal destination must be remapped');
+        assert.strictEqual(clonedSheet.controlLoops[0].sensorId, clonedFirst.id, 'loop sensor must be remapped');
+        assert.strictEqual(clonedSheet.controlLoops[0].controllerId, clonedSecond.id, 'loop controller must be remapped');
+        assert.strictEqual(clonedSheet.controlLoops[0].finalElementId, clonedFirst.id, 'loop final element must be remapped');
+        assert.strictEqual(clonedSheet.offPageConnectors[0].targetSheetId, clonedSheet.id, 'internal sheet link must target the clone');
+        assert.strictEqual(
+          clonedSheet.offPageConnectors[0].targetConnectorId,
+          clonedSheet.offPageConnectors[1].id,
+          'internal connector link must target the cloned connector'
+        );
+        assert.notStrictEqual(clonedSheet.annotations[0].id, annotation.id, 'annotation ID must be fresh');
+        assert.notStrictEqual(clonedSheet.areaBoxes[0].id, area.id, 'area ID must be fresh');
+        assert.notStrictEqual(clonedSheet.redlines[0].id, redline.id, 'redline ID must be fresh');
+        assert.strictEqual(parent.from.itemId, first.id, 'source sheet references must remain unchanged');
+        assert.strictEqual(branch.teeOfLineId, parent.id, 'source tee reference must remain unchanged');
+        const allIds = [];
+        for (const sheet of ui.pidDocument.sheets) {
+          for (const collection of ['equipment', 'valves', 'instruments', 'offPageConnectors', 'lines', 'signalLines', 'controlLoops', 'annotations', 'areaBoxes', 'redlines']) {
+            for (const entry of sheet[collection] || []) allIds.push(entry.id);
+          }
+        }
+        assert.strictEqual(new Set(allIds).size, allIds.length, 'all duplicated collection IDs must be doc-wide unique');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('70. Segment selection uses exact line IDs when line numbers duplicate', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('duplicate-line-selection-regression');
+        const sheet = docSheet(0);
+        const first = PIDDocumentModel.createLine({
+          lineNumber: 'DUP-LINE-NUMBER',
+          from: { x: 100, y: 100 },
+          to: { x: 200, y: 100 },
+          waypoints: []
+        });
+        first.id = 'line-select-first';
+        const second = PIDDocumentModel.createLine({
+          lineNumber: 'DUP-LINE-NUMBER',
+          from: { x: 100, y: 200 },
+          to: { x: 200, y: 200 },
+          waypoints: []
+        });
+        second.id = 'line-select-second';
+        sheet.lines.push(first, second);
+        ui._setMode('select');
+        canvasMouseDownAt(150, 200);
+        assert.strictEqual(ui._selectedDocLineId, second.id, 'click must select the exact second line ID');
+        assert.strictEqual(ui.selectedItem, second, 'inspector model must be the clicked line');
+        canvasMouseDownAt(150, 100);
+        assert.strictEqual(ui._selectedDocLineId, first.id, 'click must switch to the exact first line ID');
+        assert.strictEqual(ui.selectedItem, first, 'inspector model must follow the clicked line');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('71. Legacy id-less duplicate lines delete the clicked line and signals delete safely', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('legacy-line-delete-regression');
+        const sheet = docSheet(0);
+        const first = PIDDocumentModel.createLine({
+          lineNumber: 'LEGACY-DUP-LINE',
+          from: { x: 100, y: 100 },
+          to: { x: 200, y: 100 },
+          waypoints: []
+        });
+        const second = PIDDocumentModel.createLine({
+          lineNumber: 'LEGACY-DUP-LINE',
+          from: { x: 100, y: 200 },
+          to: { x: 200, y: 200 },
+          waypoints: []
+        });
+        delete first.id;
+        delete second.id;
+        sheet.lines.push(first, second);
+        ui._setMode('select');
+        canvasMouseDownAt(150, 200);
+        assert.strictEqual(ui.selectedItem, second, 'legacy click must retain the clicked line as the inspector model');
+        assert.strictEqual(ui._deleteSelectedDocSelection(), true, 'legacy line delete must succeed');
+        assert.strictEqual(sheet.lines.length, 1, 'exactly one legacy line must be deleted');
+        assert.strictEqual(sheet.lines[0], first, 'delete must remove the clicked second line, not the first duplicate');
+
+        const signal = PIDDocumentModel.createSignalLine({
+          style: 'electrical',
+          from: { x: 100, y: 300 },
+          to: { x: 220, y: 300 },
+          waypoints: []
+        });
+        sheet.signalLines.push(signal);
+        ui._selectedDocLineId = null;
+        ui._selectedDocItemId = signal.id;
+        ui._docSelection = new Set([signal.id]);
+        assert.strictEqual(ui._deleteSelectedDocSelection(), true, 'signal delete must succeed');
+        assert.strictEqual(sheet.signalLines.length, 0, 'signal must be removed from its own collection');
+        assert.strictEqual(sheet.lines.length, 1, 'signal delete must not remove process lines');
+      } finally {
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
+
+    check('72. Keyboard guards and status/canvas accessibility attributes stay synchronized', () => {
+      resetDocView();
+      const savedJson = ui.exportDocumentJson();
+      try {
+        ui.createBlankProject('keyboard-accessibility-regression');
+        const status = ui.elements.status;
+        ui._setStatusText('Ready');
+        assert.strictEqual(status.getAttribute('role'), 'status');
+        assert.strictEqual(status.getAttribute('aria-live'), 'polite');
+        assert.strictEqual(status.getAttribute('aria-atomic'), 'true');
+        ui._showStatusError('bad status');
+        assert.strictEqual(status.getAttribute('role'), 'alert');
+        assert.strictEqual(status.getAttribute('aria-live'), 'assertive');
+        ui._setStatusText('Recovered');
+        assert.strictEqual(status.getAttribute('role'), 'status');
+        assert.strictEqual(status.getAttribute('aria-live'), 'polite');
+        assert.strictEqual(status.getAttribute('aria-atomic'), 'true');
+
+        const canvas = ui.elements.previewHost;
+        assert.strictEqual(canvas.getAttribute('role'), 'application');
+        assert.strictEqual(canvas.getAttribute('tabindex'), '0');
+        assert.strictEqual(canvas.getAttribute('aria-label'), 'P&ID drawing canvas');
+        assert.strictEqual(canvas.tabIndex, 0, 'canvas must be keyboard focusable');
+
+        ui.isSpaceDown = false;
+        let spacePrevented = false;
+        ui._keydownHandler({
+          key: ' ',
+          code: 'Space',
+          target: { tagName: 'BUTTON' },
+          preventDefault: () => { spacePrevented = true; }
+        });
+        assert.strictEqual(ui.isSpaceDown, false, 'Space on a button must retain native button behavior');
+        assert.strictEqual(spacePrevented, false, 'Space on a button must not be cancelled by canvas shortcuts');
+
+        ui._docPipe = { start: { x: 10, y: 10 }, waypoints: [] };
+        const pendingPipe = ui._docPipe;
+        let escapePrevented = false;
+        ui._keydownHandler({
+          key: 'Escape',
+          defaultPrevented: true,
+          preventDefault: () => { escapePrevented = true; }
+        });
+        assert.strictEqual(ui._docPipe, pendingPipe, 'an already-handled event must not cancel the route twice');
+        assert.strictEqual(escapePrevented, false, 'defaultPrevented events must be left untouched');
+      } finally {
+        ui._cancelDocPipe();
+        ui.isSpaceDown = false;
+        ui.loadDocumentJson(savedJson);
+        ui._renderDocumentSheet();
+        resetDocView();
+      }
+    });
   } finally {
     try {
       ui && ui.destroy && ui.destroy();

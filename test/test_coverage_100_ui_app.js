@@ -3747,7 +3747,63 @@ async function runCoverage100UiAppTests() {
       // Clean up app.js timers/DOM inside check 8
       global.window.storytellingRails?.pauseTour?.();
       global.window.viewport3D?.pauseTransient?.();
-      bodyEl.replaceChildren();
+    });
+
+    await check('Bucket 1 P&ID save refuses incomplete archives and preserves valid saves', async () => {
+      doc.getElementById('ribbon-btn-pid')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const pid = global.window.pidStudio;
+      assert.ok(pid, 'P&ID studio must be initialized for the save regression');
+      const originalDocument = pid.pidDocument;
+      const originalExport = pid.exportDocumentJson;
+      const originalSave = global.window.omniEngAPI.saveProject;
+      const originalPackage = global.window.omniEngAPI.packageOmniArchive;
+      const originalBridge = global.window.__OMNI_WEB_BRIDGE__;
+      let saveCalls = 0;
+      let packageCalls = 0;
+      global.window.__OMNI_WEB_BRIDGE__ = false;
+      global.window.omniEngAPI.saveProject = async () => {
+        saveCalls += 1;
+        return { success: true, revision: 9, filePath: '/tmp/pid-save.omni' };
+      };
+      global.window.omniEngAPI.packageOmniArchive = async () => {
+        packageCalls += 1;
+        return { success: true, sections: ['pidDocument'], base64: Buffer.from('archive').toString('base64') };
+      };
+      try {
+        pid.pidDocument = { sheets: [] };
+        pid.exportDocumentJson = () => {
+          throw new Error('serialization failed for regression');
+        };
+        assert.throws(
+          () => global.window._collectOmniSections({}),
+          (err) => err?.code === 'SECTION_WOULD_BE_DROPPED',
+          'collection must refuse to omit a live P&ID document'
+        );
+        doc.getElementById('ribbon-btn-save-project')?.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.strictEqual(saveCalls, 0, 'failed P&ID serialization must not call native save');
+        assert.strictEqual(packageCalls, 0, 'failed P&ID serialization must not package an archive');
+        assert.strictEqual(global.window.__omniPidDirty, true, 'refused save must preserve dirty state');
+
+        doc.getElementById('ribbon-btn-omni-archive')?.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.strictEqual(packageCalls, 0, 'failed P&ID serialization must not export an archive');
+        assert.strictEqual(global.window.__omniPidDirty, true, 'refused export must preserve dirty state');
+
+        pid.exportDocumentJson = () => JSON.stringify({ schemaVersion: 'omnieng.pid.v2', sheets: [] });
+        doc.getElementById('ribbon-btn-save-project')?.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.strictEqual(saveCalls, 1, 'valid P&ID serialization must still save');
+        assert.strictEqual(global.window.__omniPidDirty, false, 'successful save must clear dirty state');
+      } finally {
+        pid.pidDocument = originalDocument;
+        pid.exportDocumentJson = originalExport;
+        global.window.omniEngAPI.saveProject = originalSave;
+        global.window.omniEngAPI.packageOmniArchive = originalPackage;
+        global.window.__OMNI_WEB_BRIDGE__ = originalBridge;
+        bodyEl.replaceChildren();
+      }
     });
   } finally {
     globalThis.storytellingRails?.pauseTour?.();

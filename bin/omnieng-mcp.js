@@ -55,8 +55,9 @@ const { pathToFileURL } = require('node:url');
 
 // ---------------------------------------------------------------------------
 // --help / --version must happen before stdout is claimed by the protocol.
+// CLI-only: requiring this file (tests) must not exit the host process.
 // ---------------------------------------------------------------------------
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
+if (require.main === module && (process.argv.includes('--help') || process.argv.includes('-h'))) {
   process.stdout.write(
     [
       'OmniEng MCP server (experimental; not release-approved)',
@@ -79,10 +80,14 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
 
 // Claim stdout for the protocol: redirect every console sink to stderr
 // BEFORE requiring OmniEng modules (registration logs a startup line).
-for (const level of ['log', 'info', 'warn', 'debug', 'trace']) {
-  console[level] = (...args) => {
-    process.stderr.write(`${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}\n`);
-  };
+// Only when running as the CLI — requiring this file (tests) must not
+// hijack the host process's console.
+if (require.main === module) {
+  for (const level of ['log', 'info', 'warn', 'debug', 'trace']) {
+    console[level] = (...args) => {
+      process.stderr.write(`${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}\n`);
+    };
+  }
 }
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -93,7 +98,7 @@ try {
   // Version is informational only; keep the fallback.
 }
 
-if (process.argv.includes('--version')) {
+if (require.main === module && process.argv.includes('--version')) {
   process.stderr.write(`omnieng-mcp ${PACKAGE_VERSION}\n`);
   process.exit(0);
 }
@@ -412,21 +417,29 @@ function readResource(uri) {
 // Result serialization: JSON-safe, byte-aware, size-capped.
 // ---------------------------------------------------------------------------
 function serializeResult(value) {
-  const seen = new Set();
-  const replacer = (_key, val) => {
+  // The seen-set pass runs only after the plain pass throws (a true cycle):
+  // a single always-on seen set would mislabel shared non-circular references
+  // (the same object under two keys) as '[circular]' and silently drop data.
+  const valueReplacer = (seen) => (_key, val) => {
     if (typeof val === 'bigint') return val.toString();
     if (val instanceof Uint8Array) {
       const buf = Buffer.from(val);
       if (buf.length <= MAX_INLINE_BYTES) return { __bytes_base64__: buf.toString('base64'), byteLength: buf.length };
       return { __bytes__: buf.length, note: `base64 omitted over ${MAX_INLINE_BYTES} bytes` };
     }
-    if (val && typeof val === 'object') {
+    if (seen && val && typeof val === 'object') {
       if (seen.has(val)) return '[circular]';
       seen.add(val);
     }
     return val;
   };
-  let text = JSON.stringify(value === undefined ? { success: true } : value, replacer, 2);
+  const source = value === undefined ? { success: true } : value;
+  let text;
+  try {
+    text = JSON.stringify(source, valueReplacer(null), 2);
+  } catch {
+    text = JSON.stringify(source, valueReplacer(new Set()), 2);
+  }
   if (text.length > MAX_RESULT_CHARS) {
     text = `${text.slice(0, MAX_RESULT_CHARS)}\n... [truncated at ${MAX_RESULT_CHARS} chars]`;
   }
@@ -601,4 +614,9 @@ function main() {
   }
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+// Exposed for tests: result serialization (shared-reference / cycle handling).
+module.exports = { serializeResult };

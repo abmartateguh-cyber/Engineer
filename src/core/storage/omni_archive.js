@@ -978,8 +978,11 @@ class OmniArchiveV2 {
       } else if (name.startsWith('sections/')) {
         try {
           v2.extraSections.set(name.slice('sections/'.length), underlying.getSection(name, true));
-        } catch {
-          // Skip unreadable custom sections; core sections above remain authoritative.
+        } catch (err) {
+          throw new OmniError(
+            OmniErrorCode.INVALID_INPUT,
+            `Unreadable custom section '${name.slice('sections/'.length)}': ${err?.message || String(err)}`
+          );
         }
       }
     }

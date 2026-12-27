@@ -1527,7 +1527,18 @@ async function runBranchGap33UiViewportTests() {
         { blocks: [{ id: 'a', type: 'gain', params: {}, x: NaN }], connections: [] },
         { blocks: [{ id: 'a', type: 'gain', params: {}, y: Infinity }], connections: [] },
         { blocks: [{ id: 'a', type: 'gain', params: {} }], connections: [null] },
-        { blocks: [{ id: 'a', type: 'gain', params: {} }], connections: [{ fromBlock: 'a', toBlock: 'missing' }] }
+        { blocks: [{ id: 'a', type: 'gain', params: {} }], connections: [{ fromBlock: 'a', toBlock: 'missing' }] },
+        { blocks: [{ id: 'a', type: 'gain', params: {} }], connections: [{ fromBlock: 'a', toBlock: 'a' }] },
+        {
+          blocks: [
+            { id: 'a', type: 'gain', params: {} },
+            { id: 'b', type: 'gain', params: {} }
+          ],
+          connections: [
+            { fromBlock: 'a', toBlock: 'b' },
+            { fromBlock: 'a', toBlock: 'b', midOffsetX: 10 }
+          ]
+        }
       ]) {
         assert.throws(() => bd.loadModel(bad), TypeError);
       }
@@ -2922,6 +2933,47 @@ async function runBranchGap33UiViewportTests() {
       await new Promise((r) => setTimeout(r, 15));
       doc.getElementById('ribbon-btn-redo').click();
       await new Promise((r) => setTimeout(r, 15));
+    });
+
+    await check('app.js hydrated diagram geometry is synchronized and undoable', async () => {
+      clickStudio('simulink');
+      doc.getElementById('btn-view-diagram').click();
+      global.window._hydrateLoadedProject({
+        blockDiagramState: {
+          blocks: [{ id: 'hydrated-a', type: 'gain', params: { k: 1 }, x: 50, y: 100, w: 150, h: 75 }],
+          connections: []
+        }
+      });
+      const state = global.window.omniAppState;
+      const readGraph = () => JSON.parse(state.controls.blockGraphJson);
+      assert.strictEqual(readGraph().blocks[0].x, 50, 'project hydration must synchronize blockGraphJson');
+      assert.strictEqual(readGraph().blocks[0].y, 100);
+
+      const canvas = doc.getElementById('diagram-canvas');
+      const logicalW = canvas.clientWidth || canvas.width || 800;
+      const logicalH = canvas.clientHeight || canvas.height || 500;
+      const rect = canvas.getBoundingClientRect();
+      const bounds = {
+        left: Number.isFinite(rect.left) ? rect.left : 0,
+        top: Number.isFinite(rect.top) ? rect.top : 0,
+        width: Number.isFinite(rect.width) && rect.width > 0 ? rect.width : logicalW,
+        height: Number.isFinite(rect.height) && rect.height > 0 ? rect.height : logicalH
+      };
+      const clientForWorld = (x, y) => ({
+        clientX: bounds.left + (x * bounds.width) / logicalW,
+        clientY: bounds.top + (y * bounds.height) / logicalH
+      });
+      const start = clientForWorld(75, 125);
+      const end = clientForWorld(125, 155);
+      canvas.dispatchEvent({ type: 'mousedown', button: 0, ...start });
+      global.window.dispatchEvent({ type: 'mousemove', ...end });
+      global.window.dispatchEvent({ type: 'mouseup', ...end });
+      assert.notStrictEqual(readGraph().blocks[0].x, 50, 'the canvas drag must change the hydrated block');
+
+      doc.getElementById('ribbon-btn-undo').click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.strictEqual(readGraph().blocks[0].x, 50, 'Undo must restore the pre-drag hydrated x position');
+      assert.strictEqual(readGraph().blocks[0].y, 100, 'Undo must restore the pre-drag hydrated y position');
     });
 
     await check(

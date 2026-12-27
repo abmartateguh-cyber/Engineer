@@ -3034,6 +3034,36 @@ async function runBranchGap34CoverageTests() {
     assert.strictEqual(seqMissing.blendBatch.manifoldAudit.isValid, true);
     assert.throws(() => EdgeBlender.blendEdges(null, [0], 0.5), TypeError);
 
+    // Serialized solids with point-form edge endpoints (a shape _hydrateSolid
+    // supports) must blend without crashing on corner tracking — regression:
+    // the batch loop used point.clone() on raw array/plain-object endpoints.
+    const serPointEdges = {
+      name: 'SerPlainObj',
+      vertices: [
+        { id: 0, point: [0, 0, 0] },
+        { id: 1, point: { x: 10, y: 0, z: 0 } },
+        { id: 2, point: [10, 10, 0] },
+        { id: 3, point: [0, 10, 0] },
+        { id: 4, point: [0, 0, 10] },
+        { id: 5, point: [10, 0, 10] },
+        { id: 6, point: [10, 10, 10] },
+        { id: 7, point: [0, 10, 10] }
+      ],
+      faces: [
+        { vertices: [0, 1, 2, 3] },
+        { vertices: [4, 5, 6, 7] },
+        { vertices: [0, 1, 5, 4] },
+        { vertices: [1, 2, 6, 5] },
+        { vertices: [2, 3, 7, 6] },
+        { vertices: [3, 0, 4, 7] }
+      ],
+      edges: [{ start: { point: { x: 0, y: 0, z: 0 } }, end: { point: { x: 10, y: 0, z: 0 } } }]
+    };
+    const serBlend = EdgeBlender.blendEdges(serPointEdges, [0], 1.0, { subdivisions: 3 });
+    assert.strictEqual(serBlend.blendBatch.blended, 1);
+    assert.strictEqual(serBlend.blendBatch.skippedSharedCorner, 0);
+    assert.strictEqual(serBlend.blendBatch.manifoldAudit.isValid, true);
+
     // Error guards in _hydrateSolid / applyFillet / applyChamfer / _faceCentroid
     assert.throws(() => EdgeBlender._hydrateSolid(null), TypeError);
     assert.throws(() => EdgeBlender._hydrateSolid({ vertices: [], faces: [] }), TypeError);

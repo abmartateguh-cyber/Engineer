@@ -167,17 +167,24 @@ class ProjectManager {
     if (!sections || typeof sections !== 'object' || Array.isArray(sections)) {
       throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections must be a plain object');
     }
+    const mergedSections = new Map(this.archive.extraSections || []);
+    for (const [name, content] of Object.entries(sections)) {
+      if (content === null || content === undefined) mergedSections.delete(name);
+      else mergedSections.set(name, content);
+    }
     let serialized;
     try {
-      serialized = JSON.stringify(sections);
+      serialized = JSON.stringify(Object.fromEntries(mergedSections));
     } catch {
+      throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections must be JSON-serializable');
+    }
+    if (typeof serialized !== 'string') {
       throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections must be JSON-serializable');
     }
     if (serialized.length > 8 * 1024 * 1024) {
       throw new OmniError(OmniErrorCode.INVALID_INPUT, 'Custom sections exceed the 8 MiB aggregate limit');
     }
-    if (!this.archive.extraSections) this.archive.extraSections = new Map();
-    this.archive.extraSections = new Map(Object.entries(sections));
+    this.archive.extraSections = mergedSections;
     this.isDirty = true;
     return { success: true, sectionCount: this.archive.extraSections.size };
   }

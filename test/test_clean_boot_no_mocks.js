@@ -368,6 +368,7 @@ const { Viewport3D } = require('../src/ui/viewport3d');
 const { SchematicLayoutUI } = require('../src/ui/schematic_layout_ui');
 const { EDAStudioUI } = require('../src/ui/eda_studio_ui');
 const { ProjectManager } = require('../src/core/storage/project_manager');
+const { OmniArchiveV2, calculateCRC32 } = require('../src/core/storage/omni_archive');
 
 function runCleanBootTests() {
   console.log('=== Running Clean-Boot / No-Mocks Test Suite ===');
@@ -618,6 +619,64 @@ function runCleanBootTests() {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
     assert.strictEqual(fs.existsSync(tmpFile), false, 'temp .omni file must be cleaned up');
+  });
+
+  check('7. Custom sections merge without dropping unspecified P&ID data', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'omnieng-section-merge-'));
+    const tmpFile = path.join(tmpDir, 'merged.omni');
+    try {
+      const pm = new ProjectManager({ projectName: 'SectionMerge' });
+      pm.setCustomSections({ pidDocument: '{"schemaVersion":"omnieng.pid.v2","sheets":[]}', activeStudio: 'plant' });
+      pm.setCustomSections({ activeViewMode: '3d' });
+      assert.strictEqual(pm.archive.extraSections.size, 3, 'unspecified sections must survive a later update');
+      assert.ok(pm.archive.extraSections.has('pidDocument'), 'P&ID section must survive merge');
+      assert.strictEqual(pm.archive.extraSections.get('activeStudio'), 'plant');
+      assert.strictEqual(pm.archive.extraSections.get('activeViewMode'), '3d');
+      assert.strictEqual(pm.saveProject(tmpFile).success, true);
+      const opened = new ProjectManager();
+      const summary = opened.openProject(tmpFile);
+      assert.ok(summary.sections.pidDocument, 'merged P&ID section must persist in the archive');
+      assert.strictEqual(summary.sections.activeStudio, 'plant');
+      assert.strictEqual(summary.sections.activeViewMode, '3d');
+      pm.setCustomSections({ activeStudio: null });
+      assert.strictEqual(pm.archive.extraSections.has('activeStudio'), false, 'explicit null must remove a section');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  check('8. Unreadable custom archive sections fail loudly instead of being skipped', () => {
+    const archive = new OmniArchiveV2({ projectName: 'CorruptCustomSection' });
+    archive.extraSections.set('bad', { hello: 'world' });
+    const buffer = archive.saveToBuffer();
+    const sectionCount = buffer.readUInt32BE(8);
+    let offset = 12;
+    let found = false;
+    for (let i = 0; i < sectionCount; i += 1) {
+      const nameLength = buffer.readUInt16BE(offset);
+      offset += 2;
+      const name = buffer.subarray(offset, offset + nameLength).toString('utf8');
+      offset += nameLength;
+      const compressedLength = buffer.readUInt32BE(offset + 4);
+      const crcOffset = offset + 8;
+      offset += 12;
+      const dataOffset = offset;
+      if (name === 'sections/bad') {
+        buffer.fill(0, dataOffset, dataOffset + compressedLength);
+        buffer.writeUInt32BE(
+          calculateCRC32(buffer.subarray(dataOffset, dataOffset + compressedLength)),
+          crcOffset
+        );
+        found = true;
+      }
+      offset += compressedLength;
+    }
+    assert.strictEqual(found, true, 'fixture must contain the custom section');
+    assert.throws(
+      () => OmniArchiveV2.loadFromBuffer(buffer),
+      /Unreadable custom section 'bad'/,
+      'corrupt custom data must reject the load rather than silently disappear'
+    );
   });
 
   console.log(`\nClean-Boot / No-Mocks Suite: ${passed}/${total} checks passed.`);

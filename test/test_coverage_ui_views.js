@@ -2284,8 +2284,98 @@ function runUiViewsCoverageTests() {
     ui.destroy();
   });
 
+  it('BlockDiagramUI preserves flexible geometry and renders draggable wire handles', () => {
+    const canvas = createMockElement('canvas', 'block-flex-geometry');
+    elementRegistry.set('block-flex-geometry', canvas);
+    const ui = new BlockDiagramUI('block-flex-geometry');
+    try {
+      const graph = {
+        blocks: [
+          { id: 'a', type: 'gain', params: { k: 1 }, x: 100, y: 100, w: 160, h: 75 },
+          { id: 'b', type: 'gain', params: { k: 2 }, x: 400, y: 100 }
+        ],
+        connections: [{ fromBlock: 'a', toBlock: 'b', midOffsetX: 12, midOffsetY: -8 }]
+      };
+      ui.loadModel(graph);
+      assert.strictEqual(ui.blocks[0].w, 160);
+      assert.strictEqual(ui.blocks[0].h, 75);
+      assert.strictEqual(ui.wires[0].midOffsetX, 12);
+      assert.strictEqual(ui.wires[0].midOffsetY, -8);
+      const geometry = ui._wireGeometry(ui.wires[0]);
+      assert.strictEqual(geometry.midX, geometry.baseMidX + 12);
+      assert.strictEqual(geometry.midY, geometry.baseMidY - 8);
+      let curveArguments = null;
+      ui.ctx.bezierCurveTo = (...args) => {
+        curveArguments = args;
+      };
+      let handleArcs = 0;
+      ui.ctx.arc = () => {
+        handleArcs += 1;
+      };
+      ui.render();
+      assert.ok(curveArguments, 'wire rendering must use the offset-aware Bezier path');
+      assert.ok(handleArcs > 0, 'wire midpoint handles must be visible');
+      assert.strictEqual(ui.resizeBlock('a', 103, 77, true), true);
+      assert.deepStrictEqual([ui.blocks[0].w, ui.blocks[0].h], [105, 75]);
+      assert.strictEqual(ui.resizeBlock('a', 10, 10, true), true);
+      assert.deepStrictEqual([ui.blocks[0].w, ui.blocks[0].h], [80, 50]);
+      assert.strictEqual(ui.resizeBlock('a', NaN, 100), false);
+      ui.loadModel(graph);
+      assert.strictEqual(ui.blocks[0].w, 160, 'loadModel must preserve saved width');
+      assert.strictEqual(ui.wires[0].midOffsetY, -8, 'loadModel must preserve saved wire offset');
+    } finally {
+      ui.destroy();
+    }
+  });
+
+  it('BlockDiagramUI resize and wire drags commit once and reset on model reload', () => {
+    const canvas = createMockElement('canvas', 'block-flex-drag');
+    elementRegistry.set('block-flex-drag', canvas);
+    const ui = new BlockDiagramUI('block-flex-drag');
+    try {
+      const graph = {
+        blocks: [
+          { id: 'a', type: 'gain', params: { k: 1 }, x: 100, y: 100 },
+          { id: 'b', type: 'gain', params: { k: 2 }, x: 400, y: 100 }
+        ],
+        connections: [{ fromBlock: 'a', toBlock: 'b' }]
+      };
+      ui.loadModel(graph);
+      let changes = 0;
+      ui.onModelChange = () => {
+        changes += 1;
+      };
+      ui.selectedBlock = ui.blocks[0];
+      ui.canvas.dispatchEvent('mousedown', { button: 0, clientX: 250, clientY: 175 });
+      assert.strictEqual(ui.resizingBlock?.id, 'a');
+      global.window.dispatchEvent('mousemove', { clientX: 322, clientY: 232, altKey: true });
+      global.window.dispatchEvent('mouseup', {});
+      assert.strictEqual(ui.resizingBlock, null);
+      assert.strictEqual(changes, 1, 'resize must commit exactly once on mouseup');
+
+      ui.loadModel(graph);
+      changes = 0;
+      ui.canvas.dispatchEvent('mousedown', { button: 0, clientX: 325, clientY: 137.5 });
+      assert.ok(ui.draggingWire, 'wire midpoint must be draggable');
+      global.window.dispatchEvent('mousemove', { clientX: 325, clientY: 200 });
+      assert.strictEqual(ui.wires[0].midOffsetY, 62.5);
+      assert.ok(ui._findWireHandle(325, 200), 'hit target must follow the adjusted wire');
+      global.window.dispatchEvent('mouseup', {});
+      assert.strictEqual(changes, 1, 'wire adjustment must commit exactly once');
+
+      ui.selectedBlock = ui.blocks[0];
+      ui.canvas.dispatchEvent('mousedown', { button: 0, clientX: 250, clientY: 175 });
+      assert.ok(ui.resizingBlock);
+      ui.clearModel();
+      assert.strictEqual(ui.resizingBlock, null, 'clearModel must cancel an in-flight resize');
+      assert.strictEqual(ui._resizeStartSize, null);
+    } finally {
+      ui.destroy();
+    }
+  });
+
   it('InteractiveBlockCanvasEngine manages blocks, wires, rerouting, and XML-safe SVG', () => {
-    const { InteractiveBlockCanvasEngine } = require('../src/ui/interactive_block_canvas');
+    const { CanvasWireRoute, InteractiveBlockCanvasEngine } = require('../src/ui/interactive_block_canvas');
     const engine = new InteractiveBlockCanvasEngine();
 
     const b1 = engine.createBlock('src<1>&"2\'', 'Source', 10, 20);
@@ -2296,8 +2386,22 @@ function runUiViewsCoverageTests() {
     const wire = engine.connectPorts(outPort.id, inPort.id);
     assert.ok(wire);
     assert.strictEqual(engine.connectPorts(outPort.id, outPort.id), null);
+    assert.strictEqual(engine.connectPorts('missing-output', inPort.id), null);
+    assert.strictEqual(engine.connectPorts(inPort.id, outPort.id), null, 'input-to-output connections are rejected');
+    const sameBlockInput = b1.addInputPort('u');
+    const sameBlockOutput = b1.addOutputPort('y2');
+    assert.strictEqual(engine.connectPorts(sameBlockOutput.id, sameBlockInput.id), null, 'same-block connections are rejected');
+    assert.strictEqual(engine.createBlock('gain_1', 'Gain', 0, 0), null, 'duplicate block IDs are rejected');
+    assert.strictEqual(engine.blocks.size, 2);
     assert.strictEqual(engine.connectPorts(outPort.id, inPort.id), wire);
     assert.strictEqual(engine.wires.length, 1);
+
+    const oldStartY = wire.points[0].y;
+    b1.addOutputPort('y3');
+    assert.notStrictEqual(wire.points[0].y, oldStartY, 'adding a port reroutes existing wires');
+    const ghostWire = new CanvasWireRoute('missing-output', inPort.id);
+    engine.computeOrthogonalRouting(ghostWire);
+    assert.deepStrictEqual(ghostWire.points, [], 'unresolved ports must not produce a ghost route');
 
     const oldStartX = wire.points[0].x;
     assert.strictEqual(engine.moveBlock(b1.id, 60, 40), true);

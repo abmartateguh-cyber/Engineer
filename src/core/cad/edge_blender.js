@@ -325,18 +325,17 @@ class EdgeBlender {
       blendFaces.push(fA, fB);
     }
 
-    const sweepReport =
-      EdgeBlender._trimFacesForEdgeBlend(
-        solid,
-        pStart,
-        pEnd,
-        f1,
-        f2,
-        d1,
-        d2,
-        blendVertices[0],
-        blendVertices[1]
-      ) || { removedFaces: 0, duplicateFacesRemoved: 0, collapsedFacesRemoved: 0 };
+    const sweepReport = EdgeBlender._trimFacesForEdgeBlend(
+      solid,
+      pStart,
+      pEnd,
+      f1,
+      f2,
+      d1,
+      d2,
+      blendVertices[0],
+      blendVertices[1]
+    ) || { removedFaces: 0, duplicateFacesRemoved: 0, collapsedFacesRemoved: 0 };
     const remainingBlendFaces = blendFaces.filter((f) => solid.faces.includes(f));
 
     return {
@@ -362,9 +361,28 @@ class EdgeBlender {
     // indices refer to the original topology, not the mid-batch mutated one.
     const targets = indices.map((idx) => ({
       index: idx,
-      edge: typeof idx === 'number' ? solid.edges?.[idx] ?? null : idx ?? null
+      edge: typeof idx === 'number' ? (solid.edges?.[idx] ?? null) : (idx ?? null)
     }));
     const CORNER_MATCH_EPS = 1e-4; // same scale as the surgery vertex matching
+    // Corner tracking must accept every endpoint shape `_hydrateSolid` supports
+    // (Vector3, coordinate arrays, plain {x,y,z}); unreadable points are treated
+    // as absent rather than crashing mid-batch after surgery already ran.
+    const toCornerPoint = (point) => {
+      if (point instanceof Vector3) return point.clone();
+      const coordinates = Array.isArray(point)
+        ? point
+        : point && typeof point === 'object'
+          ? [point.x, point.y, point.z]
+          : null;
+      if (
+        !coordinates ||
+        coordinates.length !== 3 ||
+        !coordinates.every((coordinate) => typeof coordinate === 'number' && Number.isFinite(coordinate))
+      ) {
+        return null;
+      }
+      return new Vector3(...coordinates);
+    };
     const consumedCorners = [];
     const outcomes = [];
     let result = solid;
@@ -373,7 +391,7 @@ class EdgeBlender {
         outcomes.push({ index: target.index, status: 'missing' });
         continue;
       }
-      const endpoints = [target.edge.start?.point, target.edge.end?.point].filter(Boolean);
+      const endpoints = [target.edge.start?.point, target.edge.end?.point].map(toCornerPoint).filter(Boolean);
       const sharedCorner = consumedCorners.some(
         (corner) => corner && endpoints.some((point) => point && EdgeBlender._dist(point, corner) < CORNER_MATCH_EPS)
       );
@@ -385,13 +403,14 @@ class EdgeBlender {
         outcomes.push({
           index: target.index,
           status: 'skipped-shared-corner',
-          reason: 'Edge endpoint coincides with a corner already blended in this batch; corner blends are not implemented.'
+          reason:
+            'Edge endpoint coincides with a corner already blended in this batch; corner blends are not implemented.'
         });
         continue;
       }
       const res = EdgeBlender.applyFillet(result, target.edge, radius, options);
       result = res?.solid || res || result;
-      consumedCorners.push(...endpoints.map((point) => point.clone()));
+      consumedCorners.push(...endpoints);
       outcomes.push({
         index: target.index,
         status: 'blended',
@@ -514,18 +533,17 @@ class EdgeBlender {
 
     solid.faces.push(chamferFace1, chamferFace2);
 
-    const sweepReport =
-      EdgeBlender._trimFacesForEdgeBlend(
-        solid,
-        pStart,
-        pEnd,
-        f1,
-        f2,
-        d1,
-        d2,
-        [v1_s, v2_s],
-        [v1_e, v2_e]
-      ) || { removedFaces: 0, duplicateFacesRemoved: 0, collapsedFacesRemoved: 0 };
+    const sweepReport = EdgeBlender._trimFacesForEdgeBlend(
+      solid,
+      pStart,
+      pEnd,
+      f1,
+      f2,
+      d1,
+      d2,
+      [v1_s, v2_s],
+      [v1_e, v2_e]
+    ) || { removedFaces: 0, duplicateFacesRemoved: 0, collapsedFacesRemoved: 0 };
     const remainingChamferFaces = [chamferFace1, chamferFace2].filter((f) => solid.faces.includes(f));
 
     const bevelArea = remainingChamferFaces.reduce((sum, f) => sum + f.area(), 0);
@@ -655,13 +673,11 @@ class EdgeBlender {
       facesAfter: 0
     };
     if (!solid || !Array.isArray(solid.faces)) return report;
-    const tolerance =
-      Number.isFinite(options.tolerance) && options.tolerance > 0 ? options.tolerance : 1e-4;
+    const tolerance = Number.isFinite(options.tolerance) && options.tolerance > 0 ? options.tolerance : 1e-4;
     report.facesBefore = solid.faces.length;
     const isCoincident = (a, b) =>
       Boolean(a && b && (a === b || (a.point && b.point && EdgeBlender._dist(a.point, b.point) <= 1e-9)));
-    const positionKey = (p) =>
-      `${Math.round(p.x * 1e6)},${Math.round(p.y * 1e6)},${Math.round(p.z * 1e6)}`;
+    const positionKey = (p) => `${Math.round(p.x * 1e6)},${Math.round(p.y * 1e6)},${Math.round(p.z * 1e6)}`;
     const seenFaceKeys = new Set();
     solid.faces = solid.faces.filter((face) => {
       const verts = face?.vertices;
@@ -784,8 +800,8 @@ class EdgeBlender {
     const matchVertex = (v, target) =>
       Boolean(
         v &&
-          ((v.point && EdgeBlender._dist(v.point, target) < 1e-4) ||
-            (v._sourceCorner && EdgeBlender._dist(v._sourceCorner, target) < 1e-4))
+        ((v.point && EdgeBlender._dist(v.point, target) < 1e-4) ||
+          (v._sourceCorner && EdgeBlender._dist(v._sourceCorner, target) < 1e-4))
       );
 
     for (const face of solid.faces || []) {

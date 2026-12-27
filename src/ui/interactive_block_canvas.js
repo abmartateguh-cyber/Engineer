@@ -22,17 +22,20 @@ class CanvasBlockNode {
     this.outputs = []; // Array of port IDs
     this.parameters = {};
     this.probedSignalValue = null;
+    this.onPortsChanged = null;
   }
 
   addInputPort(name) {
     const port = { id: `${this.id}_in_${this.inputs.length}`, name, type: 'input' };
     this.inputs.push(port);
+    if (typeof this.onPortsChanged === 'function') this.onPortsChanged();
     return port;
   }
 
   addOutputPort(name) {
     const port = { id: `${this.id}_out_${this.outputs.length}`, name, type: 'output' };
     this.outputs.push(port);
+    if (typeof this.onPortsChanged === 'function') this.onPortsChanged();
     return port;
   }
 
@@ -72,14 +75,29 @@ class InteractiveBlockCanvasEngine {
     this.activeProbe = null;
   }
 
-  createBlock(id, type, x, y) {
-    const block = new CanvasBlockNode(id, type, x, y);
+  createBlock(id, type, x, y, width = 120, height = 70) {
+    if (this.blocks.has(id)) return null;
+    const safeW = Number.isFinite(width) && width >= 40 ? width : 120;
+    const safeH = Number.isFinite(height) && height >= 30 ? height : 70;
+    const block = new CanvasBlockNode(id, type, x, y, safeW, safeH);
+    block.onPortsChanged = () => this.updateAllWires();
     this.blocks.set(id, block);
     return block;
   }
 
+  _findPortBlock(portId, direction) {
+    const portList = direction === 'input' ? 'inputs' : 'outputs';
+    for (const block of this.blocks.values()) {
+      if (block[portList].some((port) => port.id === portId)) return block;
+    }
+    return null;
+  }
+
   connectPorts(fromPortId, toPortId) {
     if (!fromPortId || !toPortId || fromPortId === toPortId) return null;
+    const fromBlock = this._findPortBlock(fromPortId, 'output');
+    const toBlock = this._findPortBlock(toPortId, 'input');
+    if (!fromBlock || !toBlock || fromBlock === toBlock) return null;
     const existing = this.wires.find((w) => w.fromPort === fromPortId && w.toPort === toPortId);
     if (existing) {
       this.computeOrthogonalRouting(existing);
@@ -96,6 +114,15 @@ class InteractiveBlockCanvasEngine {
     if (!block || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     block.x = x;
     block.y = y;
+    this.updateAllWires();
+    return true;
+  }
+
+  resizeBlock(blockId, width, height) {
+    const block = this.blocks.get(blockId);
+    if (!block || !Number.isFinite(width) || !Number.isFinite(height)) return false;
+    block.width = Math.max(40, width);
+    block.height = Math.max(30, height);
     this.updateAllWires();
     return true;
   }
@@ -129,13 +156,16 @@ class InteractiveBlockCanvasEngine {
    * @param {CanvasWireRoute} wire
    */
   computeOrthogonalRouting(wire) {
-    let pStart = { x: 0, y: 0 };
-    let pEnd = { x: 100, y: 100 };
-
-    for (const b of this.blocks.values()) {
-      if (b.outputs.some((p) => p.id === wire.fromPort)) pStart = b.getPortPosition(wire.fromPort);
-      if (b.inputs.some((p) => p.id === wire.toPort)) pEnd = b.getPortPosition(wire.toPort);
+    const fromBlock = this._findPortBlock(wire.fromPort, 'output');
+    const toBlock = this._findPortBlock(wire.toPort, 'input');
+    if (!fromBlock || !toBlock) {
+      // Never render a ghost route through arbitrary canvas coordinates when a
+      // port was removed or a wire came from an invalid imported model.
+      wire.points = [];
+      return;
     }
+    const pStart = fromBlock.getPortPosition(wire.fromPort);
+    const pEnd = toBlock.getPortPosition(wire.toPort);
 
     const midX = (pStart.x + pEnd.x) / 2.0;
     wire.points = [

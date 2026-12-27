@@ -1100,6 +1100,18 @@ function registerSystemIpc(deps = {}) {
           }
         }
       }
+      const pidRequested = Boolean(
+        params.sections && Object.prototype.hasOwnProperty.call(params.sections, 'pidDocument')
+      );
+      if (pidRequested && (skippedSections.includes('pidDocument') || !archive.hasSection('pidDocument'))) {
+        return {
+          success: false,
+          error: {
+            code: 'SECTION_WOULD_BE_DROPPED',
+            message: 'Archive packaging refused: pidDocument could not be included without data loss.'
+          }
+        };
+      }
       const buf = archive.saveToBuffer();
       return {
         success: true,

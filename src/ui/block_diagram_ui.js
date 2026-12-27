@@ -41,6 +41,18 @@ class BlockDiagramUI {
     this.render();
   }
 
+  _resetTransientInteractions() {
+    this.draggedBlock = null;
+    this._dragStartPos = null;
+    this.resizingBlock = null;
+    this._resizeStartSize = null;
+    this.draggingWire = null;
+    this._wireDragChanged = false;
+    this.wiringFrom = null;
+    this.wiringCursor = null;
+    this.isPanning = false;
+  }
+
   destroy() {
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       if (this._onResize) window.removeEventListener('resize', this._onResize);
@@ -58,10 +70,7 @@ class BlockDiagramUI {
     }
     this._resizeObs?.disconnect?.();
     this._resizeObs = null;
-    this.draggedBlock = null;
-    this.wiringFrom = null;
-    this.wiringCursor = null;
-    this.isPanning = false;
+    this._resetTransientInteractions();
   }
 
   _logicalSize() {
@@ -184,6 +193,96 @@ class BlockDiagramUI {
     return true;
   }
 
+  _findResizeHandleBlock(worldX, worldY) {
+    const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : 1;
+    const hitPad = 10 / Math.max(0.5, zoom);
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i];
+      if (!b) continue;
+      if (!this.selectedBlock || this.selectedBlock.id !== b.id) continue;
+      const hx = b.x + b.w;
+      const hy = b.y + b.h;
+      if (Math.abs(worldX - hx) <= hitPad && Math.abs(worldY - hy) <= hitPad) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  _wireGeometry(wire) {
+    const src = this.blocks.find((b) => b.id === wire.from);
+    const dst = this.blocks.find((b) => b.id === wire.to);
+    if (!src || !dst) return null;
+    const x1 = src.x + src.w;
+    const y1 = src.y + src.h / 2;
+    const x2 = dst.x;
+    const y2 = dst.y + dst.h / 2;
+    const baseMidX = (x1 + x2) / 2;
+    const baseMidY = (y1 + y2) / 2;
+    const offsetX = Number.isFinite(wire.midOffsetX) ? wire.midOffsetX : 0;
+    const offsetY = Number.isFinite(wire.midOffsetY) ? wire.midOffsetY : 0;
+    const midX = baseMidX + offsetX;
+    const midY = baseMidY + offsetY;
+    const dx = Math.abs(x2 - x1) * 0.5;
+    // A cubic Bezier reaches its midpoint at 1/2, so use 4/3 of the
+    // requested offset on the control points to make the visible midpoint
+    // exactly match the draggable handle position.
+    const controlOffsetX = offsetX * (4 / 3);
+    const controlOffsetY = offsetY * (4 / 3);
+    return {
+      x1,
+      y1,
+      x2,
+      y2,
+      baseMidX,
+      baseMidY,
+      midX,
+      midY,
+      control1X: x1 + dx + controlOffsetX,
+      control1Y: y1 + controlOffsetY,
+      control2X: x2 - dx + controlOffsetX,
+      control2Y: y2 + controlOffsetY
+    };
+  }
+
+  _findWireHandle(worldX, worldY) {
+    const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : 1;
+    const threshold = 10 / Math.max(0.5, zoom);
+    for (let i = this.wires.length - 1; i >= 0; i--) {
+      const w = this.wires[i];
+      const geometry = this._wireGeometry(w);
+      if (!geometry) continue;
+      // Do not steal a block-body drag when a wire crosses a block.
+      const overBlock = this.blocks.some(
+        (b) => worldX >= b.x && worldX <= b.x + b.w && worldY >= b.y && worldY <= b.y + b.h
+      );
+      if (overBlock) continue;
+      if (Math.hypot(worldX - geometry.midX, worldY - geometry.midY) <= threshold) {
+        return { wire: w, baseMidX: geometry.baseMidX, baseMidY: geometry.baseMidY };
+      }
+    }
+    return null;
+  }
+
+  _minBlockSize(block) {
+    return { width: 80, height: block && block.type === 'scope' ? 70 : 50 };
+  }
+
+  resizeBlock(blockId, w, h, snap = true) {
+    const block = this.blocks.find((b) => b.id === blockId);
+    if (!block || !Number.isFinite(w) || !Number.isFinite(h)) return false;
+    const minSize = this._minBlockSize(block);
+    const nextW = Math.max(minSize.width, snap ? Math.round(w / 5) * 5 : Math.round(w));
+    const nextH = Math.max(minSize.height, snap ? Math.round(h / 5) * 5 : Math.round(h));
+    block.w = nextW;
+    block.h = nextH;
+    this.render();
+    if (typeof this.onModelChange === 'function') {
+      this.onModelChange(this.blocks, this.wires);
+    }
+    return true;
+  }
+
   moveBlock(blockId, x, y, snap = true) {
     const block = this.blocks.find((b) => b.id === blockId);
     if (!block || !Number.isFinite(x) || !Number.isFinite(y)) return false;
@@ -202,6 +301,19 @@ class BlockDiagramUI {
       if (button !== 0 && button !== 1) return;
       const { clientX, clientY, worldX, worldY } = this._getPointerMetrics(e);
 
+      // Left-clicking the bottom-right resize handle resizes the block
+      if (button === 0) {
+        const resizeOwner = this._findResizeHandleBlock(worldX, worldY);
+        if (resizeOwner) {
+          this.resizingBlock = resizeOwner;
+          this.selectedBlock = resizeOwner;
+          this._resizeStartSize = { w: resizeOwner.w, h: resizeOwner.h };
+          if (typeof this.onSelect === 'function') this.onSelect(this.selectedBlock);
+          this.render();
+          return;
+        }
+      }
+
       // Left-clicking directly on an output port starts a visual wire connection drag
       if (button === 0) {
         const portOwner = this._findOutputPortBlock(worldX, worldY);
@@ -210,6 +322,17 @@ class BlockDiagramUI {
           this.wiringCursor = { x: worldX, y: worldY };
           this.selectedBlock = portOwner;
           if (typeof this.onSelect === 'function') this.onSelect(this.selectedBlock);
+          this.render();
+          return;
+        }
+      }
+
+      // Left-clicking a wire midpoint handle adjusts the wire curve offset
+      if (button === 0) {
+        const wireHit = this._findWireHandle(worldX, worldY);
+        if (wireHit) {
+          this.draggingWire = wireHit;
+          this._wireDragChanged = false;
           this.render();
           return;
         }
@@ -246,18 +369,50 @@ class BlockDiagramUI {
     this.canvas.addEventListener('mousedown', this._onCanvasMouseDown);
 
     this._onMouseMove = (e) => {
-      if (!this.draggedBlock && !this.isPanning && !this.wiringFrom) {
+      if (!this.draggedBlock && !this.resizingBlock && !this.draggingWire && !this.isPanning && !this.wiringFrom) {
+        if (this.canvas && this.canvas.style) {
+          const { worldX, worldY } = this._getPointerMetrics(e);
+          this.canvas.style.cursor = this._findResizeHandleBlock(worldX, worldY)
+            ? 'nwse-resize'
+            : this._findWireHandle(worldX, worldY)
+              ? 'grab'
+              : '';
+        }
         return;
       }
-      if (this.wiringFrom) {
+      const freeSnap = Boolean(e && e.altKey);
+      if (this.resizingBlock) {
+        const { worldX, worldY } = this._getPointerMetrics(e);
+        const rawW = worldX - this.resizingBlock.x;
+        const rawH = worldY - this.resizingBlock.y;
+        const minSize = this._minBlockSize(this.resizingBlock);
+        this.resizingBlock.w = Math.max(minSize.width, freeSnap ? Math.round(rawW) : Math.round(rawW / 5) * 5);
+        this.resizingBlock.h = Math.max(minSize.height, freeSnap ? Math.round(rawH) : Math.round(rawH / 5) * 5);
+        this.render();
+      } else if (this.draggingWire) {
+        const { worldX, worldY } = this._getPointerMetrics(e);
+        const nextOffsetX = worldX - this.draggingWire.baseMidX;
+        const nextOffsetY = worldY - this.draggingWire.baseMidY;
+        if (
+          nextOffsetX !== (this.draggingWire.wire.midOffsetX || 0) ||
+          nextOffsetY !== (this.draggingWire.wire.midOffsetY || 0)
+        ) {
+          this._wireDragChanged = true;
+        }
+        this.draggingWire.wire.midOffsetX = nextOffsetX;
+        this.draggingWire.wire.midOffsetY = nextOffsetY;
+        this.render();
+      } else if (this.wiringFrom) {
         const { worldX, worldY } = this._getPointerMetrics(e);
         this.wiringCursor = { x: worldX, y: worldY };
         this.render();
       } else if (this.draggedBlock) {
         const { worldX, worldY } = this._getPointerMetrics(e);
-        // Snap to 5px grid for clean alignment
-        this.draggedBlock.x = Math.round((worldX - this.dragOffset.x) / 5) * 5;
-        this.draggedBlock.y = Math.round((worldY - this.dragOffset.y) / 5) * 5;
+        const rawX = worldX - this.dragOffset.x;
+        const rawY = worldY - this.dragOffset.y;
+        // Snap to 5px grid unless Alt is held for free positioning
+        this.draggedBlock.x = freeSnap ? Math.round(rawX) : Math.round(rawX / 5) * 5;
+        this.draggedBlock.y = freeSnap ? Math.round(rawY) : Math.round(rawY / 5) * 5;
         this.render();
       } else if (this.isPanning) {
         const { scaleX, scaleY, clientX, clientY } = this._getPointerMetrics(e);
@@ -272,6 +427,31 @@ class BlockDiagramUI {
     window.addEventListener('mousemove', this._onMouseMove);
 
     this._onMouseUp = (e) => {
+      if (this.resizingBlock) {
+        const resized =
+          !this._resizeStartSize ||
+          this.resizingBlock.w !== this._resizeStartSize.w ||
+          this.resizingBlock.h !== this._resizeStartSize.h;
+        this.resizingBlock = null;
+        this._resizeStartSize = null;
+        if (resized) {
+          this.render();
+          if (typeof this.onModelChange === 'function') {
+            this.onModelChange(this.blocks, this.wires);
+          }
+        }
+        return;
+      }
+      if (this.draggingWire) {
+        const changed = this._wireDragChanged;
+        this.draggingWire = null;
+        this._wireDragChanged = false;
+        this.render();
+        if (changed && typeof this.onModelChange === 'function') {
+          this.onModelChange(this.blocks, this.wires);
+        }
+        return;
+      }
       if (this.wiringFrom) {
         const source = this.wiringFrom;
         const dropCoords =
@@ -308,13 +488,25 @@ class BlockDiagramUI {
     window.addEventListener('mouseup', this._onMouseUp);
 
     this._onBlur = () => {
-      const hadTransient = Boolean(this.wiringFrom || this.draggedBlock || this.isPanning);
-      this.draggedBlock = null;
-      this._dragStartPos = null;
-      this.wiringFrom = null;
-      this.wiringCursor = null;
-      this.isPanning = false;
+      const movedBlock =
+        this.draggedBlock &&
+        (!this._dragStartPos ||
+          this.draggedBlock.x !== this._dragStartPos.x ||
+          this.draggedBlock.y !== this._dragStartPos.y);
+      const resizedBlock =
+        this.resizingBlock &&
+        (!this._resizeStartSize ||
+          this.resizingBlock.w !== this._resizeStartSize.w ||
+          this.resizingBlock.h !== this._resizeStartSize.h);
+      const changedWire = Boolean(this.draggingWire && this._wireDragChanged);
+      const hadTransient = Boolean(
+        this.wiringFrom || this.draggedBlock || this.resizingBlock || this.draggingWire || this.isPanning
+      );
+      this._resetTransientInteractions();
       if (hadTransient) this.render();
+      if ((movedBlock || resizedBlock || changedWire) && typeof this.onModelChange === 'function') {
+        this.onModelChange(this.blocks, this.wires);
+      }
     };
     window.addEventListener('blur', this._onBlur);
 
@@ -379,10 +571,7 @@ class BlockDiagramUI {
     this.blocks = [];
     this.wires = [];
     this.simulationResult = null;
-    this.draggedBlock = null;
-    this.wiringFrom = null;
-    this.wiringCursor = null;
-    this.isPanning = false;
+    this._resetTransientInteractions();
     this.selectedBlock = null;
     this.render();
   }
@@ -422,24 +611,34 @@ class BlockDiagramUI {
       if (block.y !== undefined && !Number.isFinite(block.y)) {
         throw new TypeError(`Block '${block.id}' y position must be finite.`);
       }
+      if (block.w !== undefined && !Number.isFinite(block.w)) {
+        throw new TypeError(`Block '${block.id}' width must be finite.`);
+      }
+      if (block.h !== undefined && !Number.isFinite(block.h)) {
+        throw new TypeError(`Block '${block.id}' height must be finite.`);
+      }
 
       ids.add(block.id);
       const isScope = block.type === 'scope';
       // Missing positions get a deterministic canvas layout only; they do not alter the model.
       const fallbackX = 50 + (index % 4) * 190;
       const fallbackY = 100 + Math.floor(index / 4) * 120;
+      const defaultWidth = isScope ? 200 : 150;
+      const defaultHeight = isScope ? 130 : 75;
+      const minSize = this._minBlockSize(block);
       return {
         id: block.id,
         type: block.type,
         name: block.name || block.type,
         x: block.x ?? fallbackX,
         y: block.y ?? fallbackY,
-        w: isScope ? 200 : 150,
-        h: isScope ? 130 : 75,
+        w: Math.max(minSize.width, block.w ?? defaultWidth),
+        h: Math.max(minSize.height, block.h ?? defaultHeight),
         params: { ...block.params }
       };
     });
 
+    const seenConnections = new Set();
     const wires = graphData.connections.map((connection, index) => {
       if (!connection || typeof connection !== 'object' || Array.isArray(connection)) {
         throw new TypeError(`Connection ${index + 1} must be an object.`);
@@ -447,16 +646,32 @@ class BlockDiagramUI {
       if (!ids.has(connection.fromBlock) || !ids.has(connection.toBlock)) {
         throw new TypeError(`Connection ${index + 1} references an unknown block ID.`);
       }
-      return { from: connection.fromBlock, to: connection.toBlock };
+      if (connection.fromBlock === connection.toBlock) {
+        throw new TypeError(`Connection ${index + 1} cannot connect a block to itself.`);
+      }
+      const connectionKey = JSON.stringify([connection.fromBlock, connection.toBlock]);
+      if (seenConnections.has(connectionKey)) {
+        throw new TypeError(`Connection ${index + 1} duplicates an earlier connection.`);
+      }
+      seenConnections.add(connectionKey);
+      if (connection.midOffsetX !== undefined && !Number.isFinite(connection.midOffsetX)) {
+        throw new TypeError(`Connection ${index + 1} horizontal offset must be finite.`);
+      }
+      if (connection.midOffsetY !== undefined && !Number.isFinite(connection.midOffsetY)) {
+        throw new TypeError(`Connection ${index + 1} vertical offset must be finite.`);
+      }
+      return {
+        from: connection.fromBlock,
+        to: connection.toBlock,
+        ...(connection.midOffsetX !== undefined ? { midOffsetX: connection.midOffsetX } : {}),
+        ...(connection.midOffsetY !== undefined ? { midOffsetY: connection.midOffsetY } : {})
+      };
     });
 
     this.blocks = blocks;
     this.wires = wires;
     this.simulationResult = null;
-    this.draggedBlock = null;
-    this.wiringFrom = null;
-    this.wiringCursor = null;
-    this.isPanning = false;
+    this._resetTransientInteractions();
     this.selectedBlock = null;
     this.render();
   }
@@ -607,18 +822,12 @@ class BlockDiagramUI {
     ctx.strokeStyle = P.wire;
 
     for (const wire of this.wires) {
-      const src = this.blocks.find((b) => b.id === wire.from);
-      const dst = this.blocks.find((b) => b.id === wire.to);
-      if (src && dst) {
-        const x1 = src.x + src.w;
-        const y1 = src.y + src.h / 2;
-        const x2 = dst.x;
-        const y2 = dst.y + dst.h / 2;
-
+      const geometry = this._wireGeometry(wire);
+      if (geometry) {
+        const { x1, y1, x2, y2, control1X, control1Y, control2X, control2Y } = geometry;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
-        const dx = Math.abs(x2 - x1) * 0.5;
-        ctx.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
+        ctx.bezierCurveTo(control1X, control1Y, control2X, control2Y, x2, y2);
         ctx.stroke();
 
         // Arrow head indicator
@@ -761,6 +970,37 @@ class BlockDiagramUI {
         } else {
           ctx.fillText('No solver result is loaded', sx + sw / 2, sy + sh / 2);
         }
+      }
+    }
+
+    // Direct-manipulation handles are drawn in the same world coordinates as
+    // the hit tests, so they remain visible and grabbable at every zoom level.
+    const selectedBlock = this.selectedBlock
+      ? this.blocks.find((b) => b.id === this.selectedBlock.id)
+      : null;
+    if (selectedBlock) {
+      const hx = selectedBlock.x + selectedBlock.w;
+      const hy = selectedBlock.y + selectedBlock.h;
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = P.block;
+      ctx.strokeStyle = P.accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(hx - 4, hy - 4, 8, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (!this.wiringFrom) {
+      for (const wire of this.wires) {
+        const geometry = this._wireGeometry(wire);
+        if (!geometry) continue;
+        ctx.fillStyle = P.block;
+        ctx.strokeStyle = P.accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(geometry.midX, geometry.midY, 4, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.stroke();
       }
     }
 

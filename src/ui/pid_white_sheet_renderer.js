@@ -1005,6 +1005,13 @@ function resolveEndpoint(endpoint, doc, sheet, fallbackToCentre) {
   return null;
 }
 
+function endpointHasAttachedNozzle(endpoint, doc, sheet) {
+  if (!pidIsPlainObject(endpoint) || endpoint.itemId === null || endpoint.itemId === undefined) return false;
+  const found = lookupItem(doc, sheet, endpoint.itemId);
+  if (!found || !found.item) return false;
+  return Boolean(resolveNozzlePoint(found.item, endpoint.nozzleId, false));
+}
+
 function collectLinePoints(owner, start, end) {
   const points = [start];
   const waypoints = Array.isArray(owner.waypoints) ? owner.waypoints : [];
@@ -1239,16 +1246,17 @@ function redlinePoints(item) {
   return points;
 }
 
-const HIT_RECT_PAD_MM = 4;
+const HIT_RECT_PAD_MM = 8;
 
-function placedGroup(parent, item, includeTagText, useOffPageDrawer, isSelected) {
+function placedGroup(parent, item, includeTagText, useOffPageDrawer, isSelected, zoom = 1) {
   const x = pidIsFiniteNumber(item.x) ? item.x : 0;
   const y = pidIsFiniteNumber(item.y) ? item.y : 0;
   const rotation = pidIsFiniteNumber(item.rotation) ? item.rotation : 0;
-  const scaleX = item.flipX ? -1 : 1;
-  const scaleY = item.flipY ? -1 : 1;
+  const itemScale = pidIsFiniteNumber(item.scale) && item.scale > 0 ? item.scale : 1;
+  const scaleX = (item.flipX ? -1 : 1) * itemScale;
+  const scaleY = (item.flipY ? -1 : 1) * itemScale;
   const transform =
-    'translate(' + fmt(x) + ' ' + fmt(y) + ') rotate(' + fmt(rotation) + ') scale(' + scaleX + ' ' + scaleY + ')';
+    'translate(' + fmt(x) + ' ' + fmt(y) + ') rotate(' + fmt(rotation) + ') scale(' + fmt(scaleX) + ' ' + fmt(scaleY) + ')';
   const wrapperAttrs = {
     transform: transform,
     'data-item-id': item.id !== null && item.id !== undefined ? String(item.id) : '',
@@ -1266,11 +1274,12 @@ function placedGroup(parent, item, includeTagText, useOffPageDrawer, isSelected)
   wrapperAttrs.class = 'pid-doc-item' + (isSelected ? ' pid-doc-selected' : '');
   const wrapper = createEl('g', wrapperAttrs);
   parent.appendChild(wrapper);
-  // Invisible hit rect (first child, centred on the symbol) so clicks land
-  // reliably even on thin strokes; size reuses selectionFootprintSize
-  // (footprint tables / 60x40 fallback for types without an entry).
-  const hitSize = selectionFootprintSize(item, useOffPageDrawer ? 'offPageConnectors' : undefined);
-  rectEl(wrapper, -hitSize.width / 2 - HIT_RECT_PAD_MM, -hitSize.height / 2 - HIT_RECT_PAD_MM, hitSize.width + HIT_RECT_PAD_MM * 2, hitSize.height + HIT_RECT_PAD_MM * 2, {
+  // Invisible hit rect (first child, centred on the symbol in local coords so
+  // the wrapper transform scales it once with item.scale).
+  const hitSize = selectionFootprintSize(item, useOffPageDrawer ? 'offPageConnectors' : undefined, false);
+  const safeZoom = pidIsFiniteNumber(zoom) && zoom > 0 ? zoom : 1;
+  const hitPad = HIT_RECT_PAD_MM / safeZoom;
+  rectEl(wrapper, -hitSize.width / 2 - hitPad, -hitSize.height / 2 - hitPad, hitSize.width + hitPad * 2, hitSize.height + hitPad * 2, {
     fill: 'none',
     stroke: 'none',
     'pointer-events': 'all',
@@ -1291,7 +1300,7 @@ function pidAsArray(value) {
 
 /* ---------------- selection overlay ---------------- */
 
-const SELECTION_OVERLAY_PAD_MM = 6;
+const SELECTION_OVERLAY_PAD_MM = 8;
 const SELECTION_FALLBACK_WIDTH_MM = 60;
 const SELECTION_FALLBACK_HEIGHT_MM = 40;
 
@@ -1368,7 +1377,8 @@ function selectionPositiveValue(item, keys) {
   return null;
 }
 
-function selectionFootprintSize(item, collection) {
+function selectionFootprintSize(item, collection, includeScale) {
+  const applyScale = includeScale !== false;
   const type = item && typeof item.type === 'string' ? item.type : '';
   const canonicalType = CANONICAL_EQUIPMENT[type] || type;
   let size = null;
@@ -1388,9 +1398,11 @@ function selectionFootprintSize(item, collection) {
   }
   const widthValue = selectionPositiveValue(item, ['w', 'width', 'widthMm']);
   const heightValue = selectionPositiveValue(item, ['h', 'height', 'heightMm']);
+  const itemScale =
+    applyScale && item && pidIsFiniteNumber(item.scale) && item.scale > 0 ? item.scale : 1;
   return {
-    width: widthValue !== null ? widthValue : size.width,
-    height: heightValue !== null ? heightValue : size.height
+    width: (widthValue !== null ? widthValue : size.width) * itemScale,
+    height: (heightValue !== null ? heightValue : size.height) * itemScale
   };
 }
 
@@ -1414,12 +1426,13 @@ function centredSelectionBox(item, collection) {
   };
 }
 
-function originSelectionBox(item) {
+function originSelectionBox(item, includeScale = false) {
   if (!item || !pidIsFiniteNumber(item.x) || !pidIsFiniteNumber(item.y)) return null;
   const widthValue = selectionPositiveValue(item, ['w', 'width', 'widthMm']);
   const heightValue = selectionPositiveValue(item, ['h', 'height', 'heightMm']);
-  const width = widthValue !== null ? widthValue : SELECTION_FALLBACK_WIDTH_MM;
-  const height = heightValue !== null ? heightValue : SELECTION_FALLBACK_HEIGHT_MM;
+  const itemScale = includeScale && pidIsFiniteNumber(item.scale) && item.scale > 0 ? item.scale : 1;
+  const width = (widthValue !== null ? widthValue : SELECTION_FALLBACK_WIDTH_MM) * itemScale;
+  const height = (heightValue !== null ? heightValue : SELECTION_FALLBACK_HEIGHT_MM) * itemScale;
   return {
     x: item.x - SELECTION_OVERLAY_PAD_MM,
     y: item.y - SELECTION_OVERLAY_PAD_MM,
@@ -1474,7 +1487,7 @@ function selectionBoxForItem(item, collection, resolvedPoints) {
     return originSelectionBox(item);
   }
   if (collection === 'annotations') {
-    return originSelectionBox(item);
+    return originSelectionBox(item, true);
   }
   if (collection === 'lines' || collection === 'signalLines') {
     // No resolved endpoints: only an explicit point list (or x1/y1/x2/y2)
@@ -1541,6 +1554,7 @@ function renderSheet(doc, sheet, options) {
     throw new TypeError('renderSheet requires a sheet with positive finite widthMm and heightMm.');
   }
   const opts = pidIsPlainObject(options) ? options : {};
+  const renderZoom = pidIsFiniteNumber(opts.zoom) && opts.zoom > 0 ? opts.zoom : 1;
   const visibleLayers = pidIsPlainObject(opts.visibleLayers) ? opts.visibleLayers : null;
   // Studio layer keys (pid_studio_ui this.layers: equipment, lines, valves,
   // instruments, annotations, tables, grid) mapped onto data-layer group
@@ -1555,6 +1569,21 @@ function renderSheet(doc, sheet, options) {
     }
     return group;
   };
+  const collectionLayerKeys = {
+    equipment: 'equipment',
+    valves: 'valves',
+    instruments: 'instruments',
+    offPageConnectors: 'off-page',
+    annotations: 'annotations',
+    areaBoxes: 'area-boxes',
+    redlines: 'redlines',
+    lines: 'lines',
+    signalLines: 'signal-lines'
+  };
+  const isCollectionVisible = (collection) => {
+    const key = collectionLayerKeys[collection] || collection;
+    return !visibleLayers || visibleLayers[key] !== false;
+  };
   const selectedIdSet = new Set(
     Array.isArray(opts.selectedIds)
       ? opts.selectedIds
@@ -1568,6 +1597,11 @@ function renderSheet(doc, sheet, options) {
   }
   const isSelectedId = (id) =>
     id !== null && id !== undefined && selectedIdStringSet.has(String(id));
+  const lineSelectionKey = (line) => {
+    if (!line) return null;
+    if (line.id !== null && line.id !== undefined && line.id !== '') return line.id;
+    return line.lineNumber !== null && line.lineNumber !== undefined && line.lineNumber !== '' ? line.lineNumber : null;
+  };
   const widthMm = sheet.widthMm;
   const heightMm = sheet.heightMm;
 
@@ -1646,6 +1680,16 @@ function renderSheet(doc, sheet, options) {
     if (selectedIdSet.size > 0 && isSelectedId(area.id)) {
       areaRect.setAttribute('class', 'pid-doc-selected');
     }
+    if (area.id !== null && area.id !== undefined && area.id !== '') {
+      rectEl(areaLayer, finiteOr(area.x, 0), finiteOr(area.y, 0), w, h, {
+        stroke: 'transparent',
+        'stroke-width': String(6 / renderZoom),
+        fill: 'transparent',
+        'pointer-events': 'all',
+        'data-item-id': String(area.id),
+        class: 'pid-doc-area-hit'
+      });
+    }
     textEl(areaLayer, finiteOr(area.x, 0) + 2, finiteOr(area.y, 0) + 5, String(area.label || ''), {
       fill: INK
     });
@@ -1667,6 +1711,7 @@ function renderSheet(doc, sheet, options) {
   const crossingsByLine = computeJumpCrossings(resolvedLines);
   resolvedLines.forEach((resolved, lineIndex) => {
     const line = resolved.line;
+    const lineKey = lineSelectionKey(line);
     const points = resolved.points;
     const lineStroke = resolveLineStroke(line);
     const direction =
@@ -1681,12 +1726,25 @@ function renderSheet(doc, sheet, options) {
         'stroke-width': '0.8',
         fill: 'none',
         'data-line-number': line.lineNumber ? String(line.lineNumber) : '',
-        'data-line-id':
-          line.id !== null && line.id !== undefined && line.id !== '' ? String(line.id) : undefined,
+        'data-line-id': lineKey !== null ? String(lineKey) : undefined,
         'data-direction': direction
       })
     );
-    if (isSelectedId(line.id)) {
+    appendChild(
+      linesLayer,
+      createEl('polyline', {
+        points: pointsString(points),
+        stroke: 'transparent',
+        'stroke-width': String(6 / renderZoom),
+        fill: 'none',
+        'pointer-events': 'stroke',
+        class: 'pid-doc-line-hit',
+        'data-line-number': line.lineNumber ? String(line.lineNumber) : '',
+        'data-line-id':
+          line.id !== null && line.id !== undefined && line.id !== '' ? String(line.id) : undefined
+      })
+    );
+    if (isSelectedId(lineKey)) {
       linePolyline.setAttribute('class', 'pid-doc-selected');
     }
     for (const crossing of crossingsByLine[lineIndex]) {
@@ -1758,7 +1816,26 @@ function renderSheet(doc, sheet, options) {
         'stroke-width': '0.5',
         fill: 'none',
         'stroke-dasharray': SIGNAL_DASH[style] || 'none',
-        'data-signal-style': style
+        'data-signal-style': style,
+        'data-signal-id':
+          signalLine.id !== null && signalLine.id !== undefined && signalLine.id !== ''
+            ? String(signalLine.id)
+            : undefined
+      })
+    );
+    appendChild(
+      signalLayer,
+      createEl('polyline', {
+        points: pointsString(points),
+        stroke: 'transparent',
+        'stroke-width': String(6 / renderZoom),
+        fill: 'none',
+        'pointer-events': 'stroke',
+        class: 'pid-doc-signal-hit',
+        'data-signal-id':
+          signalLine.id !== null && signalLine.id !== undefined && signalLine.id !== ''
+            ? String(signalLine.id)
+            : undefined
       })
     );
     if (isSelectedId(signalLine.id)) {
@@ -1774,22 +1851,22 @@ function renderSheet(doc, sheet, options) {
   const equipmentLayer = layerGroup(svg, 'equipment');
   hideLayerIfDisabled(equipmentLayer, 'equipment');
   for (const item of pidAsArray(sheet.equipment)) {
-    if (pidIsPlainObject(item)) placedGroup(equipmentLayer, item, true, false, isSelectedId(item.id));
+    if (pidIsPlainObject(item)) placedGroup(equipmentLayer, item, true, false, isSelectedId(item.id), renderZoom);
   }
   const valvesLayer = layerGroup(svg, 'valves');
   hideLayerIfDisabled(valvesLayer, 'valves');
   for (const item of pidAsArray(sheet.valves)) {
-    if (pidIsPlainObject(item)) placedGroup(valvesLayer, item, true, false, isSelectedId(item.id));
+    if (pidIsPlainObject(item)) placedGroup(valvesLayer, item, true, false, isSelectedId(item.id), renderZoom);
   }
   const instrumentsLayer = layerGroup(svg, 'instruments');
   hideLayerIfDisabled(instrumentsLayer, 'instruments');
   for (const item of pidAsArray(sheet.instruments)) {
-    if (pidIsPlainObject(item)) placedGroup(instrumentsLayer, item, false, false, isSelectedId(item.id));
+    if (pidIsPlainObject(item)) placedGroup(instrumentsLayer, item, false, false, isSelectedId(item.id), renderZoom);
   }
   const offPageLayer = layerGroup(svg, 'off-page');
   hideLayerIfDisabled(offPageLayer, 'off-page');
   for (const item of pidAsArray(sheet.offPageConnectors)) {
-    if (pidIsPlainObject(item)) placedGroup(offPageLayer, item, false, true, isSelectedId(item.id));
+    if (pidIsPlainObject(item)) placedGroup(offPageLayer, item, false, true, isSelectedId(item.id), renderZoom);
   }
 
   // annotations
@@ -1797,7 +1874,8 @@ function renderSheet(doc, sheet, options) {
   hideLayerIfDisabled(annotationsLayer, 'annotations');
   for (const annotation of pidAsArray(sheet.annotations)) {
     if (!pidIsPlainObject(annotation)) continue;
-    const attrs = { 'font-size': '5', fill: INK, stroke: 'none' };
+    const annotationScale = pidIsFiniteNumber(annotation.scale) && annotation.scale > 0 ? annotation.scale : 1;
+    const attrs = { 'font-size': fmt(5 * annotationScale), fill: INK, stroke: 'none' };
     if (annotation.id !== null && annotation.id !== undefined && annotation.id !== '') {
       attrs['data-item-id'] = String(annotation.id);
     }
@@ -1950,8 +2028,9 @@ function renderSheet(doc, sheet, options) {
     });
     svg.appendChild(overlay);
     const resolvedPointsById = new Map();
+    const resolvedSignalPointsById = new Map();
     for (const resolved of resolvedLines) {
-      const resolvedId = resolved.line ? resolved.line.id : undefined;
+      const resolvedId = resolved.line ? lineSelectionKey(resolved.line) : undefined;
       if (resolvedId !== null && resolvedId !== undefined) {
         resolvedPointsById.set(String(resolvedId), resolved.points);
       }
@@ -1959,7 +2038,7 @@ function renderSheet(doc, sheet, options) {
     for (const resolved of resolvedSignalLines) {
       const resolvedId = resolved.signalLine ? resolved.signalLine.id : undefined;
       if (resolvedId !== null && resolvedId !== undefined) {
-        resolvedPointsById.set(String(resolvedId), resolved.points);
+        resolvedSignalPointsById.set(String(resolvedId), resolved.points);
       }
     }
     const selectionCollections = [
@@ -1973,12 +2052,19 @@ function renderSheet(doc, sheet, options) {
       'areaBoxes',
       'redlines'
     ];
+    const emitHandles = selectedIdSet.size === 1;
     for (const collection of selectionCollections) {
+      if (!isCollectionVisible(collection)) continue;
       for (const item of pidAsArray(sheet[collection])) {
         if (!pidIsPlainObject(item)) continue;
-        if (!isSelectedId(item.id)) continue;
+        const itemKey = collection === 'lines' ? lineSelectionKey(item) : item.id;
+        if (!isSelectedId(itemKey)) continue;
         const resolvedPoints =
-          item.id !== null && item.id !== undefined ? resolvedPointsById.get(String(item.id)) : undefined;
+          itemKey !== null && itemKey !== undefined && itemKey !== ''
+            ? collection === 'signalLines'
+              ? resolvedSignalPointsById.get(String(itemKey))
+              : resolvedPointsById.get(String(itemKey))
+            : undefined;
         const box = selectionBoxForItem(item, collection, resolvedPoints);
         if (!box) continue;
         rectEl(overlay, box.x, box.y, box.width, box.height, {
@@ -1988,6 +2074,192 @@ function renderSheet(doc, sheet, options) {
           'stroke-dasharray': '7 4',
           'pointer-events': 'none'
         });
+        if (!emitHandles || itemKey === null || itemKey === undefined || itemKey === '') continue;
+        const itemIdStr = String(itemKey);
+        if (
+          collection === 'equipment' ||
+          collection === 'valves' ||
+          collection === 'instruments' ||
+          collection === 'offPageConnectors' ||
+          collection === 'annotations' ||
+          collection === 'redlines'
+        ) {
+          const hs = 4.6 / renderZoom;
+          const half = hs / 2;
+          const corners = [
+            { corner: 'nw', x: box.x, y: box.y, cursor: 'nwse-resize' },
+            { corner: 'ne', x: box.x + box.width, y: box.y, cursor: 'nesw-resize' },
+            { corner: 'sw', x: box.x, y: box.y + box.height, cursor: 'nesw-resize' },
+            { corner: 'se', x: box.x + box.width, y: box.y + box.height, cursor: 'nwse-resize' }
+          ];
+          for (const c of corners) {
+            rectEl(overlay, c.x - half, c.y - half, hs, hs, {
+              fill: '#ffffff',
+              stroke: '#2563eb',
+              'stroke-width': '1.2',
+              rx: '0.6',
+              'pointer-events': 'all',
+              class: 'pid-doc-handle pid-doc-resize-handle',
+              'data-handle-kind': collection === 'redlines' ? 'resize-redline' : 'resize-symbol',
+              'data-handle-corner': c.corner,
+              'data-handle-item-id': itemIdStr,
+              'data-collection': collection,
+              style: 'cursor:' + c.cursor
+            });
+          }
+        } else if (collection === 'areaBoxes') {
+          const ax = finiteOr(item.x, 0);
+          const ay = finiteOr(item.y, 0);
+          const aw = pidIsFiniteNumber(item.widthMm) ? item.widthMm : finiteOr(item.width, 0);
+          const ah = pidIsFiniteNumber(item.heightMm) ? item.heightMm : finiteOr(item.height, 0);
+          const hs = 4.6 / renderZoom;
+          const half = hs / 2;
+          const areaHandles = [
+            { corner: 'nw', x: ax, y: ay, cursor: 'nwse-resize' },
+            { corner: 'n', x: ax + aw / 2, y: ay, cursor: 'ns-resize' },
+            { corner: 'ne', x: ax + aw, y: ay, cursor: 'nesw-resize' },
+            { corner: 'e', x: ax + aw, y: ay + ah / 2, cursor: 'ew-resize' },
+            { corner: 'se', x: ax + aw, y: ay + ah, cursor: 'nwse-resize' },
+            { corner: 's', x: ax + aw / 2, y: ay + ah, cursor: 'ns-resize' },
+            { corner: 'sw', x: ax, y: ay + ah, cursor: 'nesw-resize' },
+            { corner: 'w', x: ax, y: ay + ah / 2, cursor: 'ew-resize' }
+          ];
+          for (const h of areaHandles) {
+            rectEl(overlay, h.x - half, h.y - half, hs, hs, {
+              fill: '#ffffff',
+              stroke: '#2563eb',
+              'stroke-width': '1.2',
+              rx: '0.6',
+              'pointer-events': 'all',
+              class: 'pid-doc-handle pid-doc-area-handle',
+              'data-handle-kind': 'resize-area',
+              'data-handle-corner': h.corner,
+              'data-handle-item-id': itemIdStr,
+              'data-collection': collection,
+              style: 'cursor:' + h.cursor
+            });
+          }
+        } else if (
+          (collection === 'lines' || collection === 'signalLines') &&
+          Array.isArray(resolvedPoints) &&
+          resolvedPoints.length >= 2
+        ) {
+          const rawWaypoints = Array.isArray(item.waypoints) ? item.waypoints : [];
+          const validWaypointIndices = [];
+          for (let rawIdx = 0; rawIdx < rawWaypoints.length; rawIdx += 1) {
+            const rawWaypoint = rawWaypoints[rawIdx];
+            if (
+              rawWaypoint &&
+              typeof rawWaypoint.x === 'number' &&
+              Number.isFinite(rawWaypoint.x) &&
+              typeof rawWaypoint.y === 'number' &&
+              Number.isFinite(rawWaypoint.y)
+            ) {
+              validWaypointIndices.push(rawIdx);
+            }
+          }
+          // Segment midpoint handles (slide orthogonal segments to lengthen/shorten/reroute)
+          const shortSegmentHandles = [];
+          for (let segIdx = 0; segIdx + 1 < resolvedPoints.length; segIdx += 1) {
+            const pA = resolvedPoints[segIdx];
+            const pB = resolvedPoints[segIdx + 1];
+            const segLen = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+            if (segLen <= 0.001) continue;
+            if (segLen < 8) {
+              shortSegmentHandles.push({ segIdx, pA, pB });
+              continue;
+            }
+            const mx = (pA.x + pB.x) / 2;
+            const my = (pA.y + pB.y) / 2;
+            const isHoriz = Math.abs(pB.y - pA.y) < 0.01;
+            const isVert = Math.abs(pB.x - pA.x) < 0.01;
+            const sw = (isHoriz ? 7 : 3.6) / renderZoom;
+            const sh = (isVert ? 7 : 3.6) / renderZoom;
+            const cursor = isHoriz ? 'ns-resize' : isVert ? 'ew-resize' : 'move';
+            rectEl(overlay, mx - sw / 2, my - sh / 2, sw, sh, {
+              fill: '#dbeafe',
+              stroke: '#2563eb',
+              'stroke-width': '1',
+              rx: '1',
+              'pointer-events': 'all',
+              class: 'pid-doc-handle pid-doc-segment-handle',
+              'data-handle-kind': 'line-segment',
+              'data-seg-index': String(segIdx),
+              'data-line-id': itemIdStr,
+              'data-handle-item-id': itemIdStr,
+              'data-collection': collection,
+              style: 'cursor:' + cursor
+            });
+          }
+          // Waypoint handles (interior bends)
+          for (let wpIdx = 1; wpIdx < resolvedPoints.length - 1; wpIdx += 1) {
+            const wp = resolvedPoints[wpIdx];
+            const rawWaypointIndex = validWaypointIndices[wpIdx - 1];
+            if (rawWaypointIndex === undefined) continue;
+            circleEl(overlay, wp.x, wp.y, 2.8 / renderZoom, {
+              fill: '#ffffff',
+              stroke: '#2563eb',
+              'stroke-width': '1.2',
+              'pointer-events': 'all',
+              class: 'pid-doc-handle pid-doc-waypoint-handle',
+              'data-handle-kind': 'line-waypoint',
+              'data-waypoint-index': String(rawWaypointIndex),
+              'data-line-id': itemIdStr,
+              'data-handle-item-id': itemIdStr,
+              'data-collection': collection,
+              style: 'cursor:move'
+            });
+          }
+          // Endpoint handles (from / to) — green stroke when snapped to nozzle, amber when free
+          const fromAttached = endpointHasAttachedNozzle(item.from, doc, sheet);
+          const toAttached = endpointHasAttachedNozzle(item.to, doc, sheet);
+          const endpoints = [
+            { role: 'from', pt: resolvedPoints[0], attached: fromAttached },
+            { role: 'to', pt: resolvedPoints[resolvedPoints.length - 1], attached: toAttached }
+          ];
+          for (const ep of endpoints) {
+            circleEl(overlay, ep.pt.x, ep.pt.y, 3.6 / renderZoom, {
+              fill: ep.attached ? '#dcfce7' : '#fef3c7',
+              stroke: ep.attached ? '#16a34a' : '#d97706',
+              'stroke-width': '1.4',
+              'pointer-events': 'all',
+              class: 'pid-doc-handle pid-doc-endpoint-handle',
+              'data-handle-kind': 'line-endpoint',
+              'data-endpoint': ep.role,
+              'data-line-id': itemIdStr,
+              'data-handle-item-id': itemIdStr,
+              'data-collection': collection,
+              style: 'cursor:grab'
+            });
+          }
+          // Short segments get a smaller handle after the endpoints so their
+          // midpoint remains reachable instead of disappearing below 8 mm.
+          for (const short of shortSegmentHandles) {
+            const pA = short.pA;
+            const pB = short.pB;
+            const mx = (pA.x + pB.x) / 2;
+            const my = (pA.y + pB.y) / 2;
+            const isHoriz = Math.abs(pB.y - pA.y) < 0.01;
+            const isVert = Math.abs(pB.x - pA.x) < 0.01;
+            const sw = (isHoriz ? 5 : 2.8) / renderZoom;
+            const sh = (isVert ? 5 : 2.8) / renderZoom;
+            const cursor = isHoriz ? 'ns-resize' : isVert ? 'ew-resize' : 'move';
+            rectEl(overlay, mx - sw / 2, my - sh / 2, sw, sh, {
+              fill: '#dbeafe',
+              stroke: '#2563eb',
+              'stroke-width': '1',
+              rx: '1',
+              'pointer-events': 'all',
+              class: 'pid-doc-handle pid-doc-segment-handle pid-doc-segment-handle-short',
+              'data-handle-kind': 'line-segment',
+              'data-seg-index': String(short.segIdx),
+              'data-line-id': itemIdStr,
+              'data-handle-item-id': itemIdStr,
+              'data-collection': collection,
+              style: 'cursor:' + cursor
+            });
+          }
+        }
       }
     }
   }
@@ -1998,6 +2270,10 @@ function renderSheet(doc, sheet, options) {
 const PIDWhiteSheetRenderer = Object.freeze({
   renderSheet: renderSheet,
   renderSymbol: renderSymbol,
+  selectionFootprintSize: selectionFootprintSize,
+  selectionRotatedSize: selectionRotatedSize,
+  selectionBoxForItem: selectionBoxForItem,
+  selectionOverlayPadMm: SELECTION_OVERLAY_PAD_MM,
   SUPPORTED_EQUIPMENT_TYPES: SUPPORTED_EQUIPMENT_TYPES,
   SUPPORTED_VALVE_TYPES: SUPPORTED_VALVE_TYPES
 });

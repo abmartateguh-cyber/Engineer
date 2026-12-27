@@ -38,6 +38,7 @@ class PIDStudioUI {
     this._docPipe = null;
     this._docPipeCursor = null;
     this._docPipeRouting = false;
+    this._docPipeCancelSeq = 0;
     this._docOverlayG = null;
     this._docSignalStartId = null;
     this._signalStyle = 'electrical';
@@ -290,7 +291,10 @@ class PIDStudioUI {
   _setStatusText(text) {
     const status = this.elements && this.elements.status;
     if (!status) return;
-    if (typeof status.removeAttribute === 'function') status.removeAttribute('role');
+    if (typeof status.setAttribute === 'function') {
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+    }
     if (status.classList && typeof status.classList.remove === 'function') {
       status.classList.remove('pid-error-alert');
     }
@@ -301,7 +305,13 @@ class PIDStudioUI {
     const sheet = this._activeDocSheet();
     if (!sheet || itemId === null || itemId === undefined || itemId === '') return null;
     const doc = this.pidDocument;
-    const sheetsToSearch = Array.isArray(doc && doc.sheets) ? doc.sheets : [sheet];
+    const sheetsToSearch = [];
+    if (sheet) sheetsToSearch.push(sheet);
+    if (Array.isArray(doc && doc.sheets)) {
+      for (const candidateSheet of doc.sheets) {
+        if (candidateSheet && !sheetsToSearch.includes(candidateSheet)) sheetsToSearch.push(candidateSheet);
+      }
+    }
     for (const candidateSheet of sheetsToSearch) {
       for (const collection of ['equipment', 'valves', 'instruments', 'offPageConnectors', 'annotations', 'areaBoxes', 'redlines']) {
         const list = Array.isArray(candidateSheet && candidateSheet[collection]) ? candidateSheet[collection] : [];
@@ -312,11 +322,241 @@ class PIDStudioUI {
     return null;
   }
 
+  _docRedlineGeometry(item) {
+    if (!item || typeof item !== 'object') return null;
+    let key = null;
+    let raw = null;
+    let stringForm = false;
+    if (Array.isArray(item.points)) {
+      key = 'points';
+      raw = item.points;
+    } else if (Array.isArray(item.waypoints)) {
+      key = 'waypoints';
+      raw = item.waypoints;
+    } else if (typeof item.points === 'string') {
+      key = 'points';
+      raw = item.points;
+      stringForm = true;
+    } else if (typeof item.waypoints === 'string') {
+      key = 'waypoints';
+      raw = item.waypoints;
+      stringForm = true;
+    }
+    if (!key) return null;
+
+    const entries = [];
+    const coordinate = (value) => {
+      if (typeof value !== 'number' && typeof value !== 'string') return Number.NaN;
+      if (typeof value === 'string' && value.trim() === '') return Number.NaN;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : Number.NaN;
+    };
+    if (stringForm) {
+      const tokens = raw.trim().split(/\s+/).filter(Boolean);
+      tokens.forEach((token, index) => {
+        const parts = token.split(',');
+        if (parts.length < 2 || !parts[0].trim() || !parts[1].trim()) return;
+        const x = coordinate(parts[0]);
+        const y = coordinate(parts[1]);
+        if (Number.isFinite(x) && Number.isFinite(y)) entries.push({ index, x, y });
+      });
+      return { key, raw, stringForm, tokens, entries };
+    }
+
+    raw.forEach((point, index) => {
+      let x;
+      let y;
+      if (Array.isArray(point) && point.length >= 2) {
+        x = coordinate(point[0]);
+        y = coordinate(point[1]);
+      } else if (point && typeof point === 'object') {
+        x = coordinate(point.x);
+        y = coordinate(point.y);
+      }
+      if (Number.isFinite(x) && Number.isFinite(y)) entries.push({ index, x, y });
+    });
+    return { key, raw, stringForm: false, entries };
+  }
+
+  _writeDocRedlinePoint(geometry, entry, x, y) {
+    if (!geometry || !entry) return;
+    if (geometry.stringForm) {
+      geometry.tokens[entry.index] = `${x},${y}`;
+      return;
+    }
+    const point = geometry.raw[entry.index];
+    if (Array.isArray(point) && point.length >= 2) {
+      point[0] = x;
+      point[1] = y;
+    } else if (point && typeof point === 'object') {
+      point.x = x;
+      point.y = y;
+    }
+  }
+
+  _docItemAnchor(found) {
+    if (!found || !found.item) return null;
+    if (found.collection === 'redlines') {
+      const geometry = this._docRedlineGeometry(found.item);
+      if (!geometry || geometry.entries.length === 0) return null;
+      let minX = geometry.entries[0].x;
+      let maxX = minX;
+      let minY = geometry.entries[0].y;
+      let maxY = minY;
+      for (const entry of geometry.entries) {
+        minX = Math.min(minX, entry.x);
+        maxX = Math.max(maxX, entry.x);
+        minY = Math.min(minY, entry.y);
+        maxY = Math.max(maxY, entry.y);
+      }
+      return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+    }
+    const x = Number(found.item.x);
+    const y = Number(found.item.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  }
+
+  _docTranslateItem(found, dx, dy) {
+    if (!found || !found.item || !Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+    if (found.collection === 'redlines') {
+      const geometry = this._docRedlineGeometry(found.item);
+      if (!geometry || geometry.entries.length === 0) return false;
+      for (const entry of geometry.entries) {
+        this._writeDocRedlinePoint(geometry, entry, entry.x + dx, entry.y + dy);
+      }
+      if (geometry.stringForm) found.item[geometry.key] = geometry.tokens.join(' ');
+      return true;
+    }
+    const x = Number(found.item.x);
+    const y = Number(found.item.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    found.item.x = x + dx;
+    found.item.y = y + dy;
+    return true;
+  }
+
+  _docTransformItem(found, action) {
+    if (!found || !found.item || !['r', 'x', 'y'].includes(action)) return false;
+    if (found.collection === 'redlines') {
+      const geometry = this._docRedlineGeometry(found.item);
+      if (!geometry || geometry.entries.length === 0) return false;
+      let minX = geometry.entries[0].x;
+      let maxX = minX;
+      let minY = geometry.entries[0].y;
+      let maxY = minY;
+      for (const entry of geometry.entries) {
+        minX = Math.min(minX, entry.x);
+        maxX = Math.max(maxX, entry.x);
+        minY = Math.min(minY, entry.y);
+        maxY = Math.max(maxY, entry.y);
+      }
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      for (const entry of geometry.entries) {
+        let x = entry.x;
+        let y = entry.y;
+        if (action === 'r') {
+          const originalX = x;
+          x = cx + (y - cy);
+          y = cy - (originalX - cx);
+        } else if (action === 'x') {
+          x = 2 * cx - x;
+        } else {
+          y = 2 * cy - y;
+        }
+        this._writeDocRedlinePoint(geometry, entry, x, y);
+      }
+      if (geometry.stringForm) found.item[geometry.key] = geometry.tokens.join(' ');
+      return true;
+    }
+    if (action === 'r') found.item.rotation = (((Number(found.item.rotation) || 0) + 90) % 360 + 360) % 360;
+    else if (action === 'x') found.item.flipX = !found.item.flipX;
+    else found.item.flipY = !found.item.flipY;
+    return true;
+  }
+
+  _docSymbolResizeGeometry(found) {
+    if (!found || !found.item) return null;
+    const rendererApi = typeof this._pidRenderer === 'function' ? this._pidRenderer() : null;
+    if (!rendererApi || typeof rendererApi.selectionBoxForItem !== 'function') return null;
+    const box = rendererApi.selectionBoxForItem(found.item, found.collection);
+    if (!box || !['x', 'y', 'width', 'height'].every((key) => Number.isFinite(Number(box[key])))) return null;
+    const rawPad = Number(rendererApi.selectionOverlayPadMm);
+    const pad = Number.isFinite(rawPad) && rawPad >= 0 ? rawPad : 6;
+    const scale = Number.isFinite(Number(found.item.scale)) && Number(found.item.scale) > 0 ? Number(found.item.scale) : 1;
+    return {
+      box: { x: Number(box.x), y: Number(box.y), width: Number(box.width), height: Number(box.height) },
+      content: {
+        width: Math.max(0, Number(box.width) - pad * 2),
+        height: Math.max(0, Number(box.height) - pad * 2)
+      },
+      padX: pad,
+      padY: pad,
+      scale,
+      originBased: found.collection === 'annotations'
+    };
+  }
+
+  _docSymbolResizeUpdate(drag, raw) {
+    if (!drag || !drag.origBox || !drag.origContent || !raw || !Number.isFinite(Number(raw.x)) || !Number.isFinite(Number(raw.y))) {
+      return null;
+    }
+    const box = drag.origBox;
+    const content = drag.origContent;
+    const corner = String(drag.corner || 'se');
+    const signX = corner.includes('e') ? 1 : -1;
+    const signY = corner.includes('s') ? 1 : -1;
+    const anchor = {
+      x: signX > 0 ? box.x : box.x + box.width,
+      y: signY > 0 ? box.y : box.y + box.height
+    };
+    const padX = Number.isFinite(Number(drag.padX)) ? Number(drag.padX) : 0;
+    const padY = Number.isFinite(Number(drag.padY)) ? Number(drag.padY) : 0;
+    const ux = signX * content.width;
+    const uy = signY * content.height;
+    const px = 2 * signX * padX;
+    const py = 2 * signY * padY;
+    const denominator = ux * ux + uy * uy;
+    if (denominator <= 0) return null;
+    const qx = Number(raw.x) - anchor.x - px;
+    const qy = Number(raw.y) - anchor.y - py;
+    const rawRatio = (qx * ux + qy * uy) / denominator;
+    if (!Number.isFinite(rawRatio)) return null;
+    // Crossing the opposite corner still clamps to the minimum scale while
+    // preserving the anchor instead of falling back to centre-pinned zoom.
+    const ratio = Math.max(0.0001, rawRatio);
+    let nextScale = drag.origScale * ratio;
+    nextScale = Math.max(0.25, Math.min(5, nextScale));
+    nextScale = this._altDragBypass ? Math.round(nextScale * 100) / 100 : Math.round(nextScale * 20) / 20;
+    const scaleRatio = nextScale / drag.origScale;
+    const nextContentWidth = content.width * scaleRatio;
+    const nextContentHeight = content.height * scaleRatio;
+    if (drag.originBased) {
+      const nextBoxWidth = nextContentWidth + padX * 2;
+      const nextBoxHeight = nextContentHeight + padY * 2;
+      const left = signX > 0 ? anchor.x : anchor.x - nextBoxWidth;
+      const top = signY > 0 ? anchor.y : anchor.y - nextBoxHeight;
+      return { scale: nextScale, x: left + padX, y: top + padY };
+    }
+    return {
+      scale: nextScale,
+      x: anchor.x + signX * (nextContentWidth / 2 + padX),
+      y: anchor.y + signY * (nextContentHeight / 2 + padY)
+    };
+  }
+
   _findDocItemByTag(tag) {
     const clean = String(tag == null ? '' : tag).trim();
     if (!clean) return null;
     const doc = this.pidDocument;
-    const sheetsToSearch = Array.isArray(doc && doc.sheets) ? doc.sheets : [];
+    const sheetsToSearch = [];
+    const activeSheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    if (activeSheet) sheetsToSearch.push(activeSheet);
+    if (Array.isArray(doc && doc.sheets)) {
+      for (const candidateSheet of doc.sheets) {
+        if (candidateSheet && !sheetsToSearch.includes(candidateSheet)) sheetsToSearch.push(candidateSheet);
+      }
+    }
     for (const candidateSheet of sheetsToSearch) {
       for (const collection of ['equipment', 'valves', 'instruments', 'offPageConnectors', 'annotations', 'areaBoxes', 'redlines']) {
         const list = Array.isArray(candidateSheet && candidateSheet[collection]) ? candidateSheet[collection] : [];
@@ -355,6 +595,22 @@ class PIDStudioUI {
     return null;
   }
 
+  _docCollectionLayerVisible(collection) {
+    const layerKeys = {
+      equipment: ['equipment'],
+      valves: ['valves'],
+      instruments: ['instruments'],
+      offPageConnectors: ['offPageConnectors', 'off-page'],
+      annotations: ['annotations'],
+      areaBoxes: ['areaBoxes', 'area-boxes'],
+      redlines: ['redlines'],
+      lines: ['lines'],
+      signalLines: ['signalLines', 'signal-lines']
+    };
+    const keys = layerKeys[collection] || [collection];
+    return keys.every((key) => !this.layers || this.layers[key] !== false);
+  }
+
   _findDocItemNear(x, y, toleranceMm) {
     const sheet = this._activeDocSheet();
     if (!sheet || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return null;
@@ -366,14 +622,28 @@ class PIDStudioUI {
     const tolerance = Math.max(requestedTolerance, scaledTolerance);
     let best = null;
     let bestDist = Infinity;
+    const px = Number(x);
+    const py = Number(y);
+    const areaBorderDist = (item) => {
+      if (!Number.isFinite(Number(item.x)) || !Number.isFinite(Number(item.y))) return Infinity;
+      const ax = Number(item.x);
+      const ay = Number(item.y);
+      const aw = Number(item.widthMm || item.width || 0) || 0;
+      const ah = Number(item.heightMm || item.height || 0) || 0;
+      if (aw <= 0 || ah <= 0) return Math.hypot(ax - px, ay - py);
+      const inX = px >= ax - 8 && px <= ax + aw + 8;
+      const inY = py >= ay - 8 && py <= ay + ah + 8;
+      if (!inX || !inY) return Infinity;
+      if (px >= ax && px <= ax + aw && py >= ay && py <= ay + ah) return 0;
+      return Math.min(
+        Math.abs(px - ax),
+        Math.abs(px - (ax + aw)),
+        Math.abs(py - ay),
+        Math.abs(py - (ay + ah))
+      );
+    };
     const centreForDocItem = (collection, item) => {
       if (!item || typeof item !== 'object') return null;
-      if (collection === 'areaBoxes') {
-        if (!Number.isFinite(Number(item.x)) || !Number.isFinite(Number(item.y))) return null;
-        const boxW = Number(item.widthMm || item.width || 0) || 0;
-        const boxH = Number(item.heightMm || item.height || 0) || 0;
-        return { x: Number(item.x) + boxW / 2, y: Number(item.y) + boxH / 2 };
-      }
       if (collection === 'redlines') {
         const rawPoints = item.points !== undefined ? item.points : item.waypoints;
         let firstPoint = null;
@@ -396,13 +666,30 @@ class PIDStudioUI {
       return { x: Number(item.x), y: Number(item.y) };
     };
     for (const collection of ['equipment', 'valves', 'instruments', 'offPageConnectors', 'annotations', 'areaBoxes', 'redlines']) {
+      if (!this._docCollectionLayerVisible(collection)) continue;
       const list = Array.isArray(sheet[collection]) ? sheet[collection] : [];
       for (const item of list) {
         if (!item) continue;
+        if (collection === 'areaBoxes') {
+          const bDist = areaBorderDist(item);
+          if (bDist <= 10 && bDist < bestDist && (!best || best.collection === 'areaBoxes')) {
+            bestDist = bDist;
+            best = { item: item, collection: collection, sheet: sheet };
+          }
+          continue;
+        }
         const centre = centreForDocItem(collection, item);
         if (!centre) continue;
-        const dist = Math.hypot(centre.x - Number(x), centre.y - Number(y));
-        if (dist <= tolerance && dist < bestDist) {
+        const itemScale = Number.isFinite(Number(item.scale)) && Number(item.scale) > 0 ? Number(item.scale) : 1;
+        const effectiveTol =
+          collection === 'equipment' ||
+          collection === 'valves' ||
+          collection === 'instruments' ||
+          collection === 'offPageConnectors'
+            ? tolerance * Math.max(1, itemScale)
+            : tolerance;
+        const dist = Math.hypot(centre.x - px, centre.y - py);
+        if (dist <= effectiveTol && dist < bestDist) {
           bestDist = dist;
           best = { item: item, collection: collection, sheet: sheet };
         }
@@ -412,6 +699,10 @@ class PIDStudioUI {
   }
 
   _docItemFromTarget(target) {
+    // Resolve an explicit item ID anywhere in the ancestor chain before using
+    // a descendant tag. Symbol shapes often carry a tag while their wrapper
+    // carries the unique ID; duplicated sheets must not turn that into a
+    // cross-sheet tag match.
     let cur = target;
     while (cur && cur !== this.svgNode) {
       if (typeof cur.getAttribute === 'function') {
@@ -420,6 +711,12 @@ class PIDStudioUI {
           const foundById = this._findDocItemById(itemId);
           if (foundById) return foundById;
         }
+      }
+      cur = cur.parentElement;
+    }
+    cur = target;
+    while (cur && cur !== this.svgNode) {
+      if (typeof cur.getAttribute === 'function') {
         const tag = cur.getAttribute('data-tag');
         if (tag) {
           const foundByTag = this._findDocItemByTag(tag);
@@ -491,11 +788,11 @@ class PIDStudioUI {
     return (
       'Click sheet to place ' +
       this._placementLabel(this._placement) +
-      ' (R rotate, X/Y flip, Esc cancel)'
+      ' (R rotate, X/Y flip, Shift+click: place multiple, Esc cancel)'
     );
   }
 
-  _snapDocCoords(x, y) {
+  _snapDocCoords(x, y, options) {
     const sheet = this._activeDocSheet() || (Array.isArray(this.sheets) ? this.sheets[this.activeSheetIndex] : null);
     const widthMm = sheet && Number.isFinite(Number(sheet.widthMm)) ? Number(sheet.widthMm) : 841;
     const heightMm = sheet && Number.isFinite(Number(sheet.heightMm)) ? Number(sheet.heightMm) : 594;
@@ -505,16 +802,20 @@ class PIDStudioUI {
     let sy = Number(y);
     if (!Number.isFinite(sx)) sx = widthMm / 2;
     if (!Number.isFinite(sy)) sy = heightMm / 2;
-    if (!sheet || sheet.snapEnabled !== false) {
+    const bypass = Boolean((options && options.disableSnap) || this._altDragBypass);
+    if (!bypass && (!sheet || sheet.snapEnabled !== false)) {
       sx = this._snapToGrid(sx, stepMm);
       sy = this._snapToGrid(sy, stepMm);
+    } else if (bypass) {
+      sx = Math.round(sx * 10) / 10;
+      sy = Math.round(sy * 10) / 10;
     }
     sx = Math.max(0, Math.min(widthMm, sx));
     sy = Math.max(0, Math.min(heightMm, sy));
     return { x: sx, y: sy };
   }
 
-  _orthogonalPipePoint(fromPt, rawPt, rawY) {
+  _orthogonalPipePoint(fromPt, rawPt, rawY, options) {
     let rawX;
     let resolvedY;
     if (typeof rawPt === 'number') {
@@ -527,7 +828,7 @@ class PIDStudioUI {
       rawX = rawPt;
       resolvedY = rawY;
     }
-    const snapped = this._snapDocCoords(Number(rawX), Number(resolvedY));
+    const snapped = this._snapDocCoords(Number(rawX), Number(resolvedY), options);
     const fx = fromPt ? Number(fromPt.x) : NaN;
     const fy = fromPt ? Number(fromPt.y) : NaN;
     if (!Number.isFinite(fx) || !Number.isFinite(fy)) return { x: snapped.x, y: snapped.y };
@@ -1211,6 +1512,7 @@ class PIDStudioUI {
     const templateSelect = document.createElement('select');
     templateSelect.id = 'pid-template-select';
     templateSelect.className = 'ribbon-select';
+    templateSelect.setAttribute('aria-label', 'P&ID template');
 
     const blankOption = document.createElement('option');
     blankOption.value = 'blank';
@@ -1265,6 +1567,7 @@ class PIDStudioUI {
     quickFindInput.type = 'text';
     quickFindInput.id = 'pid-quick-find';
     quickFindInput.className = 'pid-find-input';
+    quickFindInput.setAttribute('aria-label', 'Find tag');
     quickFindInput.placeholder = 'Find Tag...';
     const btnQuickFind = document.createElement('button');
     btnQuickFind.type = 'button';
@@ -1625,7 +1928,7 @@ class PIDStudioUI {
     const editHint = document.createElement('span');
     editHint.id = 'pid-edit-hint';
     editHint.className = 'pid-edit-hint';
-    editHint.textContent = 'Drag any symbol, pill, diamond, or label directly (empty canvas pans) • P: Connect Pipe • Ctrl+D: Duplicate • Del: Delete';
+    editHint.textContent = 'Drag symbols, boxes, labels, or pipe handles/segments • Drag corners to resize • Hold Alt: free snap • P: Pipe • Del: Delete';
 
     clutterBar.append(
       clutterTitle,
@@ -1918,6 +2221,12 @@ class PIDStudioUI {
     // Center Column: Vector Canvas Host
     const previewHost = document.createElement('div');
     previewHost.className = 'pid-preview-host mode-select';
+    previewHost.setAttribute('role', 'application');
+    previewHost.setAttribute('tabindex', '0');
+    previewHost.setAttribute('aria-label', 'P&ID drawing canvas');
+    try {
+      previewHost.tabIndex = 0;
+    } catch (_err) {}
 
     const cadHud = document.createElement('div');
     cadHud.className = 'pid-cad-hud';
@@ -2131,6 +2440,7 @@ class PIDStudioUI {
     const filterInput = document.createElement('input');
     filterInput.type = 'text';
     filterInput.className = 'pid-filter-input';
+    filterInput.setAttribute('aria-label', 'Filter schedule');
     filterInput.placeholder = 'Filter…';
     scheduleFilterRow.append(filterInput);
     const scheduleTabs = document.createElement('div');
@@ -2195,6 +2505,9 @@ class PIDStudioUI {
     // ── Row 5: Status Bar ────────────────────────────────────────────────
     const status = document.createElement('div');
     status.className = 'pid-statusline';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
     status.textContent = 'No sheet generated yet.';
 
     const upgradeRefs = this._buildUpgradeModal();
@@ -2553,6 +2866,7 @@ class PIDStudioUI {
 
       if (this.mode === 'pipe' && isLeft && !this.isSpaceDown) {
         if (typeof e.preventDefault === 'function') e.preventDefault();
+        this._altDragBypass = Boolean(e && e.altKey);
         const docX = (mouseX - this.panX) / this.zoom;
         const docY = (mouseY - this.panY) / this.zoom;
         if (this._shouldRouteToDocument()) {
@@ -2571,8 +2885,16 @@ class PIDStudioUI {
         !this.isSpaceDown &&
         (this.mode === 'select' || this.mode === 'pan')
       ) {
+        this._altDragBypass = Boolean(e && e.altKey);
         const docX = (mouseX - this.panX) / (this.zoom || 1);
         const docY = (mouseY - this.panY) / (this.zoom || 1);
+        if (
+          typeof this._beginDocHandleDrag === 'function' &&
+          this._beginDocHandleDrag(e, mouseX, mouseY)
+        ) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          return;
+        }
         docHitFound = this._docItemFromTarget(e.target) || this._findDocItemNear(docX, docY, 25);
         const hitFound = docHitFound;
         if (e.shiftKey && hitFound && this.mode === 'select') {
@@ -2609,10 +2931,48 @@ class PIDStudioUI {
             segHit = null;
           }
           if (segHit && segHit.line) {
-            try {
-              if (typeof this._traceLineInSvg === 'function')
-                this._traceLineInSvg(segHit.line.lineNumber || segHit.line.id);
-            } catch (_err) {}
+            this._selectedDocLineId = this._ensureDocLineId(segHit.line) || segHit.line.lineNumber;
+            this._selectedDocItemId = null;
+            this._docSelection = new Set();
+            this.selectedItem = segHit.line;
+            this._refreshDocEditButtons();
+            if (typeof this._renderDocumentSheet === 'function') {
+              try {
+                this._renderDocumentSheet();
+              } catch (_err) {}
+            }
+            if (typeof this._renderPipelineInspectorDrawer === 'function') {
+              try {
+                this._renderPipelineInspectorDrawer(segHit.line, this._describeLineDetails(segHit.line));
+              } catch (_err) {}
+            }
+            this._setStatusText('Pipe line selected — drag endpoints/segments to adjust, or Delete to remove.');
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            return;
+          }
+          let signalHit = null;
+          try {
+            signalHit =
+              typeof this._docSignalFromTarget === 'function'
+                ? this._docSignalFromTarget(e.target)
+                : null;
+          } catch (_err) {
+            signalHit = null;
+          }
+          if (signalHit && signalHit.item) {
+            this._selectedDocLineId = null;
+            this._selectedDocItemId = signalHit.item.id;
+            this._docSelection = new Set([signalHit.item.id]);
+            this.selectedItem = signalHit.item;
+            this._refreshDocEditButtons();
+            if (typeof this._renderDocumentSheet === 'function') {
+              try {
+                this._renderDocumentSheet();
+              } catch (_err) {}
+            }
+            if (typeof this._setStatusText === 'function') {
+              this._setStatusText('Signal line selected — drag endpoints/segments to adjust, or Delete to remove.');
+            }
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
             return;
           }
@@ -2785,6 +3145,12 @@ class PIDStudioUI {
         this.mode !== 'pipe'
       ) {
         try {
+          if (typeof this._removeDocWaypointFromTarget === 'function' && this._removeDocWaypointFromTarget(e.target)) {
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            return;
+          }
+        } catch (_err) {}
+        try {
           const dblRect =
             (typeof previewHost.getBoundingClientRect === 'function' && previewHost.getBoundingClientRect()) || {
               left: 0,
@@ -2831,8 +3197,16 @@ class PIDStudioUI {
       const mouseY =
         (e.clientY !== undefined ? e.clientY : 0) - (rect.top !== undefined ? rect.top : 0);
       const sheetCoords = this._eventToSheetCoords(mouseX, mouseY);
-      let nozzleHit = this._findNearestDocNozzle(sheetCoords.x, sheetCoords.y, 12);
-      if (!nozzleHit && typeof this._resolveDocPipeSymbolNozzleHit === 'function') {
+      this._altDragBypass = Boolean(e && e.altKey);
+      const snapOptions = { disableSnap: this._altDragBypass };
+      let nozzleHit = this._altDragBypass
+        ? null
+        : this._findNearestDocNozzle(sheetCoords.x, sheetCoords.y, 12);
+      if (
+        !nozzleHit &&
+        !this._altDragBypass &&
+        typeof this._resolveDocPipeSymbolNozzleHit === 'function'
+      ) {
         nozzleHit = this._resolveDocPipeSymbolNozzleHit(e.target, sheetCoords.x, sheetCoords.y);
       }
       if (nozzleHit) {
@@ -2850,9 +3224,9 @@ class PIDStudioUI {
         const lastPt =
           typeof this._docPipeLastPoint === 'function' ? this._docPipeLastPoint(this._docPipe) : null;
         const finishPt = lastPt
-          ? this._orthogonalPipePoint(lastPt, sheetCoords)
-          : this._snapDocCoords(sheetCoords.x, sheetCoords.y);
-        this._finishDocPipeToPoint(finishPt);
+          ? this._orthogonalPipePoint(lastPt, sheetCoords, undefined, snapOptions)
+          : this._snapDocCoords(sheetCoords.x, sheetCoords.y, snapOptions);
+        this._finishDocPipeToPoint(finishPt, snapOptions);
       }
     });
 
@@ -2866,6 +3240,27 @@ class PIDStudioUI {
     });
 
     this._mouseMoveHandler = (e) => {
+      if (this._docHandleDrag) {
+        this._altDragBypass = Boolean(e && e.altKey);
+        const rect =
+          (typeof previewHost.getBoundingClientRect === 'function' && previewHost.getBoundingClientRect()) || {
+            left: 0,
+            top: 0,
+            width: previewHost.clientWidth || 800,
+            height: previewHost.clientHeight || 500
+          };
+        const hMouseX =
+          (e && e.clientX !== undefined ? e.clientX : 0) - (rect.left !== undefined ? rect.left : 0);
+        const hMouseY =
+          (e && e.clientY !== undefined ? e.clientY : 0) - (rect.top !== undefined ? rect.top : 0);
+        if (typeof this._updateDocHandleDrag === 'function') {
+          this._updateDocHandleDrag(hMouseX, hMouseY, e);
+        }
+        return;
+      }
+      if (this._dragSymbol) {
+        this._altDragBypass = Boolean(e && e.altKey);
+      }
       if (this._placement) {
         const rect =
           (typeof previewHost.getBoundingClientRect === 'function' && previewHost.getBoundingClientRect()) || {
@@ -3014,6 +3409,7 @@ class PIDStudioUI {
         const hoverMouseY =
           (e && e.clientY !== undefined ? e.clientY : 0) - (hoverRect.top !== undefined ? hoverRect.top : 0);
         if (this.mode === 'pipe') {
+          this._altDragBypass = Boolean(e && e.altKey);
           const hoverCoords = this._eventToSheetCoords(hoverMouseX, hoverMouseY);
           this._updateDocPipeOverlay(hoverCoords.x, hoverCoords.y);
         } else if (this._areaDragStart) {
@@ -3101,9 +3497,19 @@ class PIDStudioUI {
     };
 
     this._mouseUpHandler = (e) => {
+      if (this._docHandleDrag) {
+        if (typeof this._finishDocHandleDrag === 'function') {
+          this._finishDocHandleDrag();
+        } else {
+          this._docHandleDrag = null;
+        }
+        this._altDragBypass = false;
+        return;
+      }
       if (this._dragSymbol) {
         this._finishSymbolDrag();
       }
+      this._altDragBypass = false;
       if (this._docMarquee) {
         const marquee = this._docMarquee;
         this._docMarquee = null;
@@ -3158,33 +3564,9 @@ class PIDStudioUI {
           this._docSelection.clear();
           for (const pickedId of picked) this._docSelection.add(pickedId);
           this._selectedDocItemId = picked.length > 0 ? picked[picked.length - 1] : null;
-          {
-            const marqueeStartX =
-              marquee && Number.isFinite(Number(marquee.startX))
-                ? Number(marquee.startX)
-                : marquee && marquee.start && Number.isFinite(Number(marquee.start.x))
-                  ? Number(marquee.start.x)
-                  : marquee && Number.isFinite(Number(marquee.x))
-                    ? Number(marquee.x)
-                    : marquee && Number.isFinite(Number(marquee.clientX))
-                      ? Number(marquee.clientX)
-                      : endMouseX;
-            const marqueeStartY =
-              marquee && Number.isFinite(Number(marquee.startY))
-                ? Number(marquee.startY)
-                : marquee && marquee.start && Number.isFinite(Number(marquee.start.y))
-                  ? Number(marquee.start.y)
-                  : marquee && Number.isFinite(Number(marquee.y))
-                    ? Number(marquee.y)
-                    : marquee && Number.isFinite(Number(marquee.clientY))
-                      ? Number(marquee.clientY)
-                      : endMouseY;
-            const marqueeMovedPx = Math.hypot(endMouseX - marqueeStartX, endMouseY - marqueeStartY);
-            const isTinyMarqueeDrag = marqueeMovedPx < 3;
-            if (!(isTinyMarqueeDrag && picked.length === 0)) {
-              this._selectedDocLineId = null;
-            }
-          }
+          // Clear line selection consistently whenever marquee/empty click picks no items
+          // so the blue dashed overlay never stays stuck after the inspector clears.
+          this._selectedDocLineId = null;
           if (picked.length > 0) {
             const foundSel = this._findDocItemById(picked[picked.length - 1]);
             if (foundSel) {
@@ -3271,6 +3653,9 @@ class PIDStudioUI {
     };
 
     this._blurHandler = () => {
+      if (this._docHandleDrag) {
+        this._finishDocHandleDrag();
+      }
       if (this._dragSymbol) {
         this._finishSymbolDrag();
       }
@@ -3298,6 +3683,7 @@ class PIDStudioUI {
 
     this._keydownHandler = (e) => {
       if (!this._isHostModalActive()) return;
+      if (e.defaultPrevented) return;
       if (
         e.key === 'Escape' &&
         this._upgradeModal &&
@@ -3317,6 +3703,18 @@ class PIDStudioUI {
         return;
       }
       if (e.key === 'Escape') {
+        if (this._docPipeRouting) {
+          this._cancelDocPipe();
+          this._setMode('select');
+          this._setStatusText('Route cancelled.');
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          return;
+        }
+        if (this._docHandleDrag) {
+          this._cancelDocHandleDrag();
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          return;
+        }
         if (this._placement) {
           this.cancelPlacement();
           if (typeof e.preventDefault === 'function') e.preventDefault();
@@ -3450,7 +3848,9 @@ class PIDStudioUI {
         ) {
           return;
         }
-        this._finishDocPipeToPoint(target);
+        const snapOptions = { disableSnap: Boolean(e.altKey) };
+        this._altDragBypass = snapOptions.disableSnap;
+        this._finishDocPipeToPoint(target, snapOptions);
         return;
       }
       if (this._upgradeModal && this._upgradeModal.style && this._upgradeModal.style.display !== 'none') {
@@ -3547,6 +3947,15 @@ class PIDStudioUI {
       }
 
       if (e.code === 'Space' || e.key === ' ') {
+        const target = e.target;
+        if (
+          target &&
+          (target.tagName === 'BUTTON' ||
+            target.tagName === 'A' ||
+            (typeof target.closest === 'function' && target.closest('button, a, [role="button"]')))
+        ) {
+          return;
+        }
         if (!this.isSpaceDown) {
           this.isSpaceDown = true;
           this._syncModeClasses();
@@ -3585,14 +3994,9 @@ class PIDStudioUI {
         if (this._shouldRouteToDocument() && this._selectedDocItemId) {
           const found = this._findDocItemById(this._selectedDocItemId);
           if (found) {
+            if (!this._docItemAnchor(found)) return;
             this._pushDocUndo();
-            if (placementKey === 'r') {
-              found.item.rotation = (((Number(found.item.rotation) || 0) + 90) % 360 + 360) % 360;
-            } else if (placementKey === 'x') {
-              found.item.flipX = !found.item.flipX;
-            } else if (placementKey === 'y') {
-              found.item.flipY = !found.item.flipY;
-            }
+            if (!this._docTransformItem(found, placementKey)) return;
             try {
               if (typeof this._straightenLinesTouching === 'function') {
                 const sheetForStraighten =
@@ -3658,20 +4062,34 @@ class PIDStudioUI {
             const nudgeStep = e.shiftKey ? 25 : 5;
             const nudgeDx = e.key === 'ArrowLeft' ? -nudgeStep : e.key === 'ArrowRight' ? nudgeStep : 0;
             const nudgeDy = e.key === 'ArrowUp' ? -nudgeStep : e.key === 'ArrowDown' ? nudgeStep : 0;
+            const anchorItem = nudgeTargets[0];
+            const anchorFound = typeof this._findDocItemById === 'function' ? this._findDocItemById(anchorItem.id) : null;
+            const anchor = anchorFound && typeof this._docItemAnchor === 'function' ? this._docItemAnchor(anchorFound) : null;
+            const anchorX = anchor ? anchor.x : Number.isFinite(Number(anchorItem.x)) ? Number(anchorItem.x) : 0;
+            const anchorY = anchor ? anchor.y : Number.isFinite(Number(anchorItem.y)) ? Number(anchorItem.y) : 0;
+            const anchorNudge =
+              typeof this._snapDocCoords === 'function'
+                ? this._snapDocCoords(anchorX + nudgeDx, anchorY + nudgeDy, { disableSnap: Boolean(e.altKey) })
+                : { x: anchorX + nudgeDx, y: anchorY + nudgeDy };
+            const appliedDx = anchorNudge.x - anchorX;
+            const appliedDy = anchorNudge.y - anchorY;
             if (!e.repeat && typeof this._pushDocUndo === 'function') {
               try {
                 this._pushDocUndo();
               } catch (_err) {}
             }
             for (const nudgeItem of nudgeTargets) {
+              const foundNudge = typeof this._findDocItemById === 'function' ? this._findDocItemById(nudgeItem.id) : null;
+              if (foundNudge && foundNudge.collection === 'redlines') {
+                if (typeof this._docTranslateItem === 'function') {
+                  this._docTranslateItem(foundNudge, appliedDx, appliedDy);
+                }
+                continue;
+              }
               const curX = Number.isFinite(Number(nudgeItem.x)) ? Number(nudgeItem.x) : 0;
               const curY = Number.isFinite(Number(nudgeItem.y)) ? Number(nudgeItem.y) : 0;
-              const snappedNudge =
-                typeof this._snapDocCoords === 'function'
-                  ? this._snapDocCoords(curX + nudgeDx, curY + nudgeDy)
-                  : { x: curX + nudgeDx, y: curY + nudgeDy };
-              nudgeItem.x = snappedNudge.x;
-              nudgeItem.y = snappedNudge.y;
+              nudgeItem.x = curX + appliedDx;
+              nudgeItem.y = curY + appliedDy;
             }
             try {
               if (typeof this._straightenLinesTouching === 'function') {
@@ -3920,6 +4338,8 @@ class PIDStudioUI {
   _showStatusError(message) {
     const status = this.elements.status;
     status.setAttribute('role', 'alert');
+    status.setAttribute('aria-live', 'assertive');
+    status.setAttribute('aria-atomic', 'true');
     status.classList.add('pid-error-alert');
     status.textContent = 'Generation failed: ' + message;
   }
@@ -5110,6 +5530,9 @@ class PIDStudioUI {
     if (resetSpace) {
       this.isSpaceDown = false;
     }
+    if (this._docHandleDrag) {
+      this._cancelDocHandleDrag();
+    }
     if (this._dragSymbol) {
       this._finishSymbolDrag();
     }
@@ -6042,6 +6465,7 @@ class PIDStudioUI {
         gridVisible: !this.layers || this.layers.grid !== false,
         visibleLayers: this.layers,
         pipeMode: this.mode === 'pipe',
+        zoom: this.zoom || 1,
         selectedIds: selectedIds
       });
     } catch (err) {
@@ -6093,7 +6517,7 @@ class PIDStudioUI {
         } catch (_err) {}
         try {
           emptyEl.textContent =
-            'Blank sheet — drag symbols from the palette, then use the Pipe tool to connect them.';
+            'Blank sheet — click a symbol to place it (Shift+click for multiple), or press P for Pipe. Esc cancels.';
         } catch (_err) {}
         if (emptyEl.style) {
           try {
@@ -6254,6 +6678,7 @@ class PIDStudioUI {
     searchInput.type = 'text';
     searchInput.id = 'pid-symbol-palette-search';
     searchInput.className = 'pid-palette-search';
+    searchInput.setAttribute('aria-label', 'Search symbols');
     searchInput.placeholder = 'Search ISO / ISA symbols…';
     panel.appendChild(searchInput);
 
@@ -7347,14 +7772,18 @@ class PIDStudioUI {
 
   _deleteSelectedDocItem(itemIdOrTag) {
     if (!this._shouldRouteToDocument()) return false;
+    if (this._hasActiveDocRoute()) {
+      this._setStatusText('Finish or cancel the active route first (Esc).');
+      return false;
+    }
     let found = null;
     if (itemIdOrTag) {
-      found = this._findDocItemById(itemIdOrTag) || this._findDocItemByTag(itemIdOrTag);
+      found = this._findDocSelectionTarget(itemIdOrTag) || this._findDocItemByTag(itemIdOrTag);
     }
-    if (!found && this._selectedDocItemId) found = this._findDocItemById(this._selectedDocItemId);
+    if (!found && this._selectedDocItemId) found = this._findDocSelectionTarget(this._selectedDocItemId);
     if (!found && this.selectedItem) {
       found =
-        this._findDocItemById(this.selectedItem.id) || this._findDocItemByTag(this.selectedItem.tag);
+        this._findDocSelectionTarget(this.selectedItem.id) || this._findDocItemByTag(this.selectedItem.tag);
     }
     if (!found) return false;
     const sheet = found.sheet;
@@ -7417,6 +7846,11 @@ class PIDStudioUI {
     this._removePlacementGhost();
     this._placementGhostCoords = null;
     this.pidDocument = doc;
+    if (model && typeof model.syncIdCounters === 'function') {
+      try {
+        model.syncIdCounters(doc);
+      } catch (_err) {}
+    }
     this._documentMode = true;
     if (!this._docSelection || typeof this._docSelection.clear !== 'function') this._docSelection = new Set();
     else this._docSelection.clear();
@@ -8020,6 +8454,13 @@ class PIDStudioUI {
   }
 
   undo() {
+    if (this._docHandleDrag) {
+      return this._cancelDocHandleDrag();
+    }
+    if (this._shouldRouteToDocument() && this._hasActiveDocRoute()) {
+      this._setStatusText('Finish or cancel the active route first (Esc).');
+      return false;
+    }
     if (
       this._shouldRouteToDocument() &&
       Array.isArray(this._docUndoStack) &&
@@ -8052,6 +8493,13 @@ class PIDStudioUI {
   }
 
   redo() {
+    if (this._docHandleDrag) {
+      return this._cancelDocHandleDrag();
+    }
+    if (this._shouldRouteToDocument() && this._hasActiveDocRoute()) {
+      this._setStatusText('Finish or cancel the active route first (Esc).');
+      return false;
+    }
     if (
       this._shouldRouteToDocument() &&
       Array.isArray(this._docRedoStack) &&
@@ -8426,7 +8874,7 @@ class PIDStudioUI {
       routedToDocument = false;
     }
 
-    if (routedToDocument && (!dragTarget || dragTarget.kind === 'symbol')) {
+    if (routedToDocument && (!dragTarget || dragTarget.kind === 'symbol' || dragTarget.kind === 'text')) {
       const normalizeDocFound = (candidate) => {
         if (!candidate) return null;
         if (typeof candidate === 'string') {
@@ -8506,7 +8954,10 @@ class PIDStudioUI {
           resolvedDragCollection !== 'equipment' &&
           resolvedDragCollection !== 'valves' &&
           resolvedDragCollection !== 'instruments' &&
-          resolvedDragCollection !== 'offPageConnectors'
+          resolvedDragCollection !== 'offPageConnectors' &&
+          resolvedDragCollection !== 'areaBoxes' &&
+          resolvedDragCollection !== 'annotations' &&
+          resolvedDragCollection !== 'redlines'
         ) {
           return false;
         }
@@ -8563,14 +9014,17 @@ class PIDStudioUI {
             wrapperEl && typeof wrapperEl.getAttribute === 'function' ? wrapperEl.getAttribute('transform') : ''
           );
         } catch (_err) {}
-        const origX =
-          docItem.x !== undefined && docItem.x !== null && Number.isFinite(Number(docItem.x))
+        const docAnchor = typeof this._docItemAnchor === 'function' ? this._docItemAnchor(docFound) : null;
+        const origX = docAnchor
+          ? docAnchor.x
+          : docItem.x !== undefined && docItem.x !== null && Number.isFinite(Number(docItem.x))
             ? Number(docItem.x)
             : docItem.cx !== undefined && docItem.cx !== null && Number.isFinite(Number(docItem.cx))
               ? Number(docItem.cx)
               : wrapperTf.x;
-        const origY =
-          docItem.y !== undefined && docItem.y !== null && Number.isFinite(Number(docItem.y))
+        const origY = docAnchor
+          ? docAnchor.y
+          : docItem.y !== undefined && docItem.y !== null && Number.isFinite(Number(docItem.y))
             ? Number(docItem.y)
             : docItem.cy !== undefined && docItem.cy !== null && Number.isFinite(Number(docItem.cy))
               ? Number(docItem.cy)
@@ -8654,7 +9108,11 @@ class PIDStudioUI {
           snapshotBefore
         };
         try {
-          if (typeof this._inspectItem === 'function') this._inspectItem(docItem);
+          if (resolvedDragCollection === 'areaBoxes' && typeof this._renderAreaBoxInspector === 'function') {
+            this._renderAreaBoxInspector(docItem);
+          } else if (typeof this._inspectItem === 'function') {
+            this._inspectItem(docItem);
+          }
         } catch (_err) {}
         return true;
       }
@@ -8799,8 +9257,24 @@ class PIDStudioUI {
     const gridStep = drag.kind === 'symbol' ? 5 : 2;
     const minX = drag.kind === 'callout-pill' ? -400 : 20;
     const minY = drag.kind === 'callout-pill' ? -400 : 20;
-    let snappedX = Math.max(minX, Math.min(1169, this._snapToGrid(rawX, gridStep)));
-    let snappedY = Math.max(minY, Math.min(821, this._snapToGrid(rawY, gridStep)));
+    const activeSheetBounds =
+      typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    const maxSheetX =
+      activeSheetBounds && Number.isFinite(Number(activeSheetBounds.widthMm))
+        ? Number(activeSheetBounds.widthMm)
+        : 1169;
+    const maxSheetY =
+      activeSheetBounds && Number.isFinite(Number(activeSheetBounds.heightMm))
+        ? Number(activeSheetBounds.heightMm)
+        : 821;
+    let snappedX = Math.max(
+      minX,
+      Math.min(maxSheetX, this._altDragBypass ? Math.round(rawX * 10) / 10 : this._snapToGrid(rawX, gridStep))
+    );
+    let snappedY = Math.max(
+      minY,
+      Math.min(maxSheetY, this._altDragBypass ? Math.round(rawY * 10) / 10 : this._snapToGrid(rawY, gridStep))
+    );
     let routedForClamp = false;
     try {
       routedForClamp =
@@ -8877,6 +9351,17 @@ class PIDStudioUI {
           }
         }
       }
+      return;
+    }
+
+    if (drag.category === 'areaBoxes' || drag.category === 'annotations') {
+      if (drag.el && drag.el.setAttribute) {
+        drag.el.setAttribute('x', String(snappedX));
+        drag.el.setAttribute('y', String(snappedY));
+      }
+      return;
+    }
+    if (drag.category === 'redlines') {
       return;
     }
 
@@ -8973,25 +9458,51 @@ class PIDStudioUI {
           selectionIds.some((selId) => String(selId) === String(found.item.id)) &&
           (deltaX !== 0 || deltaY !== 0);
         this._pushDocUndo();
+        const applyDocMove = (targetFound, dx, dy, exactX, exactY) => {
+          if (!targetFound || !targetFound.item) return;
+          if (targetFound.collection === 'redlines') {
+            const rawPts = Array.isArray(targetFound.item.points)
+              ? targetFound.item.points
+              : Array.isArray(targetFound.item.waypoints)
+                ? targetFound.item.waypoints
+                : null;
+            if (rawPts) {
+              for (let idx = 0; idx < rawPts.length; idx += 1) {
+                const pt = rawPts[idx];
+                if (Array.isArray(pt) && pt.length >= 2) {
+                  rawPts[idx] = [Number(pt[0]) + dx, Number(pt[1]) + dy];
+                } else if (pt && typeof pt === 'object' && Number.isFinite(Number(pt.x)) && Number.isFinite(Number(pt.y))) {
+                  pt.x = Number(pt.x) + dx;
+                  pt.y = Number(pt.y) + dy;
+                }
+              }
+            }
+            return;
+          }
+          if (exactX !== null && exactY !== null) {
+            targetFound.item.x = exactX;
+            targetFound.item.y = exactY;
+          } else {
+            // Apply the anchor's single snap delta to every member. Re-snapping
+            // each item independently would deform an off-grid group.
+            const currentX = Number.isFinite(Number(targetFound.item.x)) ? Number(targetFound.item.x) : nextX;
+            const currentY = Number.isFinite(Number(targetFound.item.y)) ? Number(targetFound.item.y) : nextY;
+            targetFound.item.x = Math.max(0, Math.min(widthMm, currentX + dx));
+            targetFound.item.y = Math.max(0, Math.min(heightMm, currentY + dy));
+          }
+        };
         if (moveGroup) {
           for (const selId of selectionIds) {
             const selFound = this._findDocItemById(selId);
             if (!selFound) continue;
             if (String(selId) === String(found.item.id)) {
-              selFound.item.x = nextX;
-              selFound.item.y = nextY;
+              applyDocMove(selFound, deltaX, deltaY, nextX, nextY);
               continue;
             }
-            const moved = this._snapDocCoords(
-              (Number.isFinite(Number(selFound.item.x)) ? Number(selFound.item.x) : nextX) + deltaX,
-              (Number.isFinite(Number(selFound.item.y)) ? Number(selFound.item.y) : nextY) + deltaY
-            );
-            selFound.item.x = Math.max(0, Math.min(widthMm, moved.x));
-            selFound.item.y = Math.max(0, Math.min(heightMm, moved.y));
+            applyDocMove(selFound, deltaX, deltaY, null, null);
           }
         } else {
-          found.item.x = nextX;
-          found.item.y = nextY;
+          applyDocMove(found, deltaX, deltaY, nextX, nextY);
         }
         this._selectedDocItemId = found.item.id;
         this._justDraggedSymbol = true;
@@ -9007,6 +9518,11 @@ class PIDStudioUI {
         const refreshed = this._findDocItemById(found.item.id) || found;
         const row = this._findScheduleRowByIdOrTag(refreshed.item.id, refreshed.item.tag);
         this.selectedItem = row || refreshed.item;
+        if (refreshed.collection === 'areaBoxes' && typeof this._renderAreaBoxInspector === 'function') {
+          try {
+            this._renderAreaBoxInspector(refreshed.item);
+          } catch (_err) {}
+        }
         if (refreshed.collection === 'valves' || (refreshed.item && refreshed.collection === 'valves')) {
           const activeSheet = this._activeDocSheet();
           if (activeSheet) {
@@ -11241,6 +11757,25 @@ class PIDStudioUI {
         } else {
           this._selectedDocLineId = lineObj.id || lineObj.lineNumber || cleanLine;
         }
+        if (typeof this._renderDocumentSheet === 'function' && !this._inTraceRender) {
+          this._inTraceRender = true;
+          try {
+            this._renderDocumentSheet();
+            if (this.svgNode && typeof this.svgNode.querySelectorAll === 'function') {
+              const reMatches = this.svgNode.querySelectorAll(
+                `[data-line-number="${this._cssEscapeTag(cleanLine)}"], [data-line-id="${this._cssEscapeTag(this._selectedDocLineId)}"]`
+              );
+              if (reMatches && reMatches.length > 0) {
+                lineEl = reMatches[0];
+                reMatches.forEach((el) => {
+                  if (el.classList && typeof el.classList.add === 'function') el.classList.add('pid-line-traced');
+                });
+              }
+            }
+          } finally {
+            this._inTraceRender = false;
+          }
+        }
       }
     } catch (_err) {}
     this.selectedItem = lineObj;
@@ -11273,7 +11808,7 @@ class PIDStudioUI {
           this._setStatusText(
             'Line ' +
               routedTracedLineNumber +
-              ' selected — Delete removes it. Right-click: Reverse Flow / Straighten / Re-Route.'
+              ' selected — drag endpoint/segment handles to resize or reroute • Delete removes it.'
           );
         }
       } catch (_) {}
@@ -11623,6 +12158,217 @@ class PIDStudioUI {
     } catch (_err) {
       // Datalist is an enhancement; material field remains usable without it.
     }
+
+    try {
+      const geoDocLine = resolveInspectorDocLineImmediate();
+      const geoSheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+      if (this._shouldRouteToDocument() && geoDocLine && geoSheet && typeof this._docLinePoints === 'function') {
+        const geoPts = this._docLinePoints(geoSheet, geoDocLine);
+        let totalLen = 0;
+        for (let gi = 0; gi + 1 < geoPts.length; gi += 1) {
+          totalLen += Math.hypot(geoPts[gi + 1].x - geoPts[gi].x, geoPts[gi + 1].y - geoPts[gi].y);
+        }
+        const geoBox = document.createElement('div');
+        geoBox.className = 'pid-inspector-graph pid-pipe-geometry-box';
+        const geoTitle = document.createElement('div');
+        geoTitle.className = 'pid-graph-title';
+        geoTitle.textContent = 'Pipe Geometry & Length';
+        const lenRow = document.createElement('div');
+        lenRow.className = 'pid-inspect-field';
+        lenRow.id = 'pid-inspect-pipe-length';
+        lenRow.style.fontSize = '11px';
+        lenRow.textContent = 'Total Length: ' + totalLen.toFixed(1) + ' mm • Bends: ' + Math.max(0, geoPts.length - 2);
+        geoBox.append(geoTitle, lenRow);
+
+        const pipeSizeRow = document.createElement('div');
+        pipeSizeRow.className = 'pid-inspect-field';
+        const pipeSizeLabel = document.createElement('label');
+        pipeSizeLabel.textContent = 'Nominal size (in)';
+        const pipeSizeInput = document.createElement('input');
+        pipeSizeInput.type = 'number';
+        pipeSizeInput.min = '0';
+        pipeSizeInput.step = 'any';
+        pipeSizeInput.id = 'pid-inspect-pipe-size-in';
+        pipeSizeInput.className = 'pid-inspect-input';
+        pipeSizeInput.value =
+          geoDocLine.sizeIn !== null && geoDocLine.sizeIn !== undefined ? String(geoDocLine.sizeIn) : '';
+        pipeSizeInput.addEventListener('change', () => {
+          const rawSize = String(pipeSizeInput.value || '').trim();
+          const parsedSize = rawSize === '' ? null : Number(rawSize);
+          if (parsedSize !== null && (!Number.isFinite(parsedSize) || parsedSize <= 0)) return;
+          this._pushDocUndo();
+          geoDocLine.sizeIn = parsedSize;
+          this._renderDocumentSheet();
+          this._renderPipelineInspectorDrawer(geoDocLine, this._describeLineDetails(geoDocLine));
+        });
+        pipeSizeRow.append(pipeSizeLabel, pipeSizeInput);
+
+        const geoBtns = document.createElement('div');
+        geoBtns.className = 'pid-inspector-actions';
+        const btnAddBend = document.createElement('button');
+        btnAddBend.type = 'button';
+        btnAddBend.id = 'pid-btn-pipe-add-bend';
+        btnAddBend.className = 'btn';
+        btnAddBend.textContent = '+ Add Bend';
+        btnAddBend.addEventListener('click', () => {
+          const pts = this._docLinePoints(geoSheet, geoDocLine);
+          if (pts.length < 2) return;
+          const midSeg = Math.floor((pts.length - 1) / 2);
+          const mx = (pts[midSeg].x + pts[midSeg + 1].x) / 2;
+          const my = (pts[midSeg].y + pts[midSeg + 1].y) / 2;
+          const snapped = this._snapDocCoords(mx, my);
+          this._pushDocUndo();
+          if (!Array.isArray(geoDocLine.waypoints)) geoDocLine.waypoints = [];
+          geoDocLine.waypoints.splice(midSeg, 0, { x: snapped.x, y: snapped.y });
+          this._renderDocumentSheet();
+          this._renderPipelineInspectorDrawer(lineObj, details);
+        });
+        const btnStraighten = document.createElement('button');
+        btnStraighten.type = 'button';
+        btnStraighten.id = 'pid-btn-pipe-straighten';
+        btnStraighten.className = 'btn';
+        btnStraighten.textContent = 'Straighten';
+        btnStraighten.addEventListener('click', () => {
+          if (typeof this._straightenDocLine === 'function') {
+            this._pushDocUndo();
+            this._straightenDocLine(geoSheet, geoDocLine);
+            this._renderDocumentSheet();
+            this._renderPipelineInspectorDrawer(lineObj, details);
+          }
+        });
+        const makeLengthButton = (id, labelText, deltaMm) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = id;
+          button.className = 'btn';
+          button.textContent = labelText;
+          const attachedTo = Boolean(
+            geoDocLine.to && geoDocLine.to.itemId !== null && geoDocLine.to.itemId !== undefined
+          );
+          button.disabled = attachedTo;
+          button.title = attachedTo
+            ? 'Detach To before extending or shortening the pipe'
+            : (deltaMm >= 0 ? 'Extend' : 'Shorten') + ' the free pipe end by ' + Math.abs(deltaMm) + ' mm';
+          button.addEventListener('click', () => {
+            if (
+              geoDocLine.to &&
+              geoDocLine.to.itemId !== null &&
+              geoDocLine.to.itemId !== undefined
+            ) {
+              this._setStatusText('Detach To before extending or shortening the pipe.');
+              return;
+            }
+            const pts = this._docLinePoints(geoSheet, geoDocLine);
+            if (pts.length < 2) return;
+            const previous = pts[pts.length - 2];
+            const last = pts[pts.length - 1];
+            const dx = last.x - previous.x;
+            const dy = last.y - previous.y;
+            const length = Math.hypot(dx, dy);
+            if (!Number.isFinite(length) || length <= 0) {
+              this._setStatusText('Pipe segment must have a non-zero length.');
+              return;
+            }
+            const directionX = dx / length;
+            const directionY = dy / length;
+            const nextLength = Math.max(1, length + deltaMm);
+            if (!Number.isFinite(nextLength)) {
+              this._setStatusText('Pipe length is not valid.');
+              return;
+            }
+            if (deltaMm < 0 && nextLength > length + 0.001) {
+              this._setStatusText('Pipe segment is already at the minimum length.');
+              return;
+            }
+            if (Math.abs(nextLength - length) < 0.001) {
+              this._setStatusText('Pipe segment is already at the minimum length.');
+              return;
+            }
+            const nextX = Math.round((last.x + directionX * (nextLength - length)) * 10) / 10;
+            const nextY = Math.round((last.y + directionY * (nextLength - length)) * 10) / 10;
+            const actualLength = Math.hypot(nextX - previous.x, nextY - previous.y);
+            if (
+              !Number.isFinite(actualLength) ||
+              actualLength < 0.999 ||
+              (deltaMm < 0 && actualLength > length + 0.001) ||
+              Math.abs(actualLength - length) < 0.001
+            ) {
+              this._setStatusText('Pipe segment cannot be changed safely at this length.');
+              return;
+            }
+            this._pushDocUndo();
+            geoDocLine.to = { x: nextX, y: nextY };
+            this._renderDocumentSheet();
+            this._renderPipelineInspectorDrawer(geoDocLine, this._describeLineDetails(geoDocLine));
+          });
+          return button;
+        };
+        const btnExtendPipe = makeLengthButton('pid-btn-pipe-extend', '+10 mm', 10);
+        const btnShortenPipe = makeLengthButton('pid-btn-pipe-shorten', '−10 mm', -10);
+        geoBtns.append(btnAddBend, btnStraighten, btnExtendPipe, btnShortenPipe);
+
+        const makeEndpointRow = (role, labelText) => {
+          const ep = geoDocLine[role];
+          const isAttached = Boolean(ep && ep.itemId !== null && ep.itemId !== undefined);
+          if (isAttached) {
+            const btnDetach = document.createElement('button');
+            btnDetach.type = 'button';
+            btnDetach.id = 'pid-btn-detach-' + role;
+            btnDetach.className = 'btn';
+            btnDetach.textContent = 'Detach ' + labelText;
+            btnDetach.title = 'Detach ' + labelText + ' from nozzle to extend/move pipe freely';
+            btnDetach.addEventListener('click', () => {
+              const pts = this._docLinePoints(geoSheet, geoDocLine);
+              const pt = role === 'from' ? pts[0] : pts[pts.length - 1];
+              if (!pt) return;
+              this._pushDocUndo();
+              geoDocLine[role] = { x: Math.round(pt.x * 10) / 10, y: Math.round(pt.y * 10) / 10 };
+              this._renderDocumentSheet();
+              this._renderPipelineInspectorDrawer(lineObj, details);
+            });
+            geoBtns.append(btnDetach);
+            return null;
+          }
+          const wrap = document.createElement('div');
+          wrap.className = 'pid-inspect-field';
+          wrap.style.cssText = 'display:flex; gap:6px; align-items:center;';
+          const lbl = document.createElement('label');
+          lbl.textContent = labelText + ' (mm)';
+          lbl.style.minWidth = '60px';
+          const ix = document.createElement('input');
+          ix.type = 'number';
+          ix.step = 'any';
+          ix.id = 'pid-inspect-pipe-' + role + '-x';
+          ix.className = 'pid-inspect-input';
+          ix.value = ep && Number.isFinite(Number(ep.x)) ? String(Number(ep.x)) : '0';
+          const iy = document.createElement('input');
+          iy.type = 'number';
+          iy.step = 'any';
+          iy.id = 'pid-inspect-pipe-' + role + '-y';
+          iy.className = 'pid-inspect-input';
+          iy.value = ep && Number.isFinite(Number(ep.y)) ? String(Number(ep.y)) : '0';
+          const commitEp = () => {
+            const nx = parseFloat(ix.value);
+            const ny = parseFloat(iy.value);
+            if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+            this._pushDocUndo();
+            geoDocLine[role] = { x: nx, y: ny };
+            this._renderDocumentSheet();
+            this._renderPipelineInspectorDrawer(lineObj, details);
+          };
+          ix.addEventListener('change', commitEp);
+          iy.addEventListener('change', commitEp);
+          wrap.append(lbl, ix, iy);
+          return wrap;
+        };
+        const fromRow = makeEndpointRow('from', 'From');
+        const toRow = makeEndpointRow('to', 'To');
+        geoBox.append(geoBtns, pipeSizeRow);
+        if (fromRow) geoBox.append(fromRow);
+        if (toRow) geoBox.append(toRow);
+        body.append(geoBox);
+      }
+    } catch (_err) {}
 
     const actions = document.createElement('div');
     actions.className = 'pid-inspector-actions';
@@ -12154,6 +12900,18 @@ class PIDStudioUI {
       return;
     }
 
+    if (
+      item &&
+      typeof item === 'object' &&
+      item.widthMm !== undefined &&
+      item.heightMm !== undefined &&
+      !item.type &&
+      typeof this._renderAreaBoxInspector === 'function'
+    ) {
+      this._renderAreaBoxInspector(item);
+      return;
+    }
+
     const tag = item.tag || item.id || item.lineNumber || 'Unknown';
     const type = this._formatTypeLabel(item.type || 'Equipment');
     const area = item.area || item.areaName || item.unit || 'Process Area';
@@ -12571,8 +13329,179 @@ class PIDStudioUI {
     body.append(graphSection);
 
     if (this._shouldRouteToDocument()) {
-      const docFound = this._selectedDocItemId ? this._findDocItemById(this._selectedDocItemId) : null;
+      const docFound =
+        (item && item.id ? this._findDocItemById(item.id) : null) ||
+        (item && item.tag ? this._findDocItemByTag(item.tag) : null) ||
+        (this._selectedDocItemId ? this._findDocItemById(this._selectedDocItemId) : null);
       const docItem = docFound ? docFound.item : item;
+      const docColl = docFound ? docFound.collection : null;
+      const clampDocItemPosition = (target) => {
+        if (!target || !docColl) return;
+        const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+        const maxW = sheet && Number.isFinite(Number(sheet.widthMm)) ? Number(sheet.widthMm) : 841;
+        const maxH = sheet && Number.isFinite(Number(sheet.heightMm)) ? Number(sheet.heightMm) : 594;
+        const rendererApi = typeof this._pidRenderer === 'function' ? this._pidRenderer() : null;
+        if (docColl === 'annotations') {
+          const size = rendererApi && typeof rendererApi.selectionFootprintSize === 'function'
+            ? rendererApi.selectionFootprintSize(target, docColl, true)
+            : { width: 60 * (Number(target.scale) || 1), height: 40 * (Number(target.scale) || 1) };
+          const clampOrigin = (value, extent, maximum) =>
+            extent >= maximum ? 0 : Math.max(0, Math.min(maximum - extent, value));
+          target.x = clampOrigin(Number(target.x) || 0, Number(size.width) || 0, maxW);
+          target.y = clampOrigin(Number(target.y) || 0, Number(size.height) || 0, maxH);
+          return;
+        }
+        if (!rendererApi || typeof rendererApi.selectionFootprintSize !== 'function' || typeof rendererApi.selectionRotatedSize !== 'function') {
+          target.x = Math.max(0, Math.min(maxW, Number(target.x) || 0));
+          target.y = Math.max(0, Math.min(maxH, Number(target.y) || 0));
+          return;
+        }
+        const size = rendererApi.selectionFootprintSize(target, docColl, true);
+        const rotated = rendererApi.selectionRotatedSize(size.width, size.height, target.rotation);
+        const clampCentre = (value, extent, maximum) =>
+          extent * 2 >= maximum ? maximum / 2 : Math.max(extent, Math.min(maximum - extent, value));
+        target.x = clampCentre(Number(target.x) || 0, (Number(rotated.width) || 0) / 2, maxW);
+        target.y = clampCentre(Number(target.y) || 0, (Number(rotated.height) || 0) / 2, maxH);
+      };
+      if (
+        docItem &&
+        (docColl === 'equipment' ||
+          docColl === 'valves' ||
+          docColl === 'instruments' ||
+          docColl === 'offPageConnectors' ||
+          docColl === 'annotations')
+      ) {
+        try {
+          const xformBox = document.createElement('div');
+          xformBox.className = 'pid-inspector-graph pid-transform-box';
+          const xformTitle = document.createElement('div');
+          xformTitle.className = 'pid-graph-title';
+          xformTitle.textContent = 'Position & Size';
+          xformBox.append(xformTitle);
+
+          const makeNumRow = (labelText, inputId, val, step, min, max, onChange) => {
+            const row = document.createElement('div');
+            row.className = 'pid-inspect-field';
+            row.style.cssText = 'display:flex; gap:6px; align-items:center; justify-content:space-between;';
+            const lbl = document.createElement('label');
+            lbl.textContent = labelText;
+            try {
+              lbl.setAttribute('for', inputId);
+            } catch (_) {}
+            const inp = document.createElement('input');
+            inp.type = 'number';
+            inp.id = inputId;
+            inp.className = 'pid-inspect-input';
+            inp.step = String(step);
+            if (min !== null && min !== undefined) inp.min = String(min);
+            if (max !== null && max !== undefined) inp.max = String(max);
+            inp.value = String(val);
+            inp.style.maxWidth = '110px';
+            inp.addEventListener('change', () => {
+              const parsed = parseFloat(inp.value);
+              if (Number.isFinite(parsed)) onChange(parsed);
+            });
+            row.append(lbl, inp);
+            return row;
+          };
+
+          const applyItemXform = (mutator) => {
+            this._pushDocUndo();
+            mutator(docItem);
+            try {
+              const activeSheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+              if (activeSheet && typeof this._straightenLinesTouching === 'function') {
+                this._straightenLinesTouching(activeSheet, new Set([docItem.id]));
+              }
+            } catch (_err) {}
+            this._renderDocumentSheet();
+            const refreshed = this._findDocItemById(docItem.id);
+            if (refreshed) this._renderInspectorDrawer(refreshed.item);
+          };
+
+          const curScale = Number.isFinite(Number(docItem.scale)) && Number(docItem.scale) > 0 ? Number(docItem.scale) : 1;
+          xformBox.append(
+            makeNumRow('X (mm)', 'pid-inspect-x', Number(docItem.x) || 0, 1, 0, null, (val) => {
+              applyItemXform((target) => {
+                target.x = val;
+                clampDocItemPosition(target);
+              });
+            }),
+            makeNumRow('Y (mm)', 'pid-inspect-y', Number(docItem.y) || 0, 1, 0, null, (val) => {
+              applyItemXform((target) => {
+                target.y = val;
+                clampDocItemPosition(target);
+              });
+            }),
+            makeNumRow('Scale', 'pid-inspect-scale', Number(curScale.toFixed(2)), 0.1, 0.25, 5, (val) => {
+              const clamped = Math.max(0.25, Math.min(5, Math.round(val * 100) / 100));
+              applyItemXform((target) => {
+                if (clamped === 1) delete target.scale;
+                else target.scale = clamped;
+                clampDocItemPosition(target);
+              });
+            })
+          );
+
+          const xformBtns = document.createElement('div');
+          xformBtns.className = 'pid-inspector-actions';
+          const mkBtn = (id, text, title, onClick) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.id = id;
+            b.className = 'btn';
+            b.textContent = text;
+            b.title = title;
+            b.addEventListener('click', onClick);
+            return b;
+          };
+          xformBtns.append(
+            mkBtn('pid-btn-scale-down', '− Size', 'Shrink symbol 15%', () => {
+              const next = Math.max(0.25, Math.round(curScale * 0.85 * 20) / 20);
+              applyItemXform((target) => {
+                if (next === 1) delete target.scale;
+                else target.scale = next;
+                clampDocItemPosition(target);
+              });
+            }),
+            mkBtn('pid-btn-scale-up', '+ Size', 'Enlarge symbol 15%', () => {
+              const next = Math.min(5, Math.round(curScale * 1.15 * 20) / 20);
+              applyItemXform((target) => {
+                if (next === 1) delete target.scale;
+                else target.scale = next;
+                clampDocItemPosition(target);
+              });
+            }),
+            mkBtn('pid-btn-scale-reset', '100%', 'Reset symbol scale to 1.0', () => {
+              applyItemXform((target) => {
+                delete target.scale;
+                clampDocItemPosition(target);
+              });
+            }),
+            mkBtn('pid-btn-rotate-90', '↻ 90°', 'Rotate 90° clockwise (R)', () => {
+              applyItemXform((target) => {
+                target.rotation = (((Number(target.rotation) || 0) + 90) % 360 + 360) % 360;
+              });
+            }),
+            ...(docColl === 'annotations'
+              ? []
+              : [
+                  mkBtn('pid-btn-flip-x', 'Flip X', 'Flip horizontally (X)', () => {
+                    applyItemXform((target) => {
+                      target.flipX = !target.flipX;
+                    });
+                  }),
+                  mkBtn('pid-btn-flip-y', 'Flip Y', 'Flip vertically (Y)', () => {
+                    applyItemXform((target) => {
+                      target.flipY = !target.flipY;
+                    });
+                  })
+                ])
+          );
+          xformBox.append(xformBtns);
+          body.append(xformBox);
+        } catch (_err) {}
+      }
       if (docItem && String(docItem.type || '') === 'psv') {
         const psvSection = this._buildDocPsvSizingSection(docItem);
         if (psvSection) body.append(psvSection);
@@ -12593,6 +13522,617 @@ class PIDStudioUI {
         body.append(linkSection);
       }
     }
+  }
+
+  _renderAreaBoxInspector(area) {
+    const body = this.elements && this.elements.inspectorBody;
+    if (!body || !area) return;
+    if (this.inspectorDrawer && this.inspectorDrawer.classList) {
+      this.inspectorDrawer.classList.remove('collapsed');
+      this.isInspectorCollapsed = false;
+    }
+    body.replaceChildren();
+    const badge = document.createElement('div');
+    badge.className = 'pid-inspector-badge';
+    badge.textContent = 'AREA BOX • ' + (area.label || area.id || 'Area');
+    body.append(badge);
+
+    const makeField = (labelStr, id, val, type) => {
+      const f = document.createElement('div');
+      f.className = 'pid-inspect-field';
+      const lbl = document.createElement('label');
+      lbl.textContent = labelStr;
+      try {
+        lbl.setAttribute('for', id);
+      } catch (_) {}
+      const inp = document.createElement('input');
+      inp.id = id;
+      inp.className = 'pid-inspect-input';
+      inp.type = type || 'text';
+      if (type === 'number') inp.step = 'any';
+      inp.value = val !== undefined && val !== null ? String(val) : '';
+      f.append(lbl, inp);
+      return { container: f, input: inp };
+    };
+
+    const lblField = makeField('Label', 'pid-inspect-area-label', area.label || '', 'text');
+    const xField = makeField('X (mm)', 'pid-inspect-area-x', Number(area.x) || 0, 'number');
+    const yField = makeField('Y (mm)', 'pid-inspect-area-y', Number(area.y) || 0, 'number');
+    const wField = makeField('Width (mm)', 'pid-inspect-area-w', Number(area.widthMm || area.width || 0), 'number');
+    const hField = makeField('Height (mm)', 'pid-inspect-area-h', Number(area.heightMm || area.height || 0), 'number');
+    body.append(lblField.container, xField.container, yField.container, wField.container, hField.container);
+
+    const actions = document.createElement('div');
+    actions.className = 'pid-inspector-actions';
+    const btnApply = document.createElement('button');
+    btnApply.type = 'button';
+    btnApply.className = 'btn btn-primary pid-btn-apply-inspect';
+    btnApply.textContent = 'Apply Changes';
+    btnApply.addEventListener('click', () => {
+      this._pushDocUndo();
+      area.label = lblField.input.value.trim();
+      const nx = parseFloat(xField.input.value);
+      const ny = parseFloat(yField.input.value);
+      const nw = parseFloat(wField.input.value);
+      const nh = parseFloat(hField.input.value);
+      const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+      const maxW = sheet && Number.isFinite(Number(sheet.widthMm)) ? Number(sheet.widthMm) : 841;
+      const maxH = sheet && Number.isFinite(Number(sheet.heightMm)) ? Number(sheet.heightMm) : 594;
+      const currentW = Number(area.widthMm || area.width || 10);
+      const currentH = Number(area.heightMm || area.height || 10);
+      const nextW = Number.isFinite(nw) ? Math.min(maxW, Math.max(10, nw)) : currentW;
+      const nextH = Number.isFinite(nh) ? Math.min(maxH, Math.max(10, nh)) : currentH;
+      area.widthMm = nextW;
+      area.heightMm = nextH;
+      area.x = Number.isFinite(nx) ? Math.max(0, Math.min(Math.max(0, maxW - nextW), nx)) : area.x;
+      area.y = Number.isFinite(ny) ? Math.max(0, Math.min(Math.max(0, maxH - nextH), ny)) : area.y;
+      this._renderDocumentSheet();
+      this._renderAreaBoxInspector(area);
+    });
+    const btnDelete = document.createElement('button');
+    btnDelete.type = 'button';
+    btnDelete.className = 'btn pid-btn-delete-inspect';
+    btnDelete.textContent = 'Delete Area Box';
+    btnDelete.addEventListener('click', () => {
+      if (typeof this._deleteSelectedDocItem === 'function') {
+        this._deleteSelectedDocItem(area.id);
+      } else {
+        this._deleteSelectedDocSelection();
+      }
+    });
+    actions.append(btnApply, btnDelete);
+    body.append(actions);
+  }
+
+  _docSignalFromTarget(target) {
+    const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    if (!sheet || !Array.isArray(sheet.signalLines)) return null;
+    let cur = target;
+    while (cur && cur !== this.svgNode) {
+      if (typeof cur.getAttribute === 'function') {
+        const sigId = cur.getAttribute('data-signal-id');
+        if (sigId) {
+          const item = sheet.signalLines.find((entry) => entry && String(entry.id) === String(sigId));
+          if (item) return { item, collection: 'signalLines', sheet };
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  _findDocLineOrSignal(id, collection) {
+    const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    if (!sheet || id === null || id === undefined || id === '') return null;
+    const idStr = String(id);
+    if (collection === 'signalLines' || !collection) {
+      const sigList = Array.isArray(sheet.signalLines) ? sheet.signalLines : [];
+      const sig = sigList.find((entry) => entry && String(entry.id) === idStr);
+      if (sig) return { item: sig, line: sig, collection: 'signalLines', sheet };
+    }
+    if (collection === 'lines' || !collection) {
+      const lineList = Array.isArray(sheet.lines) ? sheet.lines : [];
+      const line = lineList.find(
+        (entry) => entry && (String(entry.id) === idStr || String(entry.lineNumber || '') === idStr)
+      );
+      if (line) return { item: line, line, collection: 'lines', sheet };
+    }
+    return null;
+  }
+
+  _findDocSelectionTarget(id) {
+    const found = this._findDocItemById(id);
+    if (found) return found;
+    return typeof this._findDocLineOrSignal === 'function' ? this._findDocLineOrSignal(id) : null;
+  }
+
+  _ensureDocLineId(line) {
+    if (!line || typeof line !== 'object') return null;
+    if (line.id !== null && line.id !== undefined && line.id !== '') return line.id;
+    line.id = this._freshDocId('line');
+    const model = typeof this._pidModel === 'function' ? this._pidModel() : null;
+    if (model && typeof model.syncIdCounters === 'function') {
+      try {
+        model.syncIdCounters(this.pidDocument);
+      } catch (_err) {
+        // The document remains usable if counter synchronization is unavailable.
+      }
+    }
+    return line.id;
+  }
+
+  _docHandleFromTarget(target) {
+    let cur = target;
+    while (cur && cur !== this.svgNode) {
+      if (typeof cur.getAttribute === 'function') {
+        const kind = cur.getAttribute('data-handle-kind');
+        if (kind) {
+          const rawWaypointIndex = cur.getAttribute('data-waypoint-index');
+          const rawSegmentIndex = cur.getAttribute('data-seg-index');
+          return {
+            kind,
+            corner: cur.getAttribute('data-handle-corner') || '',
+            itemId:
+              cur.getAttribute('data-handle-item-id') ||
+              cur.getAttribute('data-item-id') ||
+              cur.getAttribute('data-line-id') ||
+              '',
+            collection: cur.getAttribute('data-collection') || '',
+            endpoint: cur.getAttribute('data-endpoint') || '',
+            wpIndex: rawWaypointIndex === null || rawWaypointIndex === '' ? NaN : Number(rawWaypointIndex),
+            segIndex: rawSegmentIndex === null || rawSegmentIndex === '' ? NaN : Number(rawSegmentIndex),
+            el: cur
+          };
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  _beginDocHandleDrag(e, mouseX, mouseY) {
+    if (!e || !e.target) return false;
+    const handle = this._docHandleFromTarget(e.target);
+    if (!handle) return false;
+    const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    if (!sheet) return false;
+    const startCoords = this._eventToSheetCoords(mouseX, mouseY);
+    const snapshot =
+      typeof this._clonePiddocument === 'function' && this.pidDocument
+        ? this._clonePiddocument(this.pidDocument)
+        : null;
+
+    if (handle.kind === 'resize-symbol') {
+      const found = this._findDocItemById(handle.itemId);
+      if (!found || !found.item) return false;
+      const item = found.item;
+      const origScale = Number.isFinite(Number(item.scale)) && Number(item.scale) > 0 ? Number(item.scale) : 1;
+      const origDist = Math.max(2, Math.hypot(startCoords.x - Number(item.x || 0), startCoords.y - Number(item.y || 0)));
+      const resizeGeometry = typeof this._docSymbolResizeGeometry === 'function' ? this._docSymbolResizeGeometry(found) : null;
+      this._docHandleDrag = {
+        kind: 'resize-symbol',
+        itemId: item.id,
+        collection: found.collection,
+        corner: handle.corner,
+        origX: Number(item.x || 0),
+        origY: Number(item.y || 0),
+        origScale,
+        origDist,
+        origBox: resizeGeometry ? resizeGeometry.box : null,
+        origContent: resizeGeometry ? resizeGeometry.content : null,
+        padX: resizeGeometry ? resizeGeometry.padX : 0,
+        padY: resizeGeometry ? resizeGeometry.padY : 0,
+        originBased: Boolean(resizeGeometry && resizeGeometry.originBased),
+        snapshot,
+        changed: false
+      };
+      return true;
+    }
+
+    if (handle.kind === 'resize-redline') {
+      const found = this._findDocItemById(handle.itemId);
+      if (!found || found.collection !== 'redlines' || !found.item) return false;
+      const redline = found.item;
+      const rawPoints = Array.isArray(redline.points)
+        ? redline.points
+        : Array.isArray(redline.waypoints)
+          ? redline.waypoints
+          : [];
+      const origPoints = [];
+      for (const point of rawPoints) {
+        if (Array.isArray(point) && point.length >= 2 && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1]))) {
+          origPoints.push({ x: Number(point[0]), y: Number(point[1]), array: true });
+        } else if (
+          point &&
+          typeof point === 'object' &&
+          Number.isFinite(Number(point.x)) &&
+          Number.isFinite(Number(point.y))
+        ) {
+          origPoints.push({ x: Number(point.x), y: Number(point.y), array: false });
+        }
+      }
+      if (origPoints.length < 2) return false;
+      let minX = origPoints[0].x;
+      let maxX = origPoints[0].x;
+      let minY = origPoints[0].y;
+      let maxY = origPoints[0].y;
+      for (const point of origPoints) {
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y);
+        maxY = Math.max(maxY, point.y);
+      }
+      const center = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+      this._docHandleDrag = {
+        kind: 'resize-redline',
+        itemId: redline.id,
+        collection: 'redlines',
+        origPoints,
+        center,
+        origDist: Math.max(2, Math.hypot(startCoords.x - center.x, startCoords.y - center.y)),
+        lastScale: 1,
+        snapshot,
+        changed: false
+      };
+      return true;
+    }
+
+    if (handle.kind === 'resize-area') {
+      const found = this._findDocItemById(handle.itemId);
+      if (!found || !found.item) return false;
+      const area = found.item;
+      this._docHandleDrag = {
+        kind: 'resize-area',
+        itemId: area.id,
+        collection: 'areaBoxes',
+        corner: handle.corner,
+        origX: Number(area.x || 0),
+        origY: Number(area.y || 0),
+        origW: Number(area.widthMm || area.width || 0),
+        origH: Number(area.heightMm || area.height || 0),
+        snapshot,
+        changed: false
+      };
+      return true;
+    }
+
+    if (handle.kind === 'line-endpoint' || handle.kind === 'line-waypoint' || handle.kind === 'line-segment') {
+      if (handle.kind === 'line-endpoint' && handle.endpoint !== 'from' && handle.endpoint !== 'to') return false;
+      const found = this._findDocLineOrSignal(handle.itemId, handle.collection);
+      if (!found || !found.line) return false;
+      const line = found.line;
+      let origPts = [];
+      try {
+        origPts = typeof this._docLinePoints === 'function' ? this._docLinePoints(sheet, line).map((p) => ({ x: p.x, y: p.y })) : [];
+      } catch (_err) {
+        origPts = [];
+      }
+      this._docHandleDrag = {
+        kind: handle.kind,
+        lineId: line.id,
+        collection: found.collection,
+        endpoint: handle.endpoint,
+        wpIndex: Number.isFinite(handle.wpIndex) ? handle.wpIndex : -1,
+        segIndex: Number.isFinite(handle.segIndex) ? handle.segIndex : -1,
+        origPts,
+        origFrom: line.from ? Object.assign({}, line.from) : null,
+        origTo: line.to ? Object.assign({}, line.to) : null,
+        origWaypoints: Array.isArray(line.waypoints)
+          ? line.waypoints.map((wp) =>
+              Array.isArray(wp) ? wp.slice() : wp && typeof wp === 'object' ? Object.assign({}, wp) : wp
+            )
+          : [],
+        wpRawIndices: typeof this._docValidWaypointIndices === 'function' ? this._docValidWaypointIndices(line) : [],
+        startCoords,
+        snapshot,
+        changed: false
+      };
+      return true;
+    }
+    return false;
+  }
+
+  _updateDocHandleDrag(mouseX, mouseY) {
+    const drag = this._docHandleDrag;
+    if (!drag) return;
+    const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    if (!sheet) return;
+    const raw = this._eventToSheetCoords(mouseX, mouseY);
+    const snapped = this._snapDocCoords(raw.x, raw.y);
+
+    if (drag.kind === 'resize-redline') {
+      const found = this._findDocItemById(drag.itemId);
+      if (!found || found.collection !== 'redlines' || !found.item) return;
+      const redline = found.item;
+      const curDist = Math.max(2, Math.hypot(raw.x - drag.center.x, raw.y - drag.center.y));
+      let nextScale = curDist / drag.origDist;
+      nextScale = Math.max(0.25, Math.min(5, nextScale));
+      nextScale = this._altDragBypass ? Math.round(nextScale * 100) / 100 : Math.round(nextScale * 20) / 20;
+      if (nextScale === drag.lastScale) return;
+      drag.lastScale = nextScale;
+      const key = Array.isArray(redline.points) ? 'points' : Array.isArray(redline.waypoints) ? 'waypoints' : null;
+      if (!key) return;
+      redline[key] = drag.origPoints.map((point) => {
+        const x = drag.center.x + (point.x - drag.center.x) * nextScale;
+        const y = drag.center.y + (point.y - drag.center.y) * nextScale;
+        return point.array ? [x, y] : { x, y };
+      });
+      drag.changed = true;
+      this._renderDocumentSheet();
+      if (typeof this._setStatusText === 'function') {
+        this._setStatusText('Redline scale: ' + Math.round(nextScale * 100) + '%');
+      }
+      return;
+    }
+
+    if (drag.kind === 'resize-symbol') {
+      const found = this._findDocItemById(drag.itemId);
+      if (!found || !found.item) return;
+      const resized = typeof this._docSymbolResizeUpdate === 'function' ? this._docSymbolResizeUpdate(drag, raw) : null;
+      if (resized) {
+        const prevScale = Number.isFinite(Number(found.item.scale)) && Number(found.item.scale) > 0 ? Number(found.item.scale) : 1;
+        const prevX = Number(found.item.x) || 0;
+        const prevY = Number(found.item.y) || 0;
+        if (resized.scale === prevScale && resized.x === prevX && resized.y === prevY) return;
+        if (resized.scale === 1) delete found.item.scale;
+        else found.item.scale = resized.scale;
+        found.item.x = resized.x;
+        found.item.y = resized.y;
+        drag.changed = true;
+        this._renderDocumentSheet();
+        if (typeof this._setStatusText === 'function') {
+          this._setStatusText('Scale: ' + Math.round(resized.scale * 100) + '% (hold Alt for fine sizing)');
+        }
+        return;
+      }
+      const curDist = Math.max(2, Math.hypot(raw.x - drag.origX, raw.y - drag.origY));
+      let nextScale = (drag.origScale * curDist) / drag.origDist;
+      nextScale = Math.max(0.25, Math.min(5, nextScale));
+      nextScale = this._altDragBypass
+        ? Math.round(nextScale * 100) / 100
+        : Math.round(nextScale * 20) / 20;
+      const prevScale = Number.isFinite(Number(found.item.scale)) && Number(found.item.scale) > 0 ? Number(found.item.scale) : 1;
+      if (nextScale === prevScale) return;
+      if (nextScale === 1) delete found.item.scale;
+      else found.item.scale = nextScale;
+      drag.changed = true;
+      this._renderDocumentSheet();
+      if (typeof this._setStatusText === 'function') {
+        this._setStatusText('Scale: ' + Math.round(nextScale * 100) + '% (hold Alt for fine sizing)');
+      }
+      return;
+    }
+
+    if (drag.kind === 'resize-area') {
+      const found = this._findDocItemById(drag.itemId);
+      if (!found || !found.item) return;
+      const area = found.item;
+      const minSize = 10;
+      let left = drag.origX;
+      let top = drag.origY;
+      let right = drag.origX + drag.origW;
+      let bottom = drag.origY + drag.origH;
+      const c = drag.corner;
+      if (c.includes('w')) left = Math.min(right - minSize, snapped.x);
+      if (c.includes('e')) right = Math.max(left + minSize, snapped.x);
+      if (c.includes('n')) top = Math.min(bottom - minSize, snapped.y);
+      if (c.includes('s')) bottom = Math.max(top + minSize, snapped.y);
+      area.x = left;
+      area.y = top;
+      area.widthMm = right - left;
+      area.heightMm = bottom - top;
+      drag.changed = true;
+      this._renderDocumentSheet();
+      if (typeof this._setStatusText === 'function') {
+        this._setStatusText('Area: ' + Math.round(area.widthMm) + ' × ' + Math.round(area.heightMm) + ' mm');
+      }
+      return;
+    }
+
+    const foundLine = this._findDocLineOrSignal(drag.lineId, drag.collection);
+    if (!foundLine || !foundLine.line) return;
+    const line = foundLine.line;
+
+    if (drag.kind === 'line-endpoint') {
+      const nozzleHit =
+        !this._altDragBypass && typeof this._findNearestDocNozzle === 'function'
+          ? this._findNearestDocNozzle(raw.x, raw.y, 14)
+          : null;
+      const nextEndpoint = nozzleHit
+        ? { itemId: nozzleHit.itemId, nozzleId: nozzleHit.nozzleId }
+        : { x: snapped.x, y: snapped.y };
+      const currentEndpoint = line[drag.endpoint];
+      const unchanged = nozzleHit
+        ? currentEndpoint &&
+          currentEndpoint.itemId === nextEndpoint.itemId &&
+          currentEndpoint.nozzleId === nextEndpoint.nozzleId
+        : currentEndpoint &&
+          (currentEndpoint.itemId === null || currentEndpoint.itemId === undefined) &&
+          Number(currentEndpoint.x) === nextEndpoint.x &&
+          Number(currentEndpoint.y) === nextEndpoint.y;
+      if (unchanged) return;
+      line[drag.endpoint] = nextEndpoint;
+      drag.changed = true;
+      this._renderDocumentSheet();
+      return;
+    }
+
+    if (drag.kind === 'line-waypoint') {
+      if (!Array.isArray(line.waypoints)) line.waypoints = [];
+      if (drag.wpIndex < 0 || drag.wpIndex >= line.waypoints.length) return;
+      const currentWaypoint = line.waypoints[drag.wpIndex];
+      if (
+        currentWaypoint &&
+        Number(currentWaypoint.x) === snapped.x &&
+        Number(currentWaypoint.y) === snapped.y
+      ) {
+        return;
+      }
+      line.waypoints[drag.wpIndex] = { x: snapped.x, y: snapped.y };
+      drag.changed = true;
+      this._renderDocumentSheet();
+      return;
+    }
+
+    if (drag.kind === 'line-segment') {
+      const pts = drag.origPts;
+      const i = drag.segIndex;
+      if (!Array.isArray(pts) || i < 0 || i + 1 >= pts.length) return;
+      const pA = pts[i];
+      const pB = pts[i + 1];
+      const isHoriz = Math.abs(pB.y - pA.y) < 0.01;
+      const isVert = Math.abs(pB.x - pA.x) < 0.01;
+      const fromAttached = Boolean(drag.origFrom && drag.origFrom.itemId !== null && drag.origFrom.itemId !== undefined);
+      const toAttached = Boolean(drag.origTo && drag.origTo.itemId !== null && drag.origTo.itemId !== undefined);
+      const routeSignature = () =>
+        JSON.stringify({
+          from: line.from || null,
+          to: line.to || null,
+          waypoints: Array.isArray(line.waypoints) ? line.waypoints : []
+        });
+      const beforeRouteSignature = routeSignature();
+      const nextPts = pts.map((p) => ({ x: p.x, y: p.y }));
+      let nextFrom = drag.origFrom ? Object.assign({}, drag.origFrom) : null;
+      let nextTo = drag.origTo ? Object.assign({}, drag.origTo) : null;
+      const newWps = (Array.isArray(drag.origWaypoints) ? drag.origWaypoints : []).map((wp) =>
+        Array.isArray(wp) ? wp.slice() : wp && typeof wp === 'object' ? Object.assign({}, wp) : wp
+      );
+      const rawIndices = Array.isArray(drag.wpRawIndices) ? drag.wpRawIndices : [];
+      const rawIndexForPoint = (pointIndex) => {
+        if (pointIndex <= 0 || pointIndex >= nextPts.length - 1) return -1;
+        const rawIndex = rawIndices[pointIndex - 1];
+        return Number.isInteger(rawIndex) ? rawIndex : -1;
+      };
+      const writeRawPoint = (rawIndex, point) => {
+        if (rawIndex < 0 || rawIndex >= newWps.length || !point) return;
+        const current = newWps[rawIndex];
+        if (Array.isArray(current) && current.length >= 2) {
+          current[0] = point.x;
+          current[1] = point.y;
+        } else if (current && typeof current === 'object') {
+          current.x = point.x;
+          current.y = point.y;
+        } else {
+          newWps[rawIndex] = { x: point.x, y: point.y };
+        }
+      };
+
+      if (isHoriz || isVert) {
+        const newX = snapped.x;
+        const newY = snapped.y;
+        for (let pointIndex = 1; pointIndex < nextPts.length - 1; pointIndex += 1) {
+          if (pointIndex !== i && pointIndex !== i + 1) continue;
+          const rawIndex = rawIndexForPoint(pointIndex);
+          if (rawIndex < 0) continue;
+          writeRawPoint(
+            rawIndex,
+            isHoriz
+              ? { x: nextPts[pointIndex].x, y: newY }
+              : { x: newX, y: nextPts[pointIndex].y }
+          );
+        }
+        if (i === 0) {
+          const nextStart = isHoriz ? { x: pA.x, y: newY } : { x: newX, y: pA.y };
+          if (fromAttached) newWps.unshift(nextStart);
+          else nextFrom = nextStart;
+        }
+        if (i + 1 === nextPts.length - 1) {
+          const nextEnd = isHoriz ? { x: pB.x, y: newY } : { x: newX, y: pB.y };
+          if (toAttached) newWps.push(nextEnd);
+          else nextTo = nextEnd;
+        }
+      } else {
+        const startCoords = drag.startCoords || { x: pA.x, y: pA.y };
+        const dx = snapped.x - startCoords.x;
+        const dy = snapped.y - startCoords.y;
+        if (dx === 0 && dy === 0) return;
+        for (let pointIndex = 1; pointIndex < nextPts.length - 1; pointIndex += 1) {
+          if (pointIndex !== i && pointIndex !== i + 1) continue;
+          const rawIndex = rawIndexForPoint(pointIndex);
+          if (rawIndex < 0) continue;
+          writeRawPoint(rawIndex, {
+            x: nextPts[pointIndex].x + dx,
+            y: nextPts[pointIndex].y + dy
+          });
+        }
+        // A free endpoint moves with the segment. An attached nozzle stays
+        // attached; if both ends are attached there is no safe rigid move.
+        if (i === 0 && !fromAttached) nextFrom = { x: pA.x + dx, y: pA.y + dy };
+        if (i + 1 === nextPts.length - 1 && !toAttached) nextTo = { x: pB.x + dx, y: pB.y + dy };
+      }
+      line.from = nextFrom;
+      line.to = nextTo;
+      line.waypoints = newWps;
+      if (routeSignature() === beforeRouteSignature) return;
+      drag.changed = true;
+      this._renderDocumentSheet();
+    }
+  }
+
+  _cancelDocHandleDrag() {
+    const drag = this._docHandleDrag;
+    if (!drag) return false;
+    this._docHandleDrag = null;
+    this._altDragBypass = false;
+    if (drag.snapshot && this.pidDocument) {
+      this.pidDocument = drag.snapshot;
+      this._documentMode = true;
+      try {
+        if (typeof this._rebuildDocSheetShims === 'function') this._rebuildDocSheetShims();
+      } catch (_err) {}
+      try {
+        this._renderDocumentSheet();
+      } catch (_err) {}
+    }
+    return true;
+  }
+
+  _finishDocHandleDrag() {
+    const drag = this._docHandleDrag;
+    this._docHandleDrag = null;
+    if (!drag || !drag.changed) return;
+    if (drag.snapshot && Array.isArray(this._docUndoStack)) {
+      this._docUndoStack.push(drag.snapshot);
+      if (this._docUndoStack.length > 100) this._docUndoStack.shift();
+      this._docRedoStack = [];
+    } else if (drag.snapshot === null) {
+      // No snapshot helper available; edits already live in document
+    }
+    const sheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+    if (drag.kind === 'resize-symbol' && sheet && typeof this._straightenLinesTouching === 'function') {
+      try {
+        this._straightenLinesTouching(sheet, new Set([drag.itemId]));
+      } catch (_err) {}
+    }
+    this._renderDocumentSheet();
+    if (drag.kind === 'resize-symbol') {
+      const refreshed = this._findDocItemById(drag.itemId);
+      if (refreshed) this._renderInspectorDrawer(refreshed.item);
+    } else if (drag.kind === 'resize-area') {
+      const refreshed = this._findDocItemById(drag.itemId);
+      if (refreshed) this._renderAreaBoxInspector(refreshed.item);
+    } else if (drag.collection === 'lines' || drag.collection === 'signalLines') {
+      const refreshed = this._findDocLineOrSignal(drag.lineId, drag.collection);
+      if (refreshed && refreshed.line) {
+        this._renderPipelineInspectorDrawer(refreshed.line, this._describeLineDetails(refreshed.line));
+      }
+    }
+  }
+
+  _removeDocWaypointFromTarget(target) {
+    const handle = this._docHandleFromTarget(target);
+    if (!handle || handle.kind !== 'line-waypoint') return false;
+    const found = this._findDocLineOrSignal(handle.itemId, handle.collection);
+    if (!found || !found.line || !Array.isArray(found.line.waypoints)) return false;
+    if (handle.wpIndex < 0 || handle.wpIndex >= found.line.waypoints.length) return false;
+    this._pushDocUndo();
+    found.line.waypoints.splice(handle.wpIndex, 1);
+    this._renderDocumentSheet();
+    if (found.collection === 'lines') {
+      this._renderPipelineInspectorDrawer(found.line, this._describeLineDetails(found.line));
+    }
+    this._setStatusText('Removed waypoint bend.');
+    return true;
   }
 
   _renderAnnotationTextInspector(textEl) {
@@ -12822,7 +14362,6 @@ class PIDStudioUI {
               if (docTarget.tag !== undefined) docTarget.tag = updatedProps.tag;
             } else {
               docTarget.tag = updatedProps.tag;
-              if (docTarget.lineNumber !== undefined) docTarget.lineNumber = updatedProps.tag;
             }
           }
           if (updatedProps.description !== undefined) {
@@ -12832,12 +14371,22 @@ class PIDStudioUI {
             }
             if (docTarget.desc !== undefined) docTarget.desc = updatedProps.description;
           }
-          if (updatedProps.size !== undefined && updatedProps.size !== '') {
-            docTarget.size = updatedProps.size;
-            if (docTarget.sizeIn !== undefined || docCat === 'valves' || docCat === 'lines') {
-              const parsedSize = parseFloat(updatedProps.size);
-              if (Number.isFinite(parsedSize) && /^\s*[\d.]+\s*$/.test(updatedProps.size)) {
-                docTarget.sizeIn = parsedSize;
+          if (updatedProps.size !== undefined) {
+            const cleanSize = String(updatedProps.size).trim();
+            if (cleanSize === '') {
+              delete docTarget.size;
+              if (
+                Object.prototype.hasOwnProperty.call(docTarget, 'sizeIn') ||
+                docCat === 'valves' ||
+                docCat === 'lines'
+              ) {
+                docTarget.sizeIn = null;
+              }
+            } else {
+              docTarget.size = cleanSize;
+              if (/^\s*\d+(?:\.\d+)?\s*$/.test(cleanSize)) {
+                const parsedSize = Number(cleanSize);
+                if (Number.isFinite(parsedSize)) docTarget.sizeIn = parsedSize;
               }
             }
           }
@@ -14394,7 +15943,10 @@ class PIDStudioUI {
   _renderStatus(sheets, sheetIndex = this.activeSheetIndex || 0) {
     const status = this.elements && this.elements.status;
     if (!status) return;
-    if (typeof status.removeAttribute === 'function') status.removeAttribute('role');
+    if (typeof status.setAttribute === 'function') {
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+    }
     if (status.classList) status.classList.remove('pid-error-alert');
     if (!Array.isArray(sheets) || sheets.length === 0) {
       status.textContent = 'No sheet generated yet.';
@@ -15110,7 +16662,7 @@ class PIDStudioUI {
     return family + '-' + (max + 1);
   }
 
-  _resolveDocNozzlePoint(item, nozzleId) {
+  _resolveDocNozzlePoint(item, nozzleId, fallbackToCentre = true) {
     if (!item) return null;
     const model = this._pidModel();
     if (model && typeof model.getSymbolNozzles === 'function') {
@@ -15124,41 +16676,87 @@ class PIDStudioUI {
           }
         }
       } catch (_err) {
-        // Fall through to the item centre below.
+        // Fall through to the optional item centre fallback below.
       }
     }
-    if (Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y))) {
+    if (
+      fallbackToCentre &&
+      Number.isFinite(Number(item.x)) &&
+      Number.isFinite(Number(item.y))
+    ) {
       return { x: Number(item.x), y: Number(item.y) };
     }
     return null;
   }
 
-  _resolveDocEndpointPoint(endpoint) {
+  _resolveDocEndpointPoint(endpoint, sheet, fallbackToCentre = false) {
     if (!endpoint || typeof endpoint !== 'object') return null;
+    const targetSheet = sheet || (typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null);
     if (endpoint.itemId !== null && endpoint.itemId !== undefined) {
-      const found = this._findDocItemById(endpoint.itemId);
-      if (!found) return null;
-      return this._resolveDocNozzlePoint(found.item, endpoint.nozzleId);
+      let found = null;
+      // Match the renderer: prefer the active sheet before a document-wide lookup.
+      if (targetSheet) {
+        for (const collection of ['equipment', 'valves', 'instruments', 'offPageConnectors']) {
+          const list = Array.isArray(targetSheet[collection]) ? targetSheet[collection] : [];
+          const match = list.find((entry) => entry && entry.id === endpoint.itemId);
+          if (match) {
+            found = { item: match, collection, sheet: targetSheet };
+            break;
+          }
+        }
+      }
+      if (!found && typeof this._findDocItemById === 'function') {
+        found = this._findDocItemById(endpoint.itemId);
+      }
+      if (found && found.item) {
+        const point = this._resolveDocNozzlePoint(found.item, endpoint.nozzleId, fallbackToCentre);
+        if (point) return point;
+      }
+      // An unresolved itemId may still carry a finite coordinate fallback.
     }
-    if (Number.isFinite(Number(endpoint.x)) && Number.isFinite(Number(endpoint.y))) {
-      return { x: Number(endpoint.x), y: Number(endpoint.y) };
+    if (
+      typeof endpoint.x === 'number' &&
+      Number.isFinite(endpoint.x) &&
+      typeof endpoint.y === 'number' &&
+      Number.isFinite(endpoint.y)
+    ) {
+      return { x: endpoint.x, y: endpoint.y };
     }
     return null;
   }
 
   _docLinePoints(sheet, line) {
     if (!line) return [];
-    const start = this._resolveDocEndpointPoint(line.from);
-    const end = this._resolveDocEndpointPoint(line.to);
+    const isSignalLine = Boolean(sheet && Array.isArray(sheet.signalLines) && sheet.signalLines.includes(line));
+    const start = this._resolveDocEndpointPoint(line.from, sheet, isSignalLine);
+    const end = this._resolveDocEndpointPoint(line.to, sheet, isSignalLine);
     if (!start || !end) return [];
     const pts = [start];
     for (const wp of Array.isArray(line.waypoints) ? line.waypoints : []) {
-      if (wp && Number.isFinite(Number(wp.x)) && Number.isFinite(Number(wp.y))) {
-        pts.push({ x: Number(wp.x), y: Number(wp.y) });
+      if (wp && typeof wp.x === 'number' && Number.isFinite(wp.x) && typeof wp.y === 'number' && Number.isFinite(wp.y)) {
+        pts.push({ x: wp.x, y: wp.y });
       }
     }
     pts.push(end);
     return pts;
+  }
+
+  _docValidWaypointIndices(line) {
+    const indices = [];
+    const waypoints = line && Array.isArray(line.waypoints) ? line.waypoints : [];
+    for (let index = 0; index < waypoints.length; index += 1) {
+      const waypoint = waypoints[index];
+      if (
+        waypoint &&
+        typeof waypoint.x === 'number' &&
+        Number.isFinite(waypoint.x) &&
+        typeof waypoint.y === 'number' &&
+        Number.isFinite(waypoint.y)
+      ) {
+        indices.push(index);
+      }
+    }
+    return indices;
   }
 
   _docNozzleDirection(item, pt) {
@@ -15252,9 +16850,43 @@ class PIDStudioUI {
   }
 
   _cancelDocPipe() {
+    this._docPipeCancelSeq = (this._docPipeCancelSeq || 0) + 1;
+    this._altDragBypass = false;
     this._docPipe = null;
     this._docPipeCursor = null;
+    this._docPipeRouting = false;
     this._clearDocOverlay();
+  }
+
+  _hasActiveDocRoute() {
+    return Boolean(this._docPipe || this._docPipeRouting || this._docSignalStartId);
+  }
+
+  _commitDocPipeTee(pipe, pushUndo = false) {
+    const pending = pipe && pipe.pendingTee;
+    let line = null;
+    let point = null;
+    let exists = false;
+    if (pending) {
+      if (!pending.lineId || !pending.point) return false;
+      const found = typeof this._findDocLine === 'function' ? this._findDocLine(pending.lineId) : null;
+      line = found && (found.line || found.item);
+      if (!line) return false;
+      point = { x: Number(pending.point.x), y: Number(pending.point.y) };
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      const teePoints = Array.isArray(line.teePoints) ? line.teePoints : [];
+      exists = teePoints.some(
+        (existing) => existing && Number(existing.x) === point.x && Number(existing.y) === point.y
+      );
+    }
+    // The snapshot must precede both the tee mutation and the new line.
+    // Validate first so a cancelled or invalid branch leaves no undo entry.
+    if (pushUndo) this._pushDocUndo();
+    if (line && point) {
+      if (!Array.isArray(line.teePoints)) line.teePoints = [];
+      if (!exists) line.teePoints.push(point);
+    }
+    return true;
   }
 
   _docPipeLastPoint(pipe) {
@@ -15315,8 +16947,12 @@ class PIDStudioUI {
 
   _finishDocPipeIfStarted() {
     const pipe = this._docPipe;
-    if (!pipe || this._docPipeRouting) {
-      if (!pipe) this._cancelDocPipe();
+    if (this._docPipeRouting) {
+      this._cancelDocPipe();
+      return null;
+    }
+    if (!pipe) {
+      this._cancelDocPipe();
       return null;
     }
     const wps = Array.isArray(pipe.waypoints) ? pipe.waypoints : [];
@@ -15400,13 +17036,14 @@ class PIDStudioUI {
     }
   }
 
-  _updateDocPipeOverlay(rawX, rawY) {
+  _updateDocPipeOverlay(rawX, rawY, options) {
     if (this.mode !== 'pipe') return;
     if (!this._shouldRouteToDocument() || !this.svgNode) return;
     const g = this._ensureDocOverlay();
     if (!g) return;
     this._clearDocOverlayChildren(g);
-    this._drawDocNozzleHighlights(g, rawX, rawY);
+    const snapOptions = options || { disableSnap: Boolean(this._altDragBypass) };
+    if (!snapOptions.disableSnap) this._drawDocNozzleHighlights(g, rawX, rawY);
     if (!this._docPipe) return;
     const start = this._docPipe.start;
     if (!start || !Number.isFinite(Number(start.x)) || !Number.isFinite(Number(start.y))) return;
@@ -15415,7 +17052,7 @@ class PIDStudioUI {
     const last = pts[pts.length - 1];
     const hasRawCursor = Number.isFinite(Number(rawX)) && Number.isFinite(Number(rawY));
     const cursor = hasRawCursor
-      ? this._orthogonalPipePoint(last, { x: Number(rawX), y: Number(rawY) })
+      ? this._orthogonalPipePoint(last, { x: Number(rawX), y: Number(rawY) }, undefined, snapOptions)
       : { x: Number(last.x), y: Number(last.y) };
     this._docPipeCursor = { x: cursor.x, y: cursor.y };
     if (last.x !== cursor.x || last.y !== cursor.y) {
@@ -15559,6 +17196,16 @@ class PIDStudioUI {
 
   _straightenDocLine(sheet, line) {
     if (!line || typeof line !== 'object') return false;
+    if (line.waypoints !== undefined && line.waypoints !== null && !Array.isArray(line.waypoints)) return false;
+    if (
+      Array.isArray(line.waypoints) &&
+      typeof this._docValidWaypointIndices === 'function' &&
+      line.waypoints.length !== this._docValidWaypointIndices(line).length
+    ) {
+      // Filtered render points must never cause invalid imported waypoints to
+      // disappear during an automatic straighten operation.
+      return false;
+    }
     if (typeof this._docLinePoints !== 'function') return false;
     let pts = null;
     try {
@@ -15609,7 +17256,7 @@ class PIDStudioUI {
   }
 
   _straightenLinesTouching(sheet, itemIdsSet) {
-    if (!sheet || !Array.isArray(sheet.lines)) return 0;
+    if (!sheet) return 0;
     if (typeof this._straightenDocLine !== 'function') return 0;
     const idSet = new Set();
     const addId = (id) => {
@@ -15630,17 +17277,20 @@ class PIDStudioUI {
     } catch (_err) {}
     if (idSet.size === 0) return 0;
     let changedCount = 0;
-    for (const line of sheet.lines) {
-      if (!line) continue;
-      const fromId = line.from && line.from.itemId;
-      const toId = line.to && line.to.itemId;
-      const touches =
-        (fromId !== null && fromId !== undefined && fromId !== '' && (idSet.has(fromId) || idSet.has(String(fromId)))) ||
-        (toId !== null && toId !== undefined && toId !== '' && (idSet.has(toId) || idSet.has(String(toId))));
-      if (!touches) continue;
-      try {
-        if (this._straightenDocLine(sheet, line)) changedCount += 1;
-      } catch (_err) {}
+    for (const collection of ['lines', 'signalLines']) {
+      const lines = Array.isArray(sheet[collection]) ? sheet[collection] : [];
+      for (const line of lines) {
+        if (!line) continue;
+        const fromId = line.from && line.from.itemId;
+        const toId = line.to && line.to.itemId;
+        const touches =
+          (fromId !== null && fromId !== undefined && fromId !== '' && (idSet.has(fromId) || idSet.has(String(fromId)))) ||
+          (toId !== null && toId !== undefined && toId !== '' && (idSet.has(toId) || idSet.has(String(toId))));
+        if (!touches) continue;
+        try {
+          if (this._straightenDocLine(sheet, line)) changedCount += 1;
+        } catch (_err) {}
+      }
     }
     return changedCount;
   }
@@ -15851,7 +17501,11 @@ class PIDStudioUI {
     } else {
       wps = this._stripRouteWaypoints(wps.concat([toPt]), fromPt, toPt);
     }
-    this._pushDocUndo();
+    if (!this._commitDocPipeTee(pipe, true)) {
+      this._cancelDocPipe();
+      this._setStatusText('Branch line is no longer available — pipe cancelled.');
+      return null;
+    }
     const line = this._createDocLineEntry({
       from: this._docLineStartEndpoint(pipe),
       to: { itemId: nozzleHit.item.id, nozzleId: nozzleHit.nozzleId },
@@ -15866,13 +17520,15 @@ class PIDStudioUI {
     return line;
   }
 
-  _finishDocPipeToPoint(pt) {
+  _finishDocPipeToPoint(pt, options) {
     const pipe = this._docPipe;
     const sheet = this._activeDocSheet();
     if (!pipe || !sheet || !pt) return null;
+    const disableSnap = Boolean((options && options.disableSnap) || this._altDragBypass);
     if (
       pipe &&
       !pipe.teeOfLineId &&
+      !disableSnap &&
       Number.isFinite(Number(pt.x)) &&
       Number.isFinite(Number(pt.y))
     ) {
@@ -15980,7 +17636,11 @@ class PIDStudioUI {
     } else {
       wps = this._stripRouteWaypoints(wps.concat([toPt]), fromPt, toPt);
     }
-    this._pushDocUndo();
+    if (!this._commitDocPipeTee(pipe, true)) {
+      this._cancelDocPipe();
+      this._setStatusText('Branch line is no longer available — pipe cancelled.');
+      return null;
+    }
     const line = this._createDocLineEntry({
       from: this._docLineStartEndpoint(pipe),
       to: { x: toPt.x, y: toPt.y },
@@ -16022,16 +17682,25 @@ class PIDStudioUI {
     const fromEndpoint = this._docLineStartEndpoint(pipe);
     const toEndpoint = { itemId: endHit.item.id, nozzleId: endHit.nozzleId };
     const teeOfLineId = pipe.teeOfLineId || null;
-    this._docPipe = null;
-    this._docPipeCursor = null;
-    this._clearDocOverlay();
+    const routeSeq = this._docPipeCancelSeq || 0;
     this._docPipeRouting = true;
     try {
       const routed = await this._autorouteDocWaypoints(fromInfo, toInfo, [
         pipe.start.itemId,
         endHit.item.id
       ]);
-      this._pushDocUndo();
+      if (routeSeq !== (this._docPipeCancelSeq || 0) || !this._docPipe) return null;
+      const activeSheet = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
+      if (activeSheet !== sheet) {
+        this._cancelDocPipe();
+        this._setStatusText('Routing cancelled — sheet changed.');
+        return null;
+      }
+      if (!this._commitDocPipeTee(pipe, true)) {
+        this._cancelDocPipe();
+        this._setStatusText('Branch line is no longer available — pipe cancelled.');
+        return null;
+      }
       const line = this._createDocLineEntry({
         from: fromEndpoint,
         to: toEndpoint,
@@ -16040,28 +17709,47 @@ class PIDStudioUI {
       });
       if (!Array.isArray(sheet.lines)) sheet.lines = [];
       sheet.lines.push(line);
+      this._docPipe = null;
+      this._docPipeCursor = null;
+      this._clearDocOverlay();
       this._renderDocumentSheet();
       this._setStatusText(
         'Pipe ' + line.lineNumber + ' created.' + (routed.usedFallback ? ' (local route fallback)' : '')
       );
       return line;
+    } catch (_err) {
+      if (routeSeq === (this._docPipeCancelSeq || 0)) {
+        this._setStatusText('Routing failed — adjust the route and try again, or Esc to cancel.');
+      }
+      return null;
     } finally {
-      this._docPipeRouting = false;
+      if (routeSeq === (this._docPipeCancelSeq || 0)) {
+        this._docPipeRouting = false;
+        this._altDragBypass = false;
+      }
     }
   }
 
-  _handleDocPipeClick(target, docX, docY) {
+  _handleDocPipeClick(target, docX, docY, event) {
+    if (event && typeof event.altKey !== 'undefined') {
+      this._altDragBypass = Boolean(event.altKey);
+    }
     if (this._docPipeRouting) {
       this._setStatusText('Routing pipe…');
       return null;
     }
     const sheet = this._activeDocSheet();
     if (!sheet) return null;
-    const snapped = this._snapDocCoords(Number(docX), Number(docY));
-    const nozzleHit = this._findNearestDocNozzle(Number(docX), Number(docY), 12, sheet);
-    const segHit = this._findNearestDocLineSegment(Number(docX), Number(docY), 6, sheet);
+    const snapOptions = { disableSnap: Boolean(this._altDragBypass) };
+    const snapped = this._snapDocCoords(Number(docX), Number(docY), snapOptions);
+    const nozzleHit = this._altDragBypass
+      ? null
+      : this._findNearestDocNozzle(Number(docX), Number(docY), 12, sheet);
+    const segHit = this._altDragBypass
+      ? null
+      : this._findNearestDocLineSegment(Number(docX), Number(docY), 6, sheet);
     const resolveSymbolHit = () =>
-      typeof this._resolveDocPipeSymbolNozzleHit === 'function'
+      !this._altDragBypass && typeof this._resolveDocPipeSymbolNozzleHit === 'function'
         ? this._resolveDocPipeSymbolNozzleHit(target, Number(docX), Number(docY))
         : null;
     const startFromNozzle = (hit) => {
@@ -16089,13 +17777,15 @@ class PIDStudioUI {
     if (!this._docPipe) {
       if (nozzleHit) return startFromNozzle(nozzleHit);
       if (segHit) {
-        this._pushDocUndo();
-        if (!Array.isArray(segHit.line.teePoints)) segHit.line.teePoints = [];
-        segHit.line.teePoints.push({ x: segHit.point.x, y: segHit.point.y });
+        const teeLineId = this._ensureDocLineId(segHit.line);
         this._docPipe = {
           start: { x: segHit.point.x, y: segHit.point.y },
           waypoints: [],
-          teeOfLineId: segHit.line.id
+          teeOfLineId: teeLineId,
+          pendingTee: {
+            lineId: teeLineId,
+            point: { x: segHit.point.x, y: segHit.point.y }
+          }
         };
         this._setStatusText(
           'Branch from ' +
@@ -16124,9 +17814,6 @@ class PIDStudioUI {
       return this._finishDocPipeToNozzle(nozzleHit);
     }
     if (segHit) {
-      this._pushDocUndo();
-      if (!Array.isArray(segHit.line.teePoints)) segHit.line.teePoints = [];
-      segHit.line.teePoints.push({ x: segHit.point.x, y: segHit.point.y });
       this._finishDocPipeToPoint(segHit.point);
       return null;
     }
@@ -16140,7 +17827,7 @@ class PIDStudioUI {
     const lastPt =
       typeof this._docPipeLastPoint === 'function' ? this._docPipeLastPoint(this._docPipe) : null;
     const locked = lastPt
-      ? this._orthogonalPipePoint(lastPt, { x: Number(docX), y: Number(docY) })
+      ? this._orthogonalPipePoint(lastPt, { x: Number(docX), y: Number(docY) }, undefined, snapOptions)
       : snapped;
     if (!lastPt || !this._eqDocPoint(locked, lastPt)) {
       this._docPipe.waypoints.push({ x: locked.x, y: locked.y });
@@ -16159,6 +17846,13 @@ class PIDStudioUI {
     const seg = this._findNearestDocLineSegment(Number(dropX), Number(dropY), 12, sheet, valve.id);
     if (!seg) return false;
     const line = seg.line;
+    if (
+      Array.isArray(line.waypoints) &&
+      typeof this._docValidWaypointIndices === 'function' &&
+      line.waypoints.length !== this._docValidWaypointIndices(line).length
+    ) {
+      return false;
+    }
     const points = this._docLinePoints(sheet, line);
     if (points.length < 2) return false;
     const i = seg.segIndex;
@@ -16728,6 +18422,9 @@ class PIDStudioUI {
     let lineNext = maxSuffix('line', ['lines']) + 1001;
     let signalNext = maxSuffix('signal', ['signalLines']) + 1001;
     let loopNext = maxSuffix('loop', ['controlLoops']) + 1001;
+    let annotationNext = maxSuffix('annotation', ['annotations']) + 1001;
+    let areaNext = maxSuffix('area', ['areaBoxes']) + 1001;
+    let redlineNext = maxSuffix('redline', ['redlines']) + 1001;
     const idMap = new Map();
     const remapIds = (list, makeId) => {
       for (const entry of Array.isArray(list) ? list : []) {
@@ -16743,7 +18440,10 @@ class PIDStudioUI {
     remapIds(clone.lines, () => 'line-' + lineNext++);
     remapIds(clone.signalLines, () => 'signal-' + signalNext++);
     remapIds(clone.controlLoops, () => 'loop-' + loopNext++);
-    for (const coll of ['equipment', 'valves', 'instruments', 'offPageConnectors', 'lines', 'signalLines', 'controlLoops']) {
+    remapIds(clone.annotations, () => 'annotation-' + annotationNext++);
+    remapIds(clone.areaBoxes, () => 'area-' + areaNext++);
+    remapIds(clone.redlines, () => 'redline-' + redlineNext++);
+    for (const coll of ['equipment', 'valves', 'instruments', 'offPageConnectors', 'lines', 'signalLines', 'controlLoops', 'annotations', 'areaBoxes', 'redlines']) {
       for (const entry of Array.isArray(clone[coll]) ? clone[coll] : []) {
         if (entry && idMap.has(entry.id)) entry.id = idMap.get(entry.id);
       }
@@ -17011,11 +18711,11 @@ class PIDStudioUI {
     if (this._docSelection && typeof this._docSelection.forEach === 'function') {
       const stale = [];
       this._docSelection.forEach((id) => {
-        if (!this._findDocItemById(id)) stale.push(id);
+        if (!this._findDocSelectionTarget(id)) stale.push(id);
       });
       for (const id of stale) this._docSelection.delete(id);
     }
-    if (this._selectedDocItemId && !this._findDocItemById(this._selectedDocItemId)) {
+    if (this._selectedDocItemId && !this._findDocSelectionTarget(this._selectedDocItemId)) {
       this._selectedDocItemId = null;
     }
   }
@@ -17024,10 +18724,10 @@ class PIDStudioUI {
     const ids = [];
     if (this._docSelection && typeof this._docSelection.forEach === 'function') {
       this._docSelection.forEach((id) => {
-        if (this._findDocItemById(id)) ids.push(id);
+        if (this._findDocSelectionTarget(id)) ids.push(id);
       });
     }
-    if (ids.length === 0 && this._selectedDocItemId && this._findDocItemById(this._selectedDocItemId)) {
+    if (ids.length === 0 && this._selectedDocItemId && this._findDocSelectionTarget(this._selectedDocItemId)) {
       ids.push(this._selectedDocItemId);
     }
     return ids;
@@ -17380,6 +19080,10 @@ class PIDStudioUI {
       routed = false;
     }
     if (!routed) return false;
+    if (this._hasActiveDocRoute()) {
+      this._setStatusText('Finish or cancel the active route first (Esc).');
+      return false;
+    }
     if (this._selectedDocLineId) {
       let found = null;
       try {
@@ -17468,9 +19172,13 @@ class PIDStudioUI {
 
   _deleteSelectedDocItems() {
     if (!this._shouldRouteToDocument()) return false;
+    if (this._hasActiveDocRoute()) {
+      this._setStatusText('Finish or cancel the active route first (Esc).');
+      return false;
+    }
     const ids = this._getDocSelectionIds();
     if (ids.length === 0) return false;
-    const founds = ids.map((id) => this._findDocItemById(id)).filter(Boolean);
+    const founds = ids.map((id) => this._findDocSelectionTarget(id)).filter(Boolean);
     if (founds.length === 0) return false;
     this._pushDocUndo();
     for (const found of founds) {
@@ -17505,7 +19213,7 @@ class PIDStudioUI {
     }
     const clones = [];
     for (const id of ids) {
-      const found = this._findDocItemById(id);
+      const found = this._findDocSelectionTarget(id);
       if (found && found.sheet === sheet) {
         clones.push({ collection: found.collection, item: JSON.parse(JSON.stringify(found.item)) });
       }
@@ -17532,9 +19240,117 @@ class PIDStudioUI {
     const off = 10 * this._docPasteCount;
     this._pushDocUndo();
     const pastedIds = [];
+    const pastedLineIds = new Map();
     for (const entry of this._docClipboard) {
       const src = entry.item;
       const coll = entry.collection;
+      if (coll === 'lines') {
+        const offsetLinePoint = (point, preserveAttachment = false) => {
+          if (Array.isArray(point) && point.length >= 2) {
+            return [Number(point[0]) + off, Number(point[1]) + off];
+          }
+          if (!point || typeof point !== 'object') return point;
+          const cloned = Object.assign({}, point);
+          const attached = preserveAttachment && cloned.itemId !== null && cloned.itemId !== undefined;
+          if (
+            !attached &&
+            Number.isFinite(Number(cloned.x)) &&
+            Number.isFinite(Number(cloned.y))
+          ) {
+            cloned.x = Number(cloned.x) + off;
+            cloned.y = Number(cloned.y) + off;
+          }
+          return cloned;
+        };
+        const created = JSON.parse(JSON.stringify(src));
+        created.id = this._freshDocId('line');
+        created.lineNumber = this._nextDocLineNumber(sheet);
+        created.from = offsetLinePoint(src.from, true);
+        created.to = offsetLinePoint(src.to, true);
+        created.waypoints = Array.isArray(src.waypoints)
+          ? src.waypoints.map((point) => offsetLinePoint(point))
+          : src.waypoints;
+        created.teePoints = Array.isArray(src.teePoints)
+          ? src.teePoints.map((point) => offsetLinePoint(point))
+          : src.teePoints;
+        if (src.id !== null && src.id !== undefined) pastedLineIds.set(src.id, created.id);
+        if (!Array.isArray(sheet.lines)) sheet.lines = [];
+        sheet.lines.push(created);
+        pastedIds.push(created.id);
+        continue;
+      }
+      if (coll === 'signalLines') {
+        const offsetPoint = (point, preserveAttachment = false) => {
+          if (Array.isArray(point) && point.length >= 2) {
+            return [Number(point[0]) + off, Number(point[1]) + off];
+          }
+          if (!point || typeof point !== 'object') return point;
+          const cloned = Object.assign({}, point);
+          const attached = preserveAttachment && cloned.itemId !== null && cloned.itemId !== undefined;
+          if (
+            !attached &&
+            Number.isFinite(Number(cloned.x)) &&
+            Number.isFinite(Number(cloned.y))
+          ) {
+            cloned.x = Number(cloned.x) + off;
+            cloned.y = Number(cloned.y) + off;
+          }
+          return cloned;
+        };
+        const created = Object.assign({}, src, {
+          id: this._freshDocId('signal'),
+          from: offsetPoint(src.from, true),
+          to: offsetPoint(src.to, true),
+          waypoints: Array.isArray(src.waypoints) ? src.waypoints.map((point) => offsetPoint(point)) : src.waypoints,
+          teePoints: Array.isArray(src.teePoints) ? src.teePoints.map((point) => offsetPoint(point)) : src.teePoints
+        });
+        if (!Array.isArray(sheet.signalLines)) sheet.signalLines = [];
+        sheet.signalLines.push(created);
+        pastedIds.push(created.id);
+        continue;
+      }
+      if (coll === 'redlines' || coll === 'annotations' || coll === 'areaBoxes') {
+        let created = null;
+        if (coll === 'redlines') {
+          const geometry = this._docRedlineGeometry(src);
+          if (!geometry || geometry.entries.length === 0) continue;
+          created = Object.assign({}, src, { id: this._freshDocId('redline') });
+          delete created.x;
+          delete created.y;
+          this._docTranslateItem({ item: created, collection: 'redlines' }, off, off);
+        } else {
+          const nx = this._snapDocCoords((Number(src.x) || 0) + off, (Number(src.y) || 0) + off);
+          const model = this._pidModel();
+          try {
+            if (coll === 'annotations' && model && typeof model.createAnnotation === 'function') {
+              const annotation = model.createAnnotation({
+                text: src.text || '',
+                x: nx.x,
+                y: nx.y,
+                rotation: src.rotation || 0,
+                scale: src.scale
+              });
+              created = Object.assign({}, src, annotation, { id: this._freshDocId('annotation') });
+            } else if (coll === 'areaBoxes' && model && typeof model.createAreaBox === 'function') {
+              const area = model.createAreaBox({
+                label: src.label || '',
+                x: nx.x,
+                y: nx.y,
+                widthMm: src.widthMm !== undefined ? src.widthMm : src.width,
+                heightMm: src.heightMm !== undefined ? src.heightMm : src.height
+              });
+              created = Object.assign({}, src, area, { id: this._freshDocId('area') });
+            }
+          } catch (_err) {
+            created = null;
+          }
+        }
+        if (!created) continue;
+        if (!Array.isArray(sheet[coll])) sheet[coll] = [];
+        sheet[coll].push(created);
+        pastedIds.push(created.id);
+        continue;
+      }
       const nx = this._snapDocCoords((Number(src.x) || 0) + off, (Number(src.y) || 0) + off);
       const rawTag = String(src.tag || '').trim();
       const dash = rawTag.indexOf('-');
@@ -17610,6 +19426,18 @@ class PIDStudioUI {
       sheet[coll].push(created);
       pastedIds.push(created.id);
     }
+    for (const entry of this._docClipboard) {
+      if (!entry || entry.collection !== 'lines' || !entry.item) continue;
+      const createdId = pastedLineIds.get(entry.item.id);
+      if (!createdId) continue;
+      const created = sheet.lines.find((line) => line && String(line.id) === String(createdId));
+      if (!created) continue;
+      if (entry.item.teeOfLineId && pastedLineIds.has(entry.item.teeOfLineId)) {
+        created.teeOfLineId = pastedLineIds.get(entry.item.teeOfLineId);
+      } else {
+        delete created.teeOfLineId;
+      }
+    }
     if (pastedIds.length === 0) {
       this._setStatusText('Nothing to paste.');
       return false;
@@ -17617,13 +19445,27 @@ class PIDStudioUI {
     if (!this._docSelection || typeof this._docSelection.clear !== 'function') this._docSelection = new Set();
     this._docSelection.clear();
     for (const pid of pastedIds) this._docSelection.add(pid);
-    this._selectedDocItemId = pastedIds[pastedIds.length - 1];
-    this._renderDocumentSheet();
-    const lastFound = this._findDocItemById(this._selectedDocItemId);
-    if (lastFound) {
-      const row = this._findScheduleRowByIdOrTag(lastFound.item.id, lastFound.item.tag);
-      this.selectedItem = row || lastFound.item;
+    const lastPastedId = pastedIds[pastedIds.length - 1];
+    const lastFound = this._findDocSelectionTarget(lastPastedId);
+    if (lastFound && lastFound.collection === 'lines') {
+      this._selectedDocLineId = lastFound.item.id || lastFound.item.lineNumber;
+      this._selectedDocItemId = null;
+      this.selectedItem = lastFound.item;
+    } else if (lastFound && lastFound.collection === 'signalLines') {
+      this._selectedDocLineId = null;
+      this._selectedDocItemId = lastFound.item.id;
+      this.selectedItem = lastFound.item;
+    } else {
+      this._selectedDocLineId = null;
+      this._selectedDocItemId = lastPastedId;
+      if (lastFound) {
+        const row = this._findScheduleRowByIdOrTag(lastFound.item.id, lastFound.item.tag);
+        this.selectedItem = row || lastFound.item;
+      } else {
+        this.selectedItem = null;
+      }
     }
+    this._renderDocumentSheet();
     this._setStatusText('Pasted ' + pastedIds.length + ' item(s).');
     return true;
   }
@@ -17644,9 +19486,17 @@ class PIDStudioUI {
       this._setStatusText('Select at least 2 items to align.');
       return false;
     }
-    const items = ids.map((id) => this._findDocItemById(id).item);
-    const xs = items.map((item) => Number(item.x) || 0);
-    const ys = items.map((item) => Number(item.y) || 0);
+    const targets = ids
+      .map((id) => this._findDocItemById(id))
+      .filter((found) => found && found.sheet === sheet)
+      .map((found) => ({ found, anchor: this._docItemAnchor(found) }))
+      .filter((target) => target.anchor);
+    if (targets.length < 2) {
+      this._setStatusText('Select at least 2 items with valid positions to align.');
+      return false;
+    }
+    const xs = targets.map((target) => target.anchor.x);
+    const ys = targets.map((target) => target.anchor.y);
     let tx = null;
     let ty = null;
     if (mode === 'left') tx = Math.min.apply(null, xs);
@@ -17659,19 +19509,29 @@ class PIDStudioUI {
       this._setStatusText('Unknown align mode: ' + mode + '.');
       return false;
     }
-    this._pushDocUndo();
-    for (const item of items) {
-      if (tx !== null) item.x = this._snapDocCoords(tx, Number(item.y) || 0).x;
-      if (ty !== null) item.y = this._snapDocCoords(Number(item.x) || 0, ty).y;
+
+    let undoPushed = false;
+    const movedIds = [];
+    for (const target of targets) {
+      let dx = 0;
+      let dy = 0;
+      if (tx !== null) dx = this._snapDocCoords(tx, target.anchor.y).x - target.anchor.x;
+      if (ty !== null) dy = this._snapDocCoords(target.anchor.x, ty).y - target.anchor.y;
+      if (dx === 0 && dy === 0) continue;
+      if (!undoPushed) {
+        this._pushDocUndo();
+        undoPushed = true;
+      }
+      if (this._docTranslateItem(target.found, dx, dy)) movedIds.push(target.found.item.id);
     }
     try {
-      if (typeof this._straightenLinesTouching === 'function') {
-        this._straightenLinesTouching(sheet, new Set(ids));
+      if (typeof this._straightenLinesTouching === 'function' && movedIds.length > 0) {
+        this._straightenLinesTouching(sheet, new Set(movedIds));
       }
     } catch (_err) {}
     this._renderDocumentSheet();
-    this._setStatusText('Aligned ' + items.length + ' item(s) (' + mode + ').');
-    return true;
+    this._setStatusText('Aligned ' + movedIds.length + ' item(s) (' + mode + ').');
+    return movedIds.length > 0;
   }
 
   _docDistributeSelection(axis) {
@@ -17685,30 +19545,50 @@ class PIDStudioUI {
       this._setStatusText('Select at least 3 items to distribute.');
       return false;
     }
-    const items = ids.map((id) => this._findDocItemById(id).item);
     const key = axis === 'v' ? 'y' : 'x';
-    const sorted = items.slice().sort((a, b) => (Number(a[key]) || 0) - (Number(b[key]) || 0));
-    const min = Number(sorted[0][key]) || 0;
-    const max = Number(sorted[sorted.length - 1][key]) || 0;
+    const targets = ids
+      .map((id) => this._findDocItemById(id))
+      .filter((found) => found && found.sheet === sheet)
+      .map((found) => ({ found, anchor: this._docItemAnchor(found) }))
+      .filter((target) => target.anchor)
+      .sort((a, b) => a.anchor[key] - b.anchor[key]);
+    if (targets.length < 3) {
+      this._setStatusText('Select at least 3 items with valid positions to distribute.');
+      return false;
+    }
+    const min = targets[0].anchor[key];
+    const max = targets[targets.length - 1].anchor[key];
     if (max === min) {
       this._setStatusText('Items already share one position.');
       return false;
     }
-    const step = (max - min) / (sorted.length - 1);
-    this._pushDocUndo();
-    sorted.forEach((item, idx) => {
+    const step = (max - min) / (targets.length - 1);
+    let undoPushed = false;
+    const movedIds = [];
+    targets.forEach((target, idx) => {
       const value = min + step * idx;
-      if (key === 'x') item.x = this._snapDocCoords(value, Number(item.y) || 0).x;
-      else item.y = this._snapDocCoords(Number(item.x) || 0, value).y;
+      const snapped =
+        key === 'x'
+          ? this._snapDocCoords(value, target.anchor.y).x
+          : this._snapDocCoords(target.anchor.x, value).y;
+      const delta = snapped - target.anchor[key];
+      if (delta === 0) return;
+      if (!undoPushed) {
+        this._pushDocUndo();
+        undoPushed = true;
+      }
+      if (this._docTranslateItem(target.found, key === 'x' ? delta : 0, key === 'y' ? delta : 0)) {
+        movedIds.push(target.found.item.id);
+      }
     });
     try {
-      if (typeof this._straightenLinesTouching === 'function') {
-        this._straightenLinesTouching(sheet, new Set(ids));
+      if (typeof this._straightenLinesTouching === 'function' && movedIds.length > 0) {
+        this._straightenLinesTouching(sheet, new Set(movedIds));
       }
     } catch (_err) {}
     this._renderDocumentSheet();
-    this._setStatusText('Distributed ' + items.length + ' item(s) (' + (axis === 'v' ? 'vertical' : 'horizontal') + ').');
-    return true;
+    this._setStatusText('Distributed ' + movedIds.length + ' item(s) (' + (axis === 'v' ? 'vertical' : 'horizontal') + ').');
+    return movedIds.length > 0;
   }
 
   _docTransformSelection(action) {
@@ -17730,29 +19610,29 @@ class PIDStudioUI {
       this._setStatusText('Select an item to rotate or flip.');
       return false;
     }
+    const targets = ids
+      .map((id) => this._findDocItemById(id))
+      .filter((found) => found && this._docItemAnchor(found));
+    if (targets.length === 0) {
+      this._setStatusText('Select an item with valid geometry to rotate or flip.');
+      return false;
+    }
     this._pushDocUndo();
-    for (const id of ids) {
-      const found = this._findDocItemById(id);
-      if (!found) continue;
-      if (action === 'r') {
-        found.item.rotation = (((Number(found.item.rotation) || 0) + 90) % 360 + 360) % 360;
-      } else if (action === 'x') {
-        found.item.flipX = !found.item.flipX;
-      } else if (action === 'y') {
-        found.item.flipY = !found.item.flipY;
-      }
+    const transformedIds = [];
+    for (const found of targets) {
+      if (this._docTransformItem(found, action)) transformedIds.push(found.item.id);
     }
     try {
-      if (typeof this._straightenLinesTouching === 'function') {
+      if (typeof this._straightenLinesTouching === 'function' && transformedIds.length > 0) {
         const sheetForStraighten = typeof this._activeDocSheet === 'function' ? this._activeDocSheet() : null;
-        if (sheetForStraighten) this._straightenLinesTouching(sheetForStraighten, new Set(ids));
+        if (sheetForStraighten) this._straightenLinesTouching(sheetForStraighten, new Set(transformedIds));
       }
     } catch (_err) {}
     this._renderDocumentSheet();
     const last = this._selectedDocItemId ? this._findDocItemById(this._selectedDocItemId) : null;
     if (last) this._selectDocItem(last);
-    this._setStatusText('Transformed ' + ids.length + ' item(s).');
-    return true;
+    this._setStatusText('Transformed ' + transformedIds.length + ' item(s).');
+    return transformedIds.length > 0;
   }
 
   _refreshDocEditButtons() {
@@ -18015,8 +19895,10 @@ class PIDStudioUI {
         this._setStatusText('Rotate needs a placed symbol.');
         return;
       }
+      const foundForTransform = this._findDocItemById(item.id) || foundItem;
+      if (!foundForTransform || !this._docItemAnchor(foundForTransform)) return;
       this._pushDocUndo();
-      item.rotation = (((Number(item.rotation) || 0) + 90) % 360 + 360) % 360;
+      if (!this._docTransformItem(foundForTransform, 'r')) return;
       try {
         if (typeof this._straightenLinesTouching === 'function') {
           const idsForStraighten = new Set([item.id]);
@@ -18035,8 +19917,10 @@ class PIDStudioUI {
     }, !item);
     addBtn('Flip H', () => {
       if (!item) return;
+      const foundForTransform = this._findDocItemById(item.id) || foundItem;
+      if (!foundForTransform || !this._docItemAnchor(foundForTransform)) return;
       this._pushDocUndo();
-      item.flipX = !item.flipX;
+      if (!this._docTransformItem(foundForTransform, 'x')) return;
       try {
         if (typeof this._straightenLinesTouching === 'function') {
           const idsForStraighten = new Set([item.id]);
@@ -18055,8 +19939,10 @@ class PIDStudioUI {
     }, !item);
     addBtn('Flip V', () => {
       if (!item) return;
+      const foundForTransform = this._findDocItemById(item.id) || foundItem;
+      if (!foundForTransform || !this._docItemAnchor(foundForTransform)) return;
       this._pushDocUndo();
-      item.flipY = !item.flipY;
+      if (!this._docTransformItem(foundForTransform, 'y')) return;
       try {
         if (typeof this._straightenLinesTouching === 'function') {
           const idsForStraighten = new Set([item.id]);
@@ -18798,6 +20684,7 @@ class PIDStudioUI {
 
       .pid-preview-host.mode-pipe { cursor: crosshair; }
       .pid-preview-host.mode-signal, .pid-preview-host.mode-area { cursor: crosshair; }
+      .pid-preview-host.mode-redline, .pid-preview-host.mode-boxzoom, .pid-preview-host.mode-measure { cursor: crosshair; }
       .pid-preview-host.mode-text { cursor: text; }
       .pid-doc-context-menu { position: fixed; z-index: 120; display: flex; flex-direction: column; gap: 2px; min-width: 170px; padding: 6px; background: var(--surface-1, #0f172a); border: 1px solid var(--line-strong, #475569); border-radius: 6px; box-shadow: 0 12px 30px rgba(0,0,0,0.45); }
       .pid-doc-context-menu button { text-align: left; }

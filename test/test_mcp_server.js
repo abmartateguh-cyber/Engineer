@@ -310,6 +310,30 @@ async function main() {
     await openServer.stop();
   }
 
+  // -- serializeResult unit checks (in-process require; CLI blocks are
+  //    require.main-gated so this neither exits nor hijacks console) ---------
+  await check('serializeResult keeps shared references, marks only true cycles, keeps bigint/bytes', async () => {
+    const { serializeResult } = require(SERVER_PATH);
+    const shared = { pressureBar: 12.5, status: 'ok' };
+    const sharedText = serializeResult({ success: true, inlet: shared, outlet: shared });
+    const parsedShared = JSON.parse(sharedText);
+    assert.equal(parsedShared.inlet.pressureBar, 12.5, 'first shared occurrence serialized in full');
+    assert.equal(
+      parsedShared.outlet.pressureBar,
+      12.5,
+      'second occurrence of the same object must not be mislabeled [circular]'
+    );
+    const cyclic = { name: 'cycle' };
+    cyclic.self = cyclic;
+    assert.ok(serializeResult(cyclic).includes('[circular]'), 'true cycles are still reported');
+    assert.equal(JSON.parse(serializeResult({ n: 42n })).n, '42', 'bigint still stringified');
+    assert.ok(
+      serializeResult({ b: new Uint8Array([1, 2, 3]) }).includes('__bytes_base64__'),
+      'byte arrays still base64-wrapped'
+    );
+    assert.deepEqual(JSON.parse(serializeResult(undefined)), { success: true });
+  });
+
   if (failures > 0) {
     console.error(`\nMCP server tests: ${failures} FAILED`);
     process.exitCode = 1;

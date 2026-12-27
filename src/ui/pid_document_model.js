@@ -395,13 +395,33 @@ function createBlankProject({ projectName = '', format = 'A1', gridStepMm = 5 } 
   };
 }
 
-function createEquipmentItem(type, { tag = '', x, y, rotation = 0, flipX = false, flipY = false } = {}) {
+function normalizeOptionalScale(scale) {
+  if (scale === undefined || scale === null) return null;
+  assertFiniteNumber(scale, 'scale');
+  if (scale <= 0) {
+    throw new RangeError('scale must be a positive finite number.');
+  }
+  // Preserve very small positive values instead of rounding them to zero.
+  if (scale < 0.0005) return scale;
+  // round3 multiplies by 1000; reject values whose rounded form would overflow.
+  if (scale > Number.MAX_VALUE / 1000) {
+    throw new RangeError('scale is too large to normalize safely.');
+  }
+  const rounded = round3(scale);
+  if (!isFiniteNumber(rounded) || rounded <= 0) {
+    throw new RangeError('scale must remain positive and finite after normalization.');
+  }
+  return rounded;
+}
+
+function createEquipmentItem(type, { tag = '', x, y, rotation = 0, flipX = false, flipY = false, scale = null } = {}) {
   assertKnownType(type, EQUIPMENT_TYPES, 'equipment');
   assertFiniteNumber(x, 'x');
   assertFiniteNumber(y, 'y');
   assertRotation(rotation, 'rotation');
+  const normScale = normalizeOptionalScale(scale);
   itemCounter += 1;
-  return {
+  const item = {
     id: 'item-' + itemCounter,
     type: type,
     tag: tag,
@@ -411,16 +431,19 @@ function createEquipmentItem(type, { tag = '', x, y, rotation = 0, flipX = false
     flipX: Boolean(flipX),
     flipY: Boolean(flipY)
   };
+  if (normScale !== null && normScale !== 1) item.scale = normScale;
+  return item;
 }
 
-function createValveItem(type, { tag = '', x, y, rotation = 0, flipX = false, flipY = false, sizeIn = null } = {}) {
+function createValveItem(type, { tag = '', x, y, rotation = 0, flipX = false, flipY = false, sizeIn = null, scale = null } = {}) {
   assertKnownType(type, VALVE_TYPES, 'valve');
   assertFiniteNumber(x, 'x');
   assertFiniteNumber(y, 'y');
   assertRotation(rotation, 'rotation');
   if (sizeIn !== null) assertFiniteNumber(sizeIn, 'sizeIn');
+  const normScale = normalizeOptionalScale(scale);
   itemCounter += 1;
-  return {
+  const item = {
     id: 'item-' + itemCounter,
     type: type,
     tag: tag,
@@ -431,6 +454,8 @@ function createValveItem(type, { tag = '', x, y, rotation = 0, flipX = false, fl
     flipY: Boolean(flipY),
     sizeIn: sizeIn
   };
+  if (normScale !== null && normScale !== 1) item.scale = normScale;
+  return item;
 }
 
 function createInstrument({
@@ -441,14 +466,16 @@ function createInstrument({
   y,
   rotation = 0,
   flipX = false,
-  flipY = false
+  flipY = false,
+  scale = null
 } = {}) {
   assertKnownType(location, INSTRUMENT_LOCATIONS, 'instrument location');
   assertFiniteNumber(x, 'x');
   assertFiniteNumber(y, 'y');
   assertRotation(rotation, 'rotation');
+  const normScale = normalizeOptionalScale(scale);
   itemCounter += 1;
-  return {
+  const item = {
     id: 'item-' + itemCounter,
     type: 'instrument',
     location: location,
@@ -460,6 +487,8 @@ function createInstrument({
     flipX: Boolean(flipX),
     flipY: Boolean(flipY)
   };
+  if (normScale !== null && normScale !== 1) item.scale = normScale;
+  return item;
 }
 
 function createLine({ lineNumber, from, to, waypoints = [], sizeIn = null, spec, direction = 'forward', color = null } = {}) {
@@ -519,18 +548,21 @@ function createControlLoop({
   };
 }
 
-function createAnnotation({ text = '', x, y, rotation = 0 } = {}) {
+function createAnnotation({ text = '', x, y, rotation = 0, scale = null } = {}) {
   assertFiniteNumber(x, 'x');
   assertFiniteNumber(y, 'y');
   assertFiniteNumber(rotation, 'rotation');
+  const normScale = normalizeOptionalScale(scale);
   annotationCounter += 1;
-  return {
+  const item = {
     id: 'annotation-' + annotationCounter,
     text: text,
     x: x,
     y: y,
     rotation: rotation
   };
+  if (normScale !== null && normScale !== 1) item.scale = normScale;
+  return item;
 }
 
 function createAreaBox({ label = '', x, y, widthMm, heightMm } = {}) {
@@ -549,12 +581,13 @@ function createAreaBox({ label = '', x, y, widthMm, heightMm } = {}) {
   };
 }
 
-function createOffPageConnector({ tag = '', targetSheetId = null, targetConnectorId = null, x, y, rotation = 0 } = {}) {
+function createOffPageConnector({ tag = '', targetSheetId = null, targetConnectorId = null, x, y, rotation = 0, scale = null } = {}) {
   assertFiniteNumber(x, 'x');
   assertFiniteNumber(y, 'y');
   assertRotation(rotation, 'rotation');
+  const normScale = normalizeOptionalScale(scale);
   itemCounter += 1;
-  return {
+  const item = {
     id: 'item-' + itemCounter,
     type: 'off-page-connector',
     tag: tag,
@@ -564,11 +597,13 @@ function createOffPageConnector({ tag = '', targetSheetId = null, targetConnecto
     y: y,
     rotation: rotation
   };
+  if (normScale !== null && normScale !== 1) item.scale = normScale;
+  return item;
 }
 
 // Rotation convention: degrees clockwise in screen coordinates (x right,
-// y down). Flips are applied first (flipX negates dx, flipY negates dy), then
-// the rotation maps (dx, dy) as: 0 -> (dx, dy), 90 -> (-dy, dx),
+// y down). Scale is applied first, then flips (flipX negates dx, flipY negates dy),
+// then the rotation maps (dx, dy) as: 0 -> (dx, dy), 90 -> (-dy, dx),
 // 180 -> (-dx, -dy), 270 -> (dy, -dx). The item centre is then added.
 function getSymbolNozzles(item) {
   if (!item || typeof item !== 'object') {
@@ -586,10 +621,15 @@ function getSymbolNozzles(item) {
   assertFiniteNumber(item.y, 'item.y');
   const rotation = item.rotation ?? 0;
   assertRotation(rotation, 'rotation');
+  const scale = item.scale === undefined || item.scale === null ? 1 : item.scale;
+  assertFiniteNumber(scale, 'item.scale');
+  if (scale <= 0) {
+    throw new RangeError('item.scale must be a positive finite number.');
+  }
   const normalized = ((rotation % 360) + 360) % 360;
   return nozzles.map((nozzle) => {
-    let dx = nozzle.dx;
-    let dy = nozzle.dy;
+    let dx = nozzle.dx * scale;
+    let dy = nozzle.dy * scale;
     if (item.flipX) dx = -dx;
     if (item.flipY) dy = -dy;
     let rotatedX;
@@ -785,6 +825,23 @@ function validateDocument(doc) {
             );
           }
         }
+        if (
+          (ITEM_COLLECTIONS.includes(collection) || collection === 'annotations') &&
+          item.scale !== undefined &&
+          item.scale !== null &&
+          (!isFiniteNumber(item.scale) || item.scale <= 0)
+        ) {
+          addError(
+            'INVALID_SCALE',
+            'Item "' +
+              String(item.id) +
+              '" in ' +
+              collection +
+              ' must have a positive finite scale.',
+            sheetId,
+            item.id
+          );
+        }
       }
     }
 
@@ -958,6 +1015,42 @@ function validateDocument(doc) {
   return { valid: errors.length === 0, errors: errors, warnings: warnings };
 }
 
+function syncIdCounters(doc) {
+  const maxima = new Map();
+  const scanId = (id) => {
+    if (typeof id !== 'string') return;
+    const match = id.match(/^(sheet|item|line|signal|loop|annotation|area)-(\d+)$/);
+    if (!match) return;
+    const family = match[1];
+    maxima.set(family, Math.max(maxima.get(family) || 0, parseInt(match[2], 10) || 0));
+  };
+  for (const sheet of asArray(doc && doc.sheets)) {
+    if (!sheet || typeof sheet !== 'object') continue;
+    scanId(sheet.id);
+    for (const collection of [
+      'equipment',
+      'valves',
+      'instruments',
+      'lines',
+      'signalLines',
+      'controlLoops',
+      'annotations',
+      'areaBoxes',
+      'offPageConnectors',
+      'redlines'
+    ]) {
+      for (const item of asArray(sheet[collection])) scanId(item && item.id);
+    }
+  }
+  sheetCounter = Math.max(sheetCounter, maxima.get('sheet') || 0);
+  itemCounter = Math.max(itemCounter, maxima.get('item') || 0);
+  lineCounter = Math.max(lineCounter, maxima.get('line') || 0);
+  signalLineCounter = Math.max(signalLineCounter, maxima.get('signal') || 0);
+  controlLoopCounter = Math.max(controlLoopCounter, maxima.get('loop') || 0);
+  annotationCounter = Math.max(annotationCounter, maxima.get('annotation') || 0);
+  areaBoxCounter = Math.max(areaBoxCounter, maxima.get('area') || 0);
+}
+
 function cloneDocument(doc) {
   if (doc === null || typeof doc !== 'object') {
     throw new TypeError('cloneDocument requires a document object.');
@@ -1040,6 +1133,7 @@ const PIDDocumentModel = Object.freeze({
   findItem,
   findItemInSheet,
   validateDocument,
+  syncIdCounters,
   cloneDocument,
   serializeDocument,
   parseDocument,

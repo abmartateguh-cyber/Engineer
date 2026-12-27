@@ -923,31 +923,58 @@ document.addEventListener('DOMContentLoaded', async () => {
     return sanitized && typeof sanitized === 'object' ? sanitized : {};
   }
 
+  function _assertPidSectionIncluded(sections, result) {
+    const inst = _getPidStudioSafe();
+    if (!inst || inst.pidDocument === null || inst.pidDocument === undefined) return;
+    const skipped = Array.isArray(result?.skippedSections) ? result.skippedSections : [];
+    const listed = Array.isArray(result?.sections) ? result.sections : null;
+    const missing =
+      !sections ||
+      sections.pidDocument === null ||
+      sections.pidDocument === undefined ||
+      skipped.includes('pidDocument') ||
+      (listed && !listed.includes('pidDocument'));
+    if (missing) {
+      const error = new Error(
+        'Save/export refused: the archive would omit the P&ID document; no download or snapshot reset was performed.'
+      );
+      error.code = 'SECTION_WOULD_BE_DROPPED';
+      throw error;
+    }
+  }
+
   function _collectOmniSections(extraSections) {
     _lastPidSaveError = null;
     if (typeof window !== 'undefined') window.__omniPidSaveError = null;
     const sections = { ...(extraSections || {}) };
     let pidDocument = null;
+    const pidInst = _getPidStudioSafe();
+    const hasPidDocument = Boolean(pidInst && pidInst.pidDocument !== null && pidInst.pidDocument !== undefined);
     try {
-      const inst = _getPidStudioSafe();
-      if (inst && inst.pidDocument && typeof inst.exportDocumentJson === 'function') {
-        pidDocument = inst.exportDocumentJson();
+      if (hasPidDocument) {
+        if (typeof pidInst.exportDocumentJson !== 'function') {
+          throw new Error('P&ID exporter is unavailable');
+        }
+        pidDocument = pidInst.exportDocumentJson();
+        if (pidDocument === null || pidDocument === undefined || pidDocument === '') {
+          throw new Error('P&ID exporter returned no document JSON');
+        }
       }
     } catch (err) {
       const msg = err?.message || String(err);
       _lastPidSaveError = msg;
       if (typeof window !== 'undefined') window.__omniPidSaveError = msg;
       console.error('[Project Storage] PID document could not be serialized for save:', err?.message || err);
+      if (hasPidDocument) {
+        const saveError = new Error(
+          `Save/export refused: P&ID document could not be serialized (${msg}); no sections were written.`
+        );
+        saveError.code = 'SECTION_WOULD_BE_DROPPED';
+        throw saveError;
+      }
       pidDocument = null;
-      try {
-        if (typeof addAiMessage === 'function') {
-          addAiMessage(
-            `[Project Storage Error] P&ID document could not be serialized and will be omitted from this save \u2014 validation error: ${msg}`
-          );
-        }
-      } catch (_) {}
     }
-    if (pidDocument !== null) sections.pidDocument = pidDocument;
+    if (pidDocument !== null && pidDocument !== undefined) sections.pidDocument = pidDocument;
     sections.activeStudio = state.currentStudio || 'universal_cad';
     sections.activeViewMode = state.activeViewMode || '3d';
     sections.cadFeatureList = Array.isArray(state.cadFeatureList) ? state.cadFeatureList : [];
@@ -984,11 +1011,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             name: b.name || b.id,
             x: b.x,
             y: b.y,
+            w: b.w,
+            h: b.h,
             params: { ...(b.params || {}) }
           })),
           connections: (Array.isArray(blockDiagramUI.wires) ? blockDiagramUI.wires : []).map((w) => ({
             fromBlock: w.from,
-            toBlock: w.to
+            toBlock: w.to,
+            midOffsetX: w.midOffsetX,
+            midOffsetY: w.midOffsetY
           }))
         };
       }
@@ -1199,17 +1230,24 @@ document.addEventListener('DOMContentLoaded', async () => {
               blocks: blocksIn,
               connections: wiresIn.map((w) => {
                 if (w && typeof w.fromBlock === 'string') return w;
-                return { fromBlock: w?.from, toBlock: w?.to };
+                return {
+                  fromBlock: w?.from,
+                  toBlock: w?.to,
+                  midOffsetX: w?.midOffsetX,
+                  midOffsetY: w?.midOffsetY
+                };
               })
             };
             if (blockDiagramUI && typeof blockDiagramUI.loadModel === 'function') {
               blockDiagramUI.loadModel(graph);
+              syncControlsGraphFromDiagram();
               restored.push('blockDiagramState');
             } else {
               unrestored.push('blockDiagramState');
             }
           } else if (blockDiagramUI && typeof blockDiagramUI.clearModel === 'function') {
             blockDiagramUI.clearModel();
+            syncControlsGraphFromDiagram();
             restored.push('blockDiagramState');
           } else {
             unrestored.push('blockDiagramState');
@@ -1325,6 +1363,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       try {
         blockDiagramUI?.clearModel?.();
+        syncControlsGraphFromDiagram();
       } catch (_) {}
       try {
         setViewMode('diagram', false);
@@ -1736,7 +1775,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           JSON.stringify({
             blocks: Array.isArray(blockDiagramUI.blocks) ? blockDiagramUI.blocks : [],
             connections: Array.isArray(blockDiagramUI.wires)
-              ? blockDiagramUI.wires.map((w) => ({ fromBlock: w.from, toBlock: w.to }))
+              ? blockDiagramUI.wires.map((w) => ({
+                  fromBlock: w.from,
+                  toBlock: w.to,
+                  midOffsetX: w.midOffsetX,
+                  midOffsetY: w.midOffsetY
+                }))
               : []
           })
       };
@@ -1991,11 +2035,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         name: b.name || b.id,
         x: b.x,
         y: b.y,
+        w: b.w,
+        h: b.h,
         params: { ...(b.params || {}) }
       })),
       connections: (Array.isArray(blockDiagramUI.wires) ? blockDiagramUI.wires : []).map((w) => ({
         fromBlock: w.from,
-        toBlock: w.to
+        toBlock: w.to,
+        midOffsetX: w.midOffsetX,
+        midOffsetY: w.midOffsetY
       }))
     };
     const serialized = JSON.stringify(graphObj, null, 2);
@@ -2504,7 +2552,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     state.selectedDiagramBlockId = block?.id || null;
   };
   blockDiagramUI.onModelChange = () => {
-    if (state.activeViewMode === 'diagram') syncControlsGraphFromDiagram();
+    if (state.activeViewMode === 'diagram') {
+      // The previous serialized graph is still in state here; capture it before
+      // syncing so move/resize/wire edits participate in the existing undo stack.
+      const beforeSnap = captureModelHistorySnapshot();
+      syncControlsGraphFromDiagram();
+      pushModelUndoEntry('Adjust block diagram', beforeSnap);
+    }
   };
 
   // Studio Switcher Event Binding with WAI-ARIA keyboard navigation
@@ -9061,6 +9115,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             engineeringDomain: state.currentStudio || 'universal',
             sections: collectedSections
           });
+          _assertPidSectionIncluded(collectedSections, pkgRes);
           if (pkgRes?.success && (pkgRes.base64 || pkgRes.buffer)) {
             const b64 = pkgRes.base64 || pkgRes.buffer;
             const bin = atob(b64);
@@ -9090,6 +9145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       } catch (err) {
         console.error('Failed to save project:', err);
+        if (err?.code === 'SECTION_WOULD_BE_DROPPED') _refreshDirtyTitle();
         addAiMessage(`[Project Storage Error] ${err?.message || err}`);
       }
     };
@@ -9577,14 +9633,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnSaveOmni.addEventListener('click', async () => {
       try {
         if (window.omniEngAPI?.packageOmniArchive) {
+          const collectedSections = _collectOmniSections({
+            activeParams: state.manualParams,
+            exportTime: new Date().toISOString()
+          });
           const res = await window.omniEngAPI.packageOmniArchive({
             projectName: `OmniEng_${state.currentStudio}_Project`,
             engineeringDomain: state.currentStudio,
-            sections: _collectOmniSections({
-              activeParams: state.manualParams,
-              exportTime: new Date().toISOString()
-            })
+            sections: collectedSections
           });
+          _assertPidSectionIncluded(collectedSections, res);
           if (res?.success) {
             if (res.base64 || res.buffer) {
               const b64 = res.base64 || res.buffer;
@@ -9610,6 +9668,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       } catch (err) {
         console.error('.omni archive packaging error:', err);
+        if (err?.code === 'SECTION_WOULD_BE_DROPPED') {
+          _refreshDirtyTitle();
+          addAiMessage(`[Project Storage Error] ${err?.message || err}`);
+        }
       }
     });
   }
